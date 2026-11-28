@@ -53,7 +53,8 @@ import { getAuth } from 'https://www.gstatic.com/firebasejs/12.15.0/firebase-aut
   }
 
   function restoreNormalUserRole(mode = activeMode()) {
-    if (!mode || mode === 'rating' || !isRegisteredUser()) return;
+    if (!mode || ['rating', 'endingrating'].includes(mode) || !isRegisteredUser()) return;
+    if (window.OC_EVENTS_REGISTERED_SEASON_GUEST || localStorage.getItem(ACCESS_KEY) === 'guest') return;
     setLocalIfChanged(ACCESS_KEY, 'user');
     setLocalIfChanged(GUEST_SLOT_KEY, '0');
     setLocalIfChanged(ADMIN_UNLOCKED_KEY, '0');

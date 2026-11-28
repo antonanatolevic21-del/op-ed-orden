@@ -928,7 +928,7 @@
       const verifiedPersonalAdmin = authenticated && isAdminUid(firebaseUser.uid);
       accessLevel = verifiedPersonalAdmin ? 'admin' : seasonalProfile ? 'guest' : 'user';
       guestSlot = 0;
-      if (seasonalProfile) activeMode = window.OC_EVENTS_INITIAL_MODE === 'endingrating' ? 'endingrating' : 'rating';
+      if (seasonalProfile && !canAccessMode(activeMode)) activeMode = defaultAccessibleMode();
       adminUnlocked = accessLevel === 'admin';
       localStorage.setItem(NAME_KEY, myName);
       localStorage.setItem(ACCESS_KEY, accessLevel);
@@ -1071,10 +1071,9 @@
     function hasAccess() { return isUser() || accessLevel === 'guest' || isAdmin(); }
     function canAccessMode(mode) {
       const requested = String(mode || 'rating');
-      if (registeredSeasonProfile()) return requested === 'rating' || requested === 'endingrating';
-      if (requested === 'rating' || requested === 'endingrating') return isGuest() || isAdmin();
+      if (requested === 'rating' || requested === 'endingrating') return Boolean(registeredSeasonProfile()) || isGuest() || isAdmin();
       if (requested === 'predictions') return isAdmin();
-      return !isGuest();
+      return hasAccess();
     }
 
     function defaultAccessibleMode() {
@@ -1120,11 +1119,11 @@
         roleSwitch.value = isGuest() ? `guest-${String(guestSlot).padStart(2, '0')}` : 'admin';
       }
       const homeLink = document.querySelector('#ev-back-home');
-      if (homeLink) homeLink.style.display = hasAccess() && !isGuest() ? 'inline-flex' : 'none';
+      if (homeLink) homeLink.style.display = hasAccess() ? 'inline-flex' : 'none';
       const tabs = document.querySelector('.ev-tabs');
       if (tabs) tabs.classList.toggle('guest-mode', isGuest());
       const modeSwitch = document.querySelector('.ev-mode-switch');
-      if (modeSwitch) modeSwitch.style.gridTemplateColumns = isGuest() ? '1fr' : '';
+      if (modeSwitch) modeSwitch.style.gridTemplateColumns = '';
       document.querySelectorAll('.ev-tab').forEach(btn => { btn.style.display = isGuest() ? 'none' : ''; });
       document.querySelectorAll('.ev-mode-tab').forEach(btn => {
         const allowed = canAccessMode(btn.dataset.mode);
@@ -8094,7 +8093,7 @@
       localStorage.setItem(ADMIN_UNLOCKED_KEY, adminUnlocked ? '1' : '0');
       authModal.classList.add('hidden');
       authPass.value = '';
-      if (isGuest()) activeMode = 'rating';
+      if (!canAccessMode(activeMode)) activeMode = defaultAccessibleMode();
       updateAccessUi();
       if ((isAdmin() || isUser() || isGuest()) && !myName) showNameModal();
       render();
@@ -8438,7 +8437,6 @@
       if (!['user', 'admin', 'guest'].includes(accessLevel)) accessLevel = '';
       if (accessLevel === 'admin') accessLevel = '';
       if (accessLevel === 'guest' && !guestSlot) accessLevel = '';
-      if (accessLevel === 'guest') activeMode = 'rating';
       bindShell();
       updateAccessUi();
       try {
