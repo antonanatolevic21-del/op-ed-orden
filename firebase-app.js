@@ -23,7 +23,7 @@
       serverTimestamp,
       deleteField
     } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js";
-    import { getAuth, signInAnonymously, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, deleteUser, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence, updateProfile } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-auth.js";
+    import { getAuth, signInAnonymously, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, deleteUser, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence, updateProfile, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-auth.js";
     import { initializeAppCheck, ReCaptchaV3Provider, getToken as getAppCheckToken } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app-check.js";
     import { firebaseConfig, adminUids, appCheckSiteKey } from './firebase-config.js';
 
@@ -257,6 +257,22 @@
       if (!profile || String(profile.authUid || '') !== user.uid || auth.currentUser !== user) return null;
       cacheAccountProfile(user, profile, true);
       return { user, profile };
+    }
+
+    function personalAccountDetails() {
+      const user = auth.currentUser;
+      return user && !user.isAnonymous ? { uid: user.uid, email: user.email || '' } : null;
+    }
+
+    async function changePersonalPassword(expectedUid, currentPassword, newPassword) {
+      const user = auth.currentUser;
+      if (!user?.email || user.isAnonymous || user.uid !== expectedUid) {
+        throw new Error('Открой настройки из своего аккаунта.');
+      }
+      const credential = EmailAuthProvider.credential(user.email, currentPassword);
+      await reauthenticateWithCredential(user, credential);
+      if (auth.currentUser !== user) throw new Error('Аккаунт изменился.');
+      await updatePassword(user, newPassword);
     }
 
     async function resetAccountPassword(email) {
@@ -955,6 +971,8 @@
       loginPersonalAccount,
       resumePersonalAccount,
       resetAccountPassword,
+      personalAccountDetails,
+      changePersonalPassword,
       logoutAccount,
       currentUserUid
     };

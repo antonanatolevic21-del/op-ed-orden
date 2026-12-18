@@ -179,10 +179,9 @@
 (() => {
   if (window.__OC_PROFILE_TABS_READY__) return;
 
-  const VIEWS = new Set(['overview', 'top100', 'ratings', 'rerate', 'comparison', 'daily', 'events']);
+  const VIEWS = new Set(['overview', 'top100', 'ratings', 'rerate', 'statistics', 'comparison', 'daily', 'events']);
   const STORAGE_KEY = 'oc-profile-subtab';
   let currentView = 'overview';
-  let statsEnhanceScheduled = false;
 
   function panel() {
     return document.querySelector('#oc-profile-panel');
@@ -197,27 +196,14 @@
   function ensureTabs() {
     const root = panel();
     if (!root) return;
-    const anchor = root.querySelector('.oc-profile-select-wrap');
-    if (!anchor) return;
+    const tabs = root.querySelector('.oc-profile-subtabs');
+    if (!tabs || tabs.dataset.bound) return;
+    tabs.dataset.bound = 'true';
 
-    let tabs = root.querySelector('.oc-profile-subtabs');
-    if (!tabs) {
-      tabs = document.createElement('div');
-      tabs.className = 'oc-profile-subtabs';
-      tabs.setAttribute('role', 'tablist');
-      tabs.setAttribute('aria-label', 'Разделы профиля');
-      tabs.innerHTML = `
-        <button type="button" role="tab" data-profile-view="overview">Обзор</button>
-        <button type="button" role="tab" data-profile-view="top100">Мой топ-100</button>
-        <button type="button" role="tab" data-profile-view="ratings">Все оценки</button>
-        <button type="button" role="tab" data-profile-view="rerate">На переоценку</button>
-        <button type="button" role="tab" data-profile-view="comparison">Сравнение вкусов</button>
-        <button type="button" role="tab" data-profile-view="daily">Дейлики</button>
-        <button type="button" role="tab" data-profile-view="events">Мои ивенты</button>`;
-      anchor.insertAdjacentElement('afterend', tabs);
-    }
-    if (tabs.dataset.profileTabsBound === '1') return;
-    tabs.dataset.profileTabsBound = '1';
+    root.addEventListener('click', event => {
+      const button = event.target.closest('[data-profile-jump]');
+      if (button) setView(button.dataset.profileJump, true);
+    });
 
     tabs.addEventListener('click', event => {
       const button = event.target.closest('[data-profile-view]');
@@ -226,8 +212,8 @@
 
     tabs.addEventListener('keydown', event => {
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-      const buttons = [...tabs.querySelectorAll('[data-profile-view]')];
-      const activeIndex = buttons.findIndex(button => button.dataset.profileView === currentView);
+      const buttons = [...tabs.querySelectorAll('[data-profile-view]')].filter(button => !['comparison', 'events'].includes(button.dataset.profileView));
+      const activeIndex = buttons.findIndex(button => button.classList.contains('active'));
       if (activeIndex < 0) return;
       event.preventDefault();
       const offset = event.key === 'ArrowRight' ? 1 : -1;
@@ -235,76 +221,6 @@
       setView(next.dataset.profileView, true);
       next.focus();
     });
-  }
-
-  function statLabel(card) {
-    return String(card.querySelector('.oc-stat-label')?.textContent || '').trim().toLowerCase();
-  }
-
-  function isLeaderStat(card) {
-    return /^топ\s*-?\s*\d+/i.test(statLabel(card));
-  }
-
-  function statTone(card) {
-    const label = statLabel(card);
-    if (/(^|[\s·])op($|[\s·])/i.test(label)) return 'op';
-    if (/(^|[\s·])ed($|[\s·])/i.test(label)) return 'ed';
-    if (label.includes('песня')) return 'song';
-    if (label.includes('визуал')) return 'visual';
-    return 'neutral';
-  }
-
-  function overviewHeading(kind, title, subtitle) {
-    const heading = document.createElement('div');
-    heading.className = `oc-profile-overview-heading oc-profile-overview-heading-${kind}`;
-    const copy = document.createElement('div');
-    const kicker = document.createElement('span');
-    kicker.textContent = kind === 'summary' ? 'профиль в цифрах' : 'лучшие категории';
-    const h3 = document.createElement('h3');
-    h3.textContent = title;
-    const p = document.createElement('p');
-    p.textContent = subtitle;
-    copy.append(kicker, h3, p);
-    heading.append(copy);
-    return heading;
-  }
-
-  function enhanceOverviewStats() {
-    statsEnhanceScheduled = false;
-    const root = panel();
-    const stats = root?.querySelector('#oc-profile-stats');
-    if (!stats || (root.dataset.profileView && root.dataset.profileView !== 'overview')) return;
-
-    const cards = [...stats.children].filter(element => element.classList.contains('oc-stat-card'));
-    if (!cards.length) return;
-
-    cards.forEach(card => {
-      const leader = isLeaderStat(card);
-      card.classList.toggle('oc-profile-metric-card', !leader);
-      card.classList.toggle('oc-profile-leader-card', leader);
-      card.dataset.profileStatTone = statTone(card);
-    });
-
-    const firstMetric = cards.find(card => !isLeaderStat(card));
-    const firstLeader = cards.find(isLeaderStat);
-
-    let summary = stats.querySelector('.oc-profile-overview-heading-summary');
-    if (!summary) summary = overviewHeading('summary', 'Ключевые показатели', 'Средние оценки и прогресс по каталогу без лишней россыпи карточек.');
-    if (firstMetric && summary.nextElementSibling !== firstMetric) stats.insertBefore(summary, firstMetric);
-
-    let leaders = stats.querySelector('.oc-profile-overview-heading-leaders');
-    if (firstLeader) {
-      if (!leaders) leaders = overviewHeading('leaders', 'Лидеры', 'Студии, исполнители, режиссёры, франшизы и сезоны — крупными, читаемыми блоками.');
-      if (leaders.nextElementSibling !== firstLeader) stats.insertBefore(leaders, firstLeader);
-    } else if (leaders) {
-      leaders.remove();
-    }
-  }
-
-  function scheduleOverviewStats() {
-    if (statsEnhanceScheduled) return;
-    statsEnhanceScheduled = true;
-    requestAnimationFrame(enhanceOverviewStats);
   }
 
   function syncManualOwnershipControls() {
@@ -367,13 +283,21 @@
 
     root.dataset.profileView = currentView;
     root.querySelectorAll('.oc-profile-subtabs [data-profile-view]').forEach(button => {
-      const active = button.dataset.profileView === currentView;
+      const activeView = { comparison: 'statistics', events: 'daily' }[currentView] || currentView;
+      const active = button.dataset.profileView === activeView;
       button.classList.toggle('active', active);
       button.setAttribute('aria-selected', String(active));
       button.tabIndex = active ? 0 : -1;
     });
 
-    setVisible('#oc-profile-stats', currentView === 'overview');
+    root.querySelectorAll('[data-profile-jump]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.profileJump === currentView));
+    });
+    setVisible('#oc-profile-overview', currentView === 'overview');
+    setVisible('#oc-profile-stats', currentView === 'statistics');
+    setVisible('#oc-profile-stats-nav', ['statistics', 'comparison'].includes(currentView));
+    setVisible('#oc-profile-daily-nav', ['daily', 'events'].includes(currentView));
+    setVisible('.oc-profile-filter-disclosure', currentView === 'ratings');
     setVisible('.oc-topmode-toggle,.oc-topmode-hint,.oc-manual-actions,.oc-profile-columns,.oc-top100-workspace', currentView === 'top100');
     setVisible('.oc-allratings', currentView === 'ratings');
     setVisible('#oc-profile-rerate', currentView === 'rerate');
@@ -384,7 +308,6 @@
     setVisible('.oc-profile-filterbar', currentView === 'top100' || currentView === 'ratings');
     syncDailyPlaceholder();
     scheduleManualOwnershipSync();
-    if (currentView === 'overview') scheduleOverviewStats();
     if (currentView === 'comparison') {
       ensureComparisonPanel();
       window.dispatchEvent(new CustomEvent('oped:profile-comparison-open'));
@@ -434,12 +357,6 @@
       if (VIEWS.has(view) && view !== currentView) setView(view, false);
     }).observe(root, { attributes: true, attributeFilter: ['data-profile-view'] });
 
-    const stats = root.querySelector('#oc-profile-stats');
-    if (stats) {
-      new MutationObserver(scheduleOverviewStats).observe(stats, { childList: true });
-      scheduleOverviewStats();
-    }
-
     const editButton = root.querySelector('#oc-manual-edit-btn');
     if (editButton) {
       new MutationObserver(scheduleManualOwnershipSync).observe(editButton, {
@@ -475,99 +392,6 @@
   else initProfileTabs();
 })();
 
-/* profile-stats-designs.js */
-(() => {
-  if (window.__OC_PROFILE_STATS_DESIGNS_READY__) return;
-  window.__OC_PROFILE_STATS_DESIGNS_READY__ = true;
-
-  let statsObserver = null;
-  let observedStats = null;
-  let mountQueued = false;
-
-  function statLabel(card) {
-    return String(card.querySelector('.oc-stat-label')?.textContent || '').trim().toLowerCase();
-  }
-
-  function isLeader(card) {
-    return /^топ\s*-?\s*\d+/i.test(statLabel(card));
-  }
-
-  function clearTailMeta(card) {
-    delete card.dataset.statsTailSize;
-    delete card.dataset.statsTailPos;
-  }
-
-  function markTail(cards, columns) {
-    cards.forEach(clearTailMeta);
-    if (!cards.length || cards.length <= columns) return;
-    const tailSize = cards.length % columns;
-    if (!tailSize) return;
-    const start = cards.length - tailSize;
-    for (let index = start; index < cards.length; index += 1) {
-      cards[index].dataset.statsTailSize = String(tailSize);
-      cards[index].dataset.statsTailPos = String(index - start + 1);
-    }
-  }
-
-  function annotateCards(stats) {
-    const allCards = [...stats.querySelectorAll(':scope > .oc-stat-card')];
-    allCards.forEach(card => {
-      const leader = isLeader(card);
-      card.classList.toggle('oc-profile-metric-card', !leader);
-      card.classList.toggle('oc-profile-leader-card', leader);
-    });
-
-    const metrics = allCards.filter(card => !isLeader(card));
-    const leaders = allCards.filter(isLeader);
-
-    metrics.forEach((card, index) => { card.dataset.statsMetricIndex = String(index); });
-    leaders.forEach((card, index) => { card.dataset.statsLeaderIndex = String(index); });
-
-    stats.dataset.statsMetricCount = String(metrics.length);
-    stats.dataset.statsLeaderCount = String(leaders.length);
-    markTail(metrics, 4);
-    markTail(leaders, 3);
-  }
-
-  function observeStats(stats) {
-    if (observedStats === stats) return;
-    statsObserver?.disconnect();
-    observedStats = stats;
-    statsObserver = new MutationObserver(() => queueMount());
-    statsObserver.observe(stats, { childList: true });
-  }
-
-  function mount() {
-    mountQueued = false;
-    const stats = document.querySelector('#oc-profile-stats');
-    if (!stats) return;
-
-    stats.querySelector(':scope > .oc-stats-design-switch')?.remove();
-    stats.dataset.statsDesign = 'showcase';
-    annotateCards(stats);
-    observeStats(stats);
-  }
-
-  function queueMount() {
-    if (mountQueued) return;
-    mountQueued = true;
-    requestAnimationFrame(() => requestAnimationFrame(mount));
-  }
-
-  const profile = document.querySelector('#oc-profile-panel');
-  if (profile) {
-    new MutationObserver(queueMount).observe(profile, {
-      attributes: true,
-      attributeFilter: ['data-profile-view'],
-      childList: true,
-      subtree: false
-    });
-  }
-
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', queueMount, { once: true });
-  else queueMount();
-})();
-
 /* profile-filters.js */
 (() => {
   if (window.__OC_PROFILE_FILTERS_READY__) return;
@@ -598,6 +422,8 @@
     const main = document.createElement('div');
     main.className = 'oc-profile-filter-main';
     mainFields.forEach(field => main.append(field));
+    const copy = grid.querySelector('#oc-p-copy-catalog-filters');
+    if (copy) main.append(copy);
     main.append(reset);
 
     const divider = document.createElement('div');
@@ -665,6 +491,8 @@
     const tab = eventsTab();
     if (!tab) return;
     const own = ownProfileSelected();
+    const entry = profilePanel()?.querySelector('[data-profile-jump="events"]');
+    if (entry) entry.hidden = !own;
     tab.hidden = !own;
     tab.style.display = own ? '' : 'none';
     tab.setAttribute('aria-hidden', own ? 'false' : 'true');
@@ -1115,24 +943,6 @@
   if (window.__OC_PROFILE_DISCOVERY_READY__) return;
   window.__OC_PROFILE_DISCOVERY_READY__ = true;
 
-  const normalize = value => String(value || '').trim().toLocaleLowerCase('ru').replace(/ё/g, 'е');
-
-  function syncContext() {
-    const context = document.querySelector('#oc-profile-context');
-    const select = document.querySelector('#oc-profile-user');
-    if (!context || !select) return;
-    const viewed = String(select.value || '').trim();
-    const own = String(document.querySelector('#oc-myname')?.value || '').trim();
-    const isOwn = Boolean(viewed && own && normalize(viewed) === normalize(own));
-    context.classList.toggle('is-own', isOwn);
-    let message = '';
-    if (!viewed) message = 'Профиль пока не выбран.';
-    else if (isOwn) message = `Это ваш профиль · ${viewed}`;
-    else if (own) message = `Вы смотрите профиль «${viewed}» · ваш аккаунт: ${own}`;
-    else message = `Вы смотрите профиль «${viewed}»`;
-    if (context.textContent !== message) context.textContent = message;
-  }
-
   function profileRatingState(panel) {
     const ready = panel?.dataset.profileRatingsReady === 'true';
     const count = Number(panel?.dataset.profileRatingCount || 0);
@@ -1144,7 +954,7 @@
     if (!panel || panel.classList.contains('hidden')) return;
     let callout = panel.querySelector('.oc-profile-empty-cta');
     const ratingState = profileRatingState(panel);
-    if (!ratingState.ready || ratingState.hasRatings) {
+    if (panel.dataset.profileView !== 'overview' || !ratingState.ready || ratingState.hasRatings) {
       callout?.remove();
       return;
     }
@@ -1152,12 +962,11 @@
     callout = document.createElement('div');
     callout.className = 'oc-profile-empty-cta';
     callout.innerHTML = '<span>В этом профиле пока нет оценок.</span><button type="button" class="oc-secondary-btn" data-profile-start="chart">Открыть каталог</button><button type="button" class="oc-secondary-btn" data-profile-start="season">Выбрать сезон</button>';
-    const anchor = panel.querySelector('.oc-profile-filterbar');
+    const anchor = panel.querySelector('#oc-profile-overview');
     anchor?.insertAdjacentElement('afterend', callout);
   }
 
   function sync() {
-    syncContext();
     window.setTimeout(syncEmptyCallToAction, 30);
   }
 

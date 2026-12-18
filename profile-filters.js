@@ -27,6 +27,8 @@
     const main = document.createElement('div');
     main.className = 'oc-profile-filter-main';
     mainFields.forEach(field => main.append(field));
+    const copy = grid.querySelector('#oc-p-copy-catalog-filters');
+    if (copy) main.append(copy);
     main.append(reset);
 
     const divider = document.createElement('div');

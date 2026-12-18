@@ -1,4 +1,5 @@
   import { adminUids } from './firebase-config.js';
+  import { renderProfileAppearance } from './profile-appearance.js';
 
   (function() {
     if (!window.storage) {
@@ -79,7 +80,6 @@
     let editingId = null;
     let manualRanks = {};
     let topMode = 'manual'; // manual top is the main profile mode
-    let arTypeFilter = '';
     let arScoreFilter = '';
     let arScoreMetric = 'total';
     let arSortMode = 'score';
@@ -92,7 +92,7 @@
     const PAGE_SIZE = 50;
     let chartPage = 1;
     let profileTopPage = { OP: 1, ED: 1 };
-    let allRatingsPage = { OP: 1, ED: 1 };
+    let allRatingsPage = 1;
     let profileTopExpanded = { OP: false, ED: false };
     let manualEditMode = false;
     let manualDirty = false;
@@ -4123,7 +4123,7 @@
       if (!shouldRender) return;
       chartPage = 1;
       profileTopPage = { OP: 1, ED: 1 };
-      allRatingsPage = { OP: 1, ED: 1 };
+      allRatingsPage = 1;
       render();
       if (activeTab === 'profile') renderProfile();
       if (activeTab === 'season') renderSeasonViews();
@@ -6215,34 +6215,31 @@
 
     function computeProfileStats(user, list) {
       const rated = ratedListFor(user, list);
-      const opRated = rated.filter(r => r.entry.type === 'OP');
-      const edRated = rated.filter(r => r.entry.type === 'ED');
-      const meanOf = (arr) => arr.length ? arr.reduce((a, b) => a + b.score, 0) / arr.length : null;
-      const songRated = list.map(e => ({ entry: e, score: songScoreFor(e, user) })).filter(r => r.score !== null);
-      const visualRated = list.map(e => ({ entry: e, score: visualScoreFor(e, user) })).filter(r => r.score !== null);
+      const opRated = rated.filter(row => row.entry.type === 'OP');
+      const edRated = rated.filter(row => row.entry.type === 'ED');
+      const songRated = ratedListForMetric(user, list, 'song');
 
       function groupRows(getKeys, sourceList) {
-        const groups = {};
-        sourceList.forEach(r => {
-          getKeys(r.entry).forEach(key => {
+        const groups = new Map();
+        sourceList.forEach(row => {
+          new Set(getKeys(row.entry)).forEach(key => {
             if (!key) return;
-            if (!groups[key]) groups[key] = [];
-            groups[key].push(r.score);
+            if (!groups.has(key)) groups.set(key, { key, total: 0, count: 0, covers: [] });
+            const group = groups.get(key);
+            group.count++;
+            group.total += row.score;
+            if (row.entry.image || row.entry.fallbackImage) {
+              group.covers.push(row);
+              group.covers.sort((a, b) => b.score - a.score || compareNatural(a.entry.title, b.entry.title));
+              if (group.covers.length > 4) group.covers.pop();
+            }
           });
         });
-        const rows = Object.entries(groups)
-          .map(([key, scores]) => ({ key, mean: scores.reduce((a, b) => a + b, 0) / scores.length, count: scores.length }))
-          .filter(row => row.count >= MIN_PUBLIC_VOTES);
-        rows.sort((a, b) => b.mean - a.mean || b.count - a.count || compareNatural(a.key, b.key));
-        const worstRows = rows.slice().sort((a, b) => a.mean - b.mean || b.count - a.count || compareNatural(a.key, b.key));
-        return { top: rows.slice(0, 5), worst: worstRows[0] ? [worstRows[0]] : [] };
+        return [...groups.values()].filter(row => row.count >= MIN_PUBLIC_VOTES)
+          .map(row => ({ ...row, mean: row.total / row.count }));
       }
 
       return {
-        avgOp: meanOf(opRated), avgEd: meanOf(edRated), avgAll: meanOf(rated),
-        countOp: opRated.length, countEd: edRated.length, countAll: rated.length,
-        avgSong: meanOf(songRated), countSong: songRated.length,
-        avgVisual: meanOf(visualRated), countVisual: visualRated.length,
         opStudios: groupRows(e => e.studios || [], opRated),
         edStudios: groupRows(e => e.studios || [], edRated),
         topDirectors: groupRows(e => e.directors || [], rated),
@@ -6255,43 +6252,98 @@
       };
     }
 
-    function statCard(label, value, sub, accent) {
-      return `<div class="oc-stat-card"><div class="oc-stat-label">${label}</div><div class="oc-stat-value${accent ? ' accent' : ''}">${value}</div>${sub ? `<div class="oc-stat-sub">${sub}</div>` : ''}</div>`;
+    function profileCover(entry, showTitle = false) {
+      return `<button type="button" class="oc-profile-cover" data-profile-track="${escapeHtml(entry.id)}" aria-label="${escapeHtml(entry.title)}">
+        ${imgHtml({ ...entry, link: '', image: entry.image || entry.fallbackImage }, 'oc-profile-cover-image')}
+        ${showTitle ? `<span>${escapeHtml(entry.title)}</span>` : ''}
+      </button>`;
     }
 
-    function statListCard(label, rows, emptyText, worstRows) {
-      const body = rows && rows.length
-        ? `<div class="oc-small-list">${rows.map((row, idx) => `<div class="oc-small-list-row"><span>${idx + 1}. ${escapeHtml(row.key)}</span><span>${formatScore(row.mean)} · ${row.count}</span></div>`).join('')}${worstRows && worstRows.length ? `<div class="oc-small-list-row"><span>худший: ${escapeHtml(worstRows[0].key)}</span><span>${formatScore(worstRows[0].mean)} · ${worstRows[0].count}</span></div>` : ''}</div>`
-        : `<div class="oc-stat-sub">${emptyText || 'нет данных'}${worstRows && worstRows.length ? ` · худший: ${escapeHtml(worstRows[0].key)} (${formatScore(worstRows[0].mean)})` : ''}</div>`;
-      return `<div class="oc-stat-card"><div class="oc-stat-label">${label}</div>${body}</div>`;
+    function renderProfileOverview(user, list) {
+      const root = $('#oc-profile-overview');
+      const rated = ratedListFor(user, list);
+      const summary = ['OP', 'ED'].map(type => {
+        const rows = rated.filter(row => row.entry.type === type);
+        const mean = rows.length ? rows.reduce((total, row) => total + row.score, 0) / rows.length : null;
+        const extraScores = list.filter(entry => entry.type === type)
+          .map(entry => type === 'OP' ? songScoreFor(entry, user) : visualScoreFor(entry, user))
+          .filter(score => score !== null);
+        const extraMean = extraScores.length ? extraScores.reduce((total, score) => total + score, 0) / extraScores.length : null;
+        const milestone = Math.max(500, Math.ceil(rows.length / 500) * 500);
+        return `<section class="oc-profile-summary" data-kind="${type}">
+          <h3>${type === 'OP' ? 'Опенинги' : 'Эндинги'} <small>${type}</small></h3>
+          <dl><div><dt>Оценено</dt><dd>${rows.length.toLocaleString('ru-RU')}</dd></div>
+          <div><dt>Средняя</dt><dd>${formatScore(mean)}</dd></div>
+          <div><dt>${type === 'OP' ? 'Средняя за песню' : 'Средняя за визуал'}</dt><dd>${formatScore(extraMean)}</dd></div></dl>
+          <progress value="${rows.length}" max="${milestone}" aria-label="Прогресс до ${milestone} оценок"></progress>
+          <div class="oc-profile-progress-caption"><span>${rows.length} / ${milestone}</span></div>
+        </section>`;
+      }).join('');
+      const favorites = ['OP', 'ED'].map(type => {
+        const picks = manualOrderFor(user, type).map(id => entriesById.get(String(id)))
+          .filter(entry => entry?.type === type).slice(0, 10);
+        return `<section class="oc-profile-favorites" data-kind="${type}">
+          <header><h3>${type === 'OP' ? 'Любимые опенинги' : 'Любимые эндинги'}</h3>
+          <button type="button" class="oc-soft-btn" data-profile-jump="top100">Топ-100</button></header>
+          ${picks.length ? `<div class="oc-profile-favorite-grid">${picks.map(entry => profileCover(entry, true)).join('')}</div>` : '<p>Здесь появятся первые треки из ручного топа.</p>'}
+        </section>`;
+      }).join('');
+      const recent = rated.map(row => ({ ...row, date: ratingTimestampFor(row.entry, user) }))
+        .filter(row => row.date > 0).sort((a, b) => b.date - a.date).slice(0, 8);
+      root.innerHTML = `<div class="oc-profile-summary-grid">${summary}</div>
+        <div class="oc-profile-favorites-grid">${favorites}</div>
+        <section class="oc-profile-activity">
+          <header><h3>Недавняя активность</h3><button type="button" class="oc-soft-btn" data-profile-jump="ratings">Все оценки</button></header>
+          ${recent.length ? `<ul>${recent.map(({ entry, score, date }) => `<li data-kind="${entry.type}">${profileCover(entry)}
+            <div><button type="button" data-profile-track="${escapeHtml(entry.id)}">${escapeHtml(entry.title)}</button>
+            <time datetime="${new Date(date).toISOString()}">${formatRatingDate(date)}</time></div>
+            <b>${formatScore(score)}</b></li>`).join('')}</ul>` : '<p>Пока нет оценок с известной датой.</p>'}
+        </section>`;
     }
 
     function renderProfileStats(stats) {
-      const el = $('#oc-profile-stats');
-      if (!el) return;
-      if (!stats.countAll) {
-        el.innerHTML = statCard('статистика', '—', 'нет оценок по текущим фильтрам');
-        return;
+      const root = $('#oc-profile-stats');
+      const groups = [
+        ['Исполнители', stats.topPerformers], ['Исполнители по песне', stats.topSongPerformers],
+        ['Режиссёры', stats.topDirectors], ['Студии OP', stats.opStudios], ['Студии ED', stats.edStudios],
+        ['Франшизы OP', stats.opFranchises], ['Франшизы ED', stats.edFranchises],
+        ['Сезоны', stats.topSeasonYears], ['Сезоны ED', stats.topEdSeasonYears]
+      ];
+      const activeGroup = Number(root.querySelector('#oc-profile-category')?.value || 0);
+      const activeSort = root.querySelector('#oc-profile-stat-sort')?.value || 'count';
+      root.innerHTML = `<div class="oc-profile-stats-layout">
+        <aside><label for="oc-profile-category">Категория</label><select id="oc-profile-category">
+          ${groups.map(([label], index) => `<option value="${index}">${label}</option>`).join('')}
+        </select></aside>
+        <section><header><h3 id="oc-profile-category-title"></h3>
+        <label>Сортировка <select id="oc-profile-stat-sort"><option value="count">По количеству</option><option value="mean">По средней оценке</option></select></label></header>
+        <div class="oc-profile-category-grid"></div></section>
+      </div>`;
+      const category = $('#oc-profile-category');
+      const sort = $('#oc-profile-stat-sort');
+      category.value = String(activeGroup);
+      sort.value = activeSort;
+      function draw() {
+        const [title, rows] = groups[Number(category.value)];
+        $('#oc-profile-category-title').textContent = title;
+        const ordering = sort.value === 'mean' ? ['mean', 'count'] : ['count', 'mean'];
+        const ordered = [...rows].sort((a, b) => b[ordering[0]] - a[ordering[0]]
+          || b[ordering[1]] - a[ordering[1]] || compareNatural(a.key, b.key));
+        root.querySelector('.oc-profile-category-grid').innerHTML = ordered.length
+          ? ordered.map((row, i) => `<article class="oc-profile-category-card"><header><h4>${escapeHtml(row.key)}</h4><small>${i + 1}</small></header>
+              <dl><div><dt>Оценено</dt><dd>${row.count}</dd></div><div><dt>Средняя</dt><dd>${formatScore(row.mean)}</dd></div></dl>
+              ${row.covers.length ? `<div class="oc-profile-category-covers">${row.covers.map(({ entry }) => profileCover(entry)).join('')}</div>` : ''}</article>`).join('')
+          : '<p class="oc-empty">Для категории нужно минимум три оценённых трека.</p>';
       }
-      const parts = [];
-      parts.push(statCard('Средняя · OP', formatScore(stats.avgOp), stats.countOp + ' оценено', true));
-      parts.push(statCard('Средняя · ED', formatScore(stats.avgEd), stats.countEd + ' оценено', true));
-      parts.push(statCard('Средняя · всего', formatScore(stats.avgAll), stats.countAll + ' оценено'));
-      if (stats.countSong) parts.push(statCard('Средняя · песня', formatScore(stats.avgSong), stats.countSong + ' оценено отдельно', true));
-      if (stats.countVisual) parts.push(statCard('Средняя · визуал', formatScore(stats.avgVisual), stats.countVisual + ' оценено отдельно', true));
-      parts.push(statCard('Оценено OP', stats.countOp, ''));
-      parts.push(statCard('Оценено ED', stats.countEd, ''));
-      parts.push(statListCard('Топ-5 студий · OP', stats.opStudios.top, 'нужно минимум 3 OP одной студии', stats.opStudios.worst));
-      parts.push(statListCard('Топ-5 студий · ED', stats.edStudios.top, 'нужно минимум 3 ED одной студии', stats.edStudios.worst));
-      parts.push(statListCard('Топ-5 исполнителей', stats.topPerformers.top, 'нужно минимум 3 трека исполнителя', stats.topPerformers.worst));
-      if (stats.topSongPerformers && stats.topSongPerformers.top.length) parts.push(statListCard('Топ-5 исполнителей · песня', stats.topSongPerformers.top, 'нет отдельных оценок песни', stats.topSongPerformers.worst));
-      parts.push(statListCard('Топ-5 режиссёров', stats.topDirectors.top, 'нужно минимум 3 трека режиссёра', stats.topDirectors.worst));
-      parts.push(statListCard('Топ-5 франшиз · OP', stats.opFranchises.top, 'нужно минимум 3 OP одной франшизы', stats.opFranchises.worst));
-      parts.push(statListCard('Топ-5 франшиз · ED', stats.edFranchises.top, 'нужно минимум 3 ED одной франшизы', stats.edFranchises.worst));
-      parts.push(statListCard('Топ-5 сезонов', stats.topSeasonYears.top, 'нужно минимум 3 трека сезона', stats.topSeasonYears.worst));
-      parts.push(statListCard('Топ-5 сезонов · ED', stats.topEdSeasonYears.top, 'нужно минимум 3 ED в сезоне', stats.topEdSeasonYears.worst));
-      el.innerHTML = parts.join('');
+      category.addEventListener('change', draw);
+      sort.addEventListener('change', draw);
+      draw();
     }
+
+    profilePanel?.addEventListener('click', event => {
+      const track = event.target.closest('[data-profile-track]');
+      if (track) openCardModal(track.dataset.profileTrack);
+    });
 
     function populateArScoreOptions(user, list) {
       const sel = $('#oc-ar-score');
@@ -6336,108 +6388,95 @@
     }
 
     function renderAllRatings(user, list) {
-      const opContainer = $('#oc-allratings-op') || $('#oc-allratings-list');
-      const edContainer = $('#oc-allratings-ed');
-      const opCol = $('#oc-allratings-col-op');
-      const edCol = $('#oc-allratings-col-ed');
-      if (!opContainer) return;
+      const root = $('#oc-allratings-list');
+      if (!root) return;
       if (!user) {
-        opContainer.innerHTML = '<div class="oc-empty">Выберите пользователя</div>';
-        if (edContainer) edContainer.innerHTML = '<div class="oc-empty">Выберите пользователя</div>';
+        root.innerHTML = '<div class="oc-empty">Выберите пользователя</div>';
         return;
       }
 
-      function renderColumn(type, container) {
-        if (!container) return;
-        let rated = ratedListForMetric(user, list, arScoreMetric).filter(r => r.entry.type === type);
-        if (arScoreFilter !== '') rated = rated.filter(r => String(r.score) === String(arScoreFilter));
-        rated.sort((a, b) => {
-          const direction = arSortDir === 'asc' ? 1 : -1;
-          if (arSortMode === 'recent') {
-            const timeDiff = ratingTimestampFor(a.entry, user) - ratingTimestampFor(b.entry, user);
-            if (timeDiff !== 0) return timeDiff * direction;
-          } else if (arSortMode === 'title') {
-            const titleDiff = compareNatural(a.entry.title, b.entry.title);
-            if (titleDiff !== 0) return titleDiff * direction;
-          } else if (arSortMode === 'release') {
-            const yearDiff = (Number(a.entry.year) || 0) - (Number(b.entry.year) || 0);
-            if (yearDiff !== 0) return yearDiff * direction;
-            const seasonDiff = SEASON_ORDER.indexOf(a.entry.season) - SEASON_ORDER.indexOf(b.entry.season);
-            if (seasonDiff !== 0) return seasonDiff * direction;
-          } else {
-            const scoreDiff = a.score - b.score;
-            if (scoreDiff !== 0) return scoreDiff * direction;
-          }
-          return compareNatural(a.entry.title, b.entry.title);
-        });
-
-        if (!rated.length) {
-          container.innerHTML = `<div class="oc-empty">Нет оценённых ${type} для выбранной оценки: ${metricLabel(arScoreMetric)}</div>`;
-          return;
+      const editable = topMode === 'manual' && manualEditMode && !!myName && manualSameUser(user, myName);
+      let rated = ratedListForMetric(user, list, arScoreMetric);
+      if (editable) {
+        ['OP', 'ED'].forEach(type => ensureManualOrderForEditing(user, type));
+        if (!manualShowHidden) rated = rated.filter(({ entry }) => !isManualHidden(user, entry.type, entry.id));
+      }
+      if (arScoreFilter !== '') rated = rated.filter(r => String(r.score) === String(arScoreFilter));
+      rated.sort((a, b) => {
+        const direction = arSortDir === 'asc' ? 1 : -1;
+        if (arSortMode === 'recent') {
+          const timeDiff = ratingTimestampFor(a.entry, user) - ratingTimestampFor(b.entry, user);
+          if (timeDiff !== 0) return timeDiff * direction;
+        } else if (arSortMode === 'title') {
+          const titleDiff = compareNatural(a.entry.title, b.entry.title);
+          if (titleDiff !== 0) return titleDiff * direction;
+        } else if (arSortMode === 'release') {
+          const yearDiff = (Number(a.entry.year) || 0) - (Number(b.entry.year) || 0);
+          if (yearDiff !== 0) return yearDiff * direction;
+          const seasonDiff = SEASON_ORDER.indexOf(a.entry.season) - SEASON_ORDER.indexOf(b.entry.season);
+          if (seasonDiff !== 0) return seasonDiff * direction;
+        } else {
+          const scoreDiff = a.score - b.score;
+          if (scoreDiff !== 0) return scoreDiff * direction;
         }
+        return compareNatural(a.entry.title, b.entry.title);
+      });
 
-        const editableManual = topMode === 'manual' && manualEditMode && !!myName && manualSameUser(user, myName);
-        if (editableManual) {
-          ensureManualOrderForEditing(user, type);
-          if (!manualShowHidden) rated = rated.filter(r => !isManualHidden(user, type, r.entry.id));
-        }
-
-        allRatingsPage[type] = clampPage(allRatingsPage[type] || 1, rated.length);
-        const page = pageSlice(rated, allRatingsPage[type]);
-        const rowsHtml = page.items.map((r, idx) => {
-          const e = r.entry;
-          const pos = manualPositionFor(user, e.type, e.id, editableManual);
-          const canDeleteRating = !!myName && manualSameUser(user, myName);
-          const hiddenInEditor = editableManual && isManualHidden(user, e.type, e.id);
-          const manualControls = editableManual ? `
-              ${hiddenInEditor ? `<button type="button" class="oc-ar-top-btn" data-action="all-unhide-manual" data-type="${e.type}" data-id="${e.id}" title="Вернуть в список редактирования">Вернуть</button>` : `
-                <button type="button" class="oc-ar-rank-btn" data-action="all-set-rank" data-type="${e.type}" data-id="${e.id}" title="Ввести точное место в ручном топе">№ ${pos || '—'}</button>
-                ${(!pos || pos > 100) ? `<button type="button" class="oc-ar-top-btn" data-action="all-to-top100" data-type="${e.type}" data-id="${e.id}" title="Поставить на 100-е место и вытолкнуть текущий 100-й ниже">В топ-100</button>` : ''}
-                <button type="button" class="oc-ar-top-btn" data-action="all-hide-manual" data-type="${e.type}" data-id="${e.id}" title="Скрыть только из списка редактирования">Скрыть</button>
-              `}` : '';
-          const deleteControl = canDeleteRating ? `<button type="button" class="oc-ar-top-btn" data-action="all-delete-rating" data-id="${e.id}" title="Удалить твою оценку">Удалить оценку</button>` : '';
-          const controls = manualControls + deleteControl;
-          const detailBits = [];
-          const totalVal = scoreFor(e, user);
-          const songVal = songScoreFor(e, user);
-          const visualVal = visualScoreFor(e, user);
-          if (arScoreMetric !== 'total' && totalVal !== null) detailBits.push('общая: ' + formatScore(totalVal));
-          if (arScoreMetric !== 'song' && songVal !== null) detailBits.push('песня: ' + formatScore(songVal));
-          if (arScoreMetric !== 'visual' && visualVal !== null) detailBits.push('визуал: ' + formatScore(visualVal));
-          if (arSortMode === 'recent') {
-            const ratedAt = formatRatingDate(ratingTimestampFor(e, user));
-            if (ratedAt) detailBits.push('оценено: ' + ratedAt);
-          }
-          const comment = ratingCommentFor(e, user);
-          const extraHtml = (detailBits.length ? `<div class="oc-profile-meta">${escapeHtml(detailBits.join(' · '))}</div>` : '') +
-            (comment ? `<div class="oc-profile-rating-comment">💬 ${escapeHtml(comment)}</div>` : '');
-          return renderUnifiedEntryCard(e, {
-            rankLabel: page.start + idx + 1,
-            scoreText: formatScore(r.score),
-            scoreSub: metricLabel(arScoreMetric),
-            fields: ['performers'],
-            extraHtml,
-            controlsHtml: controls,
-            className: `compact allratings-card${editableManual ? ' editable' : ''}${controls ? ' has-controls' : ''}`
-          });
-        }).join('');
-
-        const scope = 'allratings-' + type.toLowerCase();
-        const pager = paginationHtml(scope, allRatingsPage[type], rated.length);
-        container.innerHTML = pager + rowsHtml + pager;
-        bindPagination(container, scope, () => allRatingsPage[type] || 1, v => { allRatingsPage[type] = clampPage(v, rated.length); }, () => renderAllRatings(user, list));
+      if (!rated.length) {
+        root.innerHTML = '<div class="oc-empty">Нет оценок по выбранным фильтрам</div>';
+        return;
       }
 
-      if (opCol) opCol.style.display = (!arTypeFilter || arTypeFilter === 'OP') ? '' : 'none';
-      if (edCol) edCol.style.display = (!arTypeFilter || arTypeFilter === 'ED') ? '' : 'none';
-      renderColumn('OP', opContainer);
-      if (edContainer) renderColumn('ED', edContainer);
+      allRatingsPage = clampPage(allRatingsPage, rated.length);
+      const page = pageSlice(rated, allRatingsPage);
+      const rowsHtml = page.items.map(r => {
+        const e = r.entry;
+        const pos = manualPositionFor(user, e.type, e.id, editable);
+        const canDeleteRating = !!myName && manualSameUser(user, myName);
+        const hiddenInEditor = editable && isManualHidden(user, e.type, e.id);
+        const manualControls = editable ? `
+            ${hiddenInEditor ? `<button type="button" class="oc-ar-top-btn" data-action="all-unhide-manual" data-type="${e.type}" data-id="${e.id}" title="Вернуть в список редактирования">Вернуть</button>` : `
+              <button type="button" class="oc-ar-rank-btn" data-action="all-set-rank" data-type="${e.type}" data-id="${e.id}" title="Ввести точное место в ручном топе">№ ${pos || '—'}</button>
+              ${(!pos || pos > 100) ? `<button type="button" class="oc-ar-top-btn" data-action="all-to-top100" data-type="${e.type}" data-id="${e.id}" title="Поставить на 100-е место и вытолкнуть текущий 100-й ниже">В топ-100</button>` : ''}
+              <button type="button" class="oc-ar-top-btn" data-action="all-hide-manual" data-type="${e.type}" data-id="${e.id}" title="Скрыть только из списка редактирования">Скрыть</button>
+            `}` : '';
+        const deleteControl = canDeleteRating ? `<button type="button" class="oc-ar-top-btn" data-action="all-delete-rating" data-id="${e.id}" title="Удалить твою оценку">Удалить оценку</button>` : '';
+        const controls = manualControls + deleteControl;
+        const detailBits = [];
+        const totalVal = scoreFor(e, user);
+        const songVal = songScoreFor(e, user);
+        const visualVal = visualScoreFor(e, user);
+        if (arScoreMetric !== 'total' && totalVal !== null) detailBits.push('общая: ' + formatScore(totalVal));
+        if (arScoreMetric !== 'song' && songVal !== null) detailBits.push('песня: ' + formatScore(songVal));
+        if (arScoreMetric !== 'visual' && visualVal !== null) detailBits.push('визуал: ' + formatScore(visualVal));
+        if (arSortMode === 'recent') {
+          const ratedAt = formatRatingDate(ratingTimestampFor(e, user));
+          if (ratedAt) detailBits.push('оценено: ' + ratedAt);
+        }
+        const comment = ratingCommentFor(e, user);
+        const extraHtml = (detailBits.length ? `<div class="oc-profile-meta">${escapeHtml(detailBits.join(' · '))}</div>` : '') +
+          (comment ? `<div class="oc-profile-rating-comment">💬 ${escapeHtml(comment)}</div>` : '');
+        return renderUnifiedEntryCard(e, {
+          scoreText: formatScore(r.score),
+          scoreSub: metricLabel(arScoreMetric),
+          fields: ['performers'],
+          extraHtml,
+          controlsHtml: controls,
+          showMissingLink: false,
+          className: `compact allratings-card${editable ? ' editable' : ''}${controls ? ' has-controls' : ''}`
+        });
+      }).join('');
 
-      const root = $('#oc-allratings-columns') || opContainer;
+      const scope = 'allratings';
+      const pager = paginationHtml(scope, allRatingsPage, rated.length);
+      root.innerHTML = pager + '<div class="oc-compact-ratings-grid">' + rowsHtml + '</div>' + pager;
+      bindPagination(root, scope, () => allRatingsPage, value => {
+        allRatingsPage = clampPage(value, rated.length);
+      }, () => renderAllRatings(user, list));
+
       root.querySelectorAll('[data-action="open-card"]').forEach(el => el.addEventListener('click', () => openCardModal(el.getAttribute('data-id'))));
 
-      const editableManual = topMode === 'manual' && manualEditMode && !!myName && manualSameUser(user, myName);
-      if (editableManual) {
+      if (editable) {
         root.querySelectorAll('[data-action="all-set-rank"]').forEach(btn => {
           btn.addEventListener('click', () => {
             const id = btn.getAttribute('data-id');
@@ -6594,27 +6633,25 @@
       }
       const rows = rerateIdsFor(user).map(id => entriesById.get(String(id))).filter(Boolean);
       if (!rows.length) {
-        profileReratePanel.innerHTML = `<div class="oc-rerate-profile-head"><div><span>личный список</span><h2>На переоценку</h2><p>Отмечай уже оценённые треки флажком в разделе сезонов — они появятся здесь.</p></div></div><div class="oc-empty">Флажков пока нет.</div>`;
+        profileReratePanel.innerHTML = `<div class="oc-rerate-profile-head"><div><h2>На переоценку</h2><p>Отмечай уже оценённые треки флажком в разделе сезонов — они появятся здесь.</p></div></div><div class="oc-empty">Флажков пока нет.</div>`;
         return;
       }
-      const cards = rows.map((entry, index) => {
+      const cards = rows.map(entry => {
         const publicScore = scoreFor(entry, user);
         const personalScore = personalScoreFor(entry, user);
         const usesPersonalScore = isPersonalScale() && personalScore !== null;
         const visibleScore = usesPersonalScore ? personalScore : (publicScore !== null ? publicScore : personalScore);
         const scoreText = visibleScore === null ? '—' : (usesPersonalScore ? formatFiveScore(visibleScore) : formatScore(visibleScore));
-        const seasonMeta = [entry.year || '', entry.season ? SEASON_LABEL[entry.season] : ''].filter(Boolean).join(' · ');
         return renderUnifiedEntryCard(entry, {
-          rankLabel: index + 1,
           scoreText,
           scoreSub: usesPersonalScore ? 'личная шкала' : 'твоя оценка',
           fields: ['performers'],
-          extraHtml: seasonMeta ? `<div class="oc-profile-meta">${escapeHtml(seasonMeta)}</div>` : '',
+          showMissingLink: false,
           controlsHtml: `<button type="button" class="oc-secondary-btn" data-profile-rerate-one="${escapeHtml(entry.id)}">Переоценить</button><button type="button" class="oc-secondary-btn oc-rerate-remove-btn" data-profile-rerate-remove="${escapeHtml(entry.id)}">Снять флажок</button>`,
           className: 'compact rerate-profile-card has-controls'
         });
       }).join('');
-      profileReratePanel.innerHTML = `<div class="oc-rerate-profile-head"><div><span>личный список</span><h2>На переоценку · ${rows.length}</h2><p>После сохранённой повторной оценки флажок снимается автоматически.</p></div><button type="button" class="oc-addbtn" data-profile-rerate-start>Начать переоценку</button></div><div class="oc-rerate-profile-list">${cards}</div>`;
+      profileReratePanel.innerHTML = `<div class="oc-rerate-profile-head"><div><h2>На переоценку · ${rows.length}</h2><p>После сохранённой повторной оценки флажок снимается автоматически.</p></div><button type="button" class="oc-addbtn" data-profile-rerate-start>Начать переоценку</button></div><div class="oc-rerate-profile-list">${cards}</div>`;
       profileReratePanel.querySelectorAll('[data-action="open-card"]').forEach(element => {
         element.addEventListener('click', () => openCardModal(element.getAttribute('data-id')));
       });
@@ -6625,6 +6662,7 @@
       populateProfileUsers();
       profileUser = profileUserSelect.value;
       const view = profilePanel?.dataset.profileView || 'overview';
+      renderProfileAppearance(profileUser, dailyProfileFor(profileUser), Boolean(currentPersonalUid() && manualSameUser(profileUser, myName)));
       const top100Only = view === 'top100';
       if (profileDeleteBtn) {
         profileDeleteBtn.disabled = !isAdmin() || !profileUser;
@@ -6642,14 +6680,15 @@
         }
       }
       if (!top100Only) {
-        if (view === 'overview') {
-          const key = JSON.stringify([dataVersion, profileUser, ratingScale, filters]);
+        if (view === 'overview' || view === 'statistics') {
+          const key = JSON.stringify([view, dataVersion, manualRanksVersion, profileUser, ratingScale]);
           if (profileOverviewRenderKey !== key) {
-            renderProfileStats(computeProfileStats(profileUser, applyFilters(entries)));
+            if (view === 'overview') renderProfileOverview(profileUser, entries);
+            else renderProfileStats(computeProfileStats(profileUser, entries));
             profileOverviewRenderKey = key;
           }
         } else if (view === 'ratings') {
-          const list = applyFiltersIgnoringType(entries);
+          const list = applyFilters(entries);
           populateArScoreOptions(profileUser, list);
           renderAllRatings(profileUser, list);
         } else if (view === 'rerate') {
@@ -6746,7 +6785,7 @@
       topMode = mode;
       manualEditMode = false;
       profileTopPage = { OP: 1, ED: 1 };
-      allRatingsPage = { OP: 1, ED: 1 };
+      allRatingsPage = 1;
       $('#oc-topmode-score').classList.toggle('active', mode === 'score');
       $('#oc-topmode-manual').classList.toggle('active', mode === 'manual');
       renderProfile();
@@ -8638,7 +8677,7 @@
       persistFilterStates();
       chartPage = 1;
       profileTopPage = { OP: 1, ED: 1 };
-      allRatingsPage = { OP: 1, ED: 1 };
+      allRatingsPage = 1;
       syncFilterControls();
       render();
       if (activeTab === 'profile') renderProfile();
@@ -8734,7 +8773,7 @@
       // Он сохраняется отдельно и не должен сбрасываться кнопкой «Сбросить фильтры».
       filters.studios = []; filters.directors = []; filters.performers = []; filters.franchises = [];
       sortMode = 'added_desc';
-      chartPage = 1; profileTopPage = { OP: 1, ED: 1 }; allRatingsPage = { OP: 1, ED: 1 }; arScoreFilter = '';
+      chartPage = 1; profileTopPage = { OP: 1, ED: 1 }; allRatingsPage = 1; arScoreFilter = '';
       const sort = $('#oc-sort');
       if (sort) sort.value = 'added_desc';
       persistFilterStates();
@@ -8795,11 +8834,11 @@
     });
     if (manualHiddenToggleBtn) manualHiddenToggleBtn.addEventListener('click', () => {
       manualShowHidden = !manualShowHidden;
-      allRatingsPage = { OP: 1, ED: 1 };
+      allRatingsPage = 1;
       renderProfile();
     });
     if (profileDeleteBtn) profileDeleteBtn.addEventListener('click', () => deleteProfileFully(profileUser));
-    profileUserSelect.addEventListener('change', () => { void syncRouteDataSubscriptions(activeTab); manualEditMode = false; manualShowHidden = false; profileTopExpanded = { OP: false, ED: false }; allRatingsPage = { OP: 1, ED: 1 }; profileTopPage = { OP: 1, ED: 1 }; renderProfile(); });
+    profileUserSelect.addEventListener('change', () => { void syncRouteDataSubscriptions(activeTab); manualEditMode = false; manualShowHidden = false; profileTopExpanded = { OP: false, ED: false }; allRatingsPage = 1; profileTopPage = { OP: 1, ED: 1 }; renderProfile(); });
 
     const tierTypeEl = $('#oc-tier-type');
     const tierYearEl = $('#oc-tier-year');
@@ -8811,23 +8850,18 @@
     const statsTypeEl = $('#oc-stats-type');
     if (statsTypeEl) statsTypeEl.addEventListener('change', (e) => { statsTypeFilter = e.target.value; renderStatsPage(); });
 
-    $('#oc-ar-type').addEventListener('change', (e) => {
-      arTypeFilter = e.target.value;
-      allRatingsPage = { OP: 1, ED: 1 };
-      renderAllRatings(profileUser, applyFiltersIgnoringType(entries));
-    });
     const arMetricEl = $('#oc-ar-metric');
     if (arMetricEl) arMetricEl.addEventListener('change', (e) => {
       arScoreMetric = e.target.value || 'total';
       arScoreFilter = '';
-      allRatingsPage = { OP: 1, ED: 1 };
-      populateArScoreOptions(profileUser, applyFiltersIgnoringType(entries));
-      renderAllRatings(profileUser, applyFiltersIgnoringType(entries));
+      allRatingsPage = 1;
+      populateArScoreOptions(profileUser, applyFilters(entries));
+      renderAllRatings(profileUser, applyFilters(entries));
     });
     $('#oc-ar-score').addEventListener('change', (e) => {
       arScoreFilter = e.target.value;
-      allRatingsPage = { OP: 1, ED: 1 };
-      renderAllRatings(profileUser, applyFiltersIgnoringType(entries));
+      allRatingsPage = 1;
+      renderAllRatings(profileUser, applyFilters(entries));
     });
     if (openingModal) {
       openingModal.addEventListener('click', (e) => {
@@ -8978,14 +9012,14 @@
     if (arSortModeEl) arSortModeEl.addEventListener('change', (event) => {
       arSortMode = event.target.value || 'score';
       arSortDir = 'desc';
-      allRatingsPage = { OP: 1, ED: 1 };
+      allRatingsPage = 1;
       updateAllRatingsSortLabel();
       renderAllRatings(profileUser, applyFiltersIgnoringType(entries));
     });
 
     $('#oc-ar-sort').addEventListener('click', () => {
       arSortDir = arSortDir === 'desc' ? 'asc' : 'desc';
-      allRatingsPage = { OP: 1, ED: 1 };
+      allRatingsPage = 1;
       updateAllRatingsSortLabel();
       renderAllRatings(profileUser, applyFiltersIgnoringType(entries));
     });

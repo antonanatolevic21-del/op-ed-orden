@@ -17,7 +17,7 @@
   const top100CandidatesVersion = '20261128-op-ed-tens-unlimited1';
   const ratingWorkbenchVersion = '20261014-conditional-modifiers1';
   const trackAddPanelVersion = '20260804-list-suggestions1';
-  const profileVersion = '20261001-profile-refresh1';
+  const profileVersion = '20261219-profile-design1';
   const adminVersion = '20260805-same-song-groups1';
   const helpTourVersion = '20260805-guided-help-backtop1';
   const loadedStyles = new Map();

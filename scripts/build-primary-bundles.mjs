@@ -20,7 +20,6 @@ const profileStyles = [
   'profile-tabs.css',
   'profile-filters.css',
   'my-events-profile.css',
-  'profile-stats-designs.css',
   'admin-profile-picker.css'
 ];
 
@@ -59,7 +58,6 @@ const coreScripts = [
 const profileScripts = [
   'manual-top-existing-migration.js',
   'profile-tabs.js',
-  'profile-stats-designs.js',
   'profile-filters.js',
   'profile-events-ownership.js',
   'registered-users-only.js',

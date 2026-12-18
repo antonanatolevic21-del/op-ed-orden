@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="index.css?v=20260818-season-rerate1" />
   <link rel="stylesheet" href="primary-enhancements.css?v=20260730-inline-loader1" />
   <link rel="stylesheet" href="performance.css?v=20260729-performance1" />
+  <link rel="stylesheet" href="profile-redesign.css?v=1" />
   <script src="catalog-admin-scope.js?v=20260730-admin-catalog1"></script>
   <script src="image-ahead-loader.js?v=20260817-memory-cleanup1" defer></script>
 </head>
@@ -169,7 +170,9 @@
       <div class="oc-hint">Студии/режиссёры/исполнители — через запятую. Франшизы — по одной на строку, чтобы названия с запятой не дробились.</div>
     </div>
 
-    <div class="oc-filterbar">
+    <button class="oc-soft-btn oc-filter-disclosure" type="button" aria-expanded="false" aria-controls="oc-catalog-filterbar">Фильтры каталога</button>
+    <div class="oc-catalog-layout">
+    <div class="oc-filterbar" id="oc-catalog-filterbar">
       <div class="oc-section-label">фильтр и сортировка</div>
       <div class="oc-filtergrid oc-main-filtergrid">
         <div class="oc-filter-primary">
@@ -267,6 +270,7 @@
       </div>
     </div>
 
+    <div class="oc-catalog-results">
     <div class="oc-resultcount" id="oc-resultcount"></div>
     <div class="oc-filterstat" id="oc-filterstat"></div>
     <div class="oc-catalog-viewbar" aria-label="Вид каталога">
@@ -281,23 +285,39 @@
     </div>
 
     </div>
+    </div>
+    </div>
 
     <div id="oc-profile-panel" class="oc-tab-panel hidden">
-      <div class="oc-profile-select-wrap">
-        <label for="oc-profile-user">Профиль:</label>
-        <select id="oc-profile-user"></select>
-      </div>
-      <div id="oc-profile-context" class="oc-profile-context" aria-live="polite"></div>
-      <div class="oc-profile-subtabs" role="tablist" aria-label="Разделы профиля">
-        <button type="button" role="tab" data-profile-view="overview">Обзор</button>
-        <button type="button" role="tab" data-profile-view="top100">Мой топ-100</button>
-        <button type="button" role="tab" data-profile-view="ratings">Все оценки</button>
-        <button type="button" role="tab" data-profile-view="rerate">На переоценку</button>
-        <button type="button" role="tab" data-profile-view="comparison">Сравнение вкусов</button>
-        <button type="button" role="tab" data-profile-view="daily">Дейлики</button>
-        <button type="button" role="tab" data-profile-view="events">Мои ивенты</button>
-      </div>
-      <div class="oc-filterbar oc-profile-filterbar">
+      <header class="oc-profile-hero">
+        <div class="oc-profile-banner" id="oc-profile-banner"></div>
+        <div class="oc-profile-identity">
+          <img class="oc-profile-avatar" id="oc-profile-avatar" src="profile-avatar-default.webp" alt="" width="128" height="128" />
+          <div class="oc-profile-identity-text">
+            <h2 id="oc-profile-title">Профиль</h2>
+            <p id="oc-profile-bio" hidden></p>
+          </div>
+          <div class="oc-profile-identity-actions">
+            <div class="oc-profile-select-wrap">
+              <label for="oc-profile-user">Выбрать профиль</label>
+              <select id="oc-profile-user"></select>
+            </div>
+            <button type="button" id="oc-profile-settings-open" class="oc-soft-btn" hidden>Настройки</button>
+          </div>
+        </div>
+        <div class="oc-profile-subtabs" role="tablist" aria-label="Разделы профиля">
+          <button type="button" role="tab" data-profile-view="overview">Обзор</button>
+          <button type="button" role="tab" data-profile-view="top100">Топ-100</button>
+          <button type="button" role="tab" data-profile-view="ratings">Все оценки</button>
+          <button type="button" role="tab" data-profile-view="rerate">Переоценка</button>
+          <button type="button" role="tab" data-profile-view="statistics">Статистика</button>
+          <button type="button" role="tab" data-profile-view="daily">Дейлики и ивенты</button>
+          <button type="button" role="tab" data-profile-view="comparison" hidden>Сравнение вкусов</button>
+          <button type="button" role="tab" data-profile-view="events" hidden>Ивенты</button>
+        </div>
+      </header>
+      <button class="oc-soft-btn oc-filter-disclosure oc-profile-filter-disclosure oc-profile-section-hidden" type="button" aria-expanded="false" aria-controls="oc-profile-filterbar">Фильтры профиля</button>
+      <div class="oc-filterbar oc-profile-filterbar" id="oc-profile-filterbar">
         <div class="oc-section-label">фильтры профиля</div>
         <div class="oc-filtergrid">
           <div class="oc-field oc-search-field">
@@ -378,7 +398,16 @@
           <button class="oc-reset-btn" id="oc-p-reset-filters">Сбросить фильтры профиля</button>
         </div>
       </div>
-      <div class="oc-profile-stats" id="oc-profile-stats"></div>
+      <section id="oc-profile-overview" class="oc-profile-overview" aria-label="Обзор профиля"></section>
+      <nav class="oc-profile-inner-nav oc-profile-section-hidden" id="oc-profile-stats-nav" aria-label="Статистика профиля">
+        <button type="button" class="oc-soft-btn" data-profile-jump="statistics">По категориям</button>
+        <button type="button" class="oc-soft-btn" data-profile-jump="comparison">Сравнение вкусов</button>
+      </nav>
+      <div class="oc-profile-stats oc-profile-section-hidden" id="oc-profile-stats"></div>
+      <nav class="oc-profile-inner-nav oc-profile-section-hidden" id="oc-profile-daily-nav" aria-label="Ежедневные оценки и ивенты">
+        <button type="button" class="oc-soft-btn" data-profile-jump="daily">Ежедневная оценка</button>
+        <button type="button" class="oc-soft-btn" data-profile-jump="events">Мои ивенты</button>
+      </nav>
       <section id="oc-daily-panel" class="oc-daily-panel hidden"></section>
       <div class="oc-topmode-toggle">
         <button class="oc-topmode-btn" id="oc-topmode-score" data-mode="score" style="display:none">По оценке</button>
@@ -406,15 +435,9 @@
       <div class="oc-allratings">
         <div class="oc-allratings-head">
           <div>
-            <div class="oc-section-label" style="margin-bottom:0;">все оценки</div>
-            <div class="oc-hint-inline">ниже работают те же фильтры, что и на главной/в профиле выше</div>
+            <h2>Все оценки</h2>
           </div>
           <div class="oc-allratings-controls">
-            <select id="oc-ar-type">
-              <option value="">Все типы</option>
-              <option value="OP">Только OP</option>
-              <option value="ED">Только ED</option>
-            </select>
             <select id="oc-ar-metric" title="Какую оценку показывать и сортировать">
               <option value="total">Показывать: общая</option>
               <option value="song">Показывать: песня</option>
@@ -430,16 +453,7 @@
             <button class="oc-sort-toggle-btn" id="oc-ar-sort">Сначала высокие ↓</button>
           </div>
         </div>
-        <div class="oc-allratings-columns" id="oc-allratings-columns">
-          <div class="oc-allratings-col" id="oc-allratings-col-op">
-            <div class="oc-profile-col-title op">Все оценки · OP</div>
-            <div class="oc-allratings-list" id="oc-allratings-op"></div>
-          </div>
-          <div class="oc-allratings-col" id="oc-allratings-col-ed">
-            <div class="oc-profile-col-title ed">Все оценки · ED</div>
-            <div class="oc-allratings-list" id="oc-allratings-ed"></div>
-          </div>
-        </div>
+        <div id="oc-allratings-columns"><div class="oc-allratings-list" id="oc-allratings-list"></div></div>
       </div>
       <section id="oc-profile-rerate" class="oc-profile-rerate oc-profile-section-hidden" aria-live="polite">
         <div class="oc-empty">Загружаю список переоценки…</div>
@@ -448,14 +462,8 @@
 
     <div id="oc-rerating-panel" class="oc-tab-panel hidden">
       <section class="oc-rerating-page">
-        <div class="oc-section-label">личные оценки</div>
         <h2>Слепая переоценка</h2>
         <p>Проверь старые оценки заново, не видя прежних баллов. Новая оценка ничего не заменит, пока ты явно не подтвердишь изменение после сравнения.</p>
-        <div class="oc-rerating-rules">
-          <span>Случайная выборка оценённых треков</span>
-          <span>Старые баллы полностью скрыты</span>
-          <span>Решение отдельно для каждого трека</span>
-        </div>
         <button type="button" class="oc-addbtn oc-blind-rerate-btn" id="oc-blind-rerate-btn">Начать слепую переоценку</button>
       </section>
     </div>
@@ -617,6 +625,43 @@
       <div id="oc-entity-tracks" class="oc-entity-tracks hidden"></div>
     </section>
 
+    <dialog id="oc-profile-settings" class="oc-profile-settings" aria-labelledby="oc-profile-settings-title">
+      <header>
+        <h2 id="oc-profile-settings-title">Настройки профиля</h2>
+        <button type="button" id="oc-profile-settings-close" class="oc-soft-btn" aria-label="Закрыть настройки">×</button>
+      </header>
+      <form id="oc-profile-appearance">
+        <label>О себе<textarea name="bio" maxlength="280" rows="3" placeholder="Расскажи о себе"></textarea></label>
+        <div class="oc-settings-uploads">
+          <div>
+            <label>Аватар <input type="file" name="avatarImage" accept="image/jpeg,image/png,image/webp" /></label>
+            <img data-preview="avatarImage" alt="Предпросмотр аватара" width="104" height="104" />
+            <label class="oc-settings-check"><input type="checkbox" name="removeAvatar" /> Сбросить аватар</label>
+          </div>
+          <div>
+            <label>Баннер <input type="file" name="bannerImage" accept="image/jpeg,image/png,image/webp" /></label>
+            <img data-preview="bannerImage" alt="Предпросмотр баннера" width="300" height="90" hidden />
+            <label class="oc-settings-check"><input type="checkbox" name="removeBanner" /> Сбросить баннер</label>
+          </div>
+        </div>
+        <button type="submit" class="oc-addbtn">Сохранить профиль</button>
+      </form>
+      <form id="oc-profile-account">
+        <h3>Аккаунт</h3>
+        <div class="oc-settings-fields">
+          <label>Ник<input name="nickname" autocomplete="username" readonly /></label>
+          <label>Почта<input name="email" type="email" autocomplete="email" readonly /></label>
+        </div>
+        <label>Текущий пароль<input name="currentPassword" type="password" autocomplete="current-password" required /></label>
+        <div class="oc-settings-fields">
+          <label>Новый пароль<input name="newPassword" type="password" autocomplete="new-password" minlength="6" required /></label>
+          <label>Повтори пароль<input name="confirmation" type="password" autocomplete="new-password" required /></label>
+        </div>
+        <button type="submit" class="oc-soft-btn">Сменить пароль</button>
+      </form>
+      <p class="oc-settings-status" role="status"></p>
+    </dialog>
+
     <div id="oc-season-evaluator" class="oc-evaluator hidden"></div>
     <aside id="oc-daily-toast" class="oc-daily-toast hidden" aria-live="polite"></aside>
 
@@ -712,9 +757,9 @@
   </div>
 
   <script src="catalog-store.js?v=20261107-catalog-images2" defer></script>
-  <script type="module" src="index-app.js?v=20261128-op-ed-tens-unlimited1"></script>
-  <script type="module" src="firebase-app.js?v=20261107-catalog-images1"></script>
-  <script src="sw-register.js?v=20261128-duel-text-color1" defer></script>
+  <script type="module" src="index-app.js?v=20261219-profile-design1"></script>
+  <script type="module" src="firebase-app.js?v=20261219-profile-design1"></script>
+  <script src="sw-register.js?v=20261219-profile-design1" defer></script>
   <script>
     (() => {
       const mountTournamentTab = () => {

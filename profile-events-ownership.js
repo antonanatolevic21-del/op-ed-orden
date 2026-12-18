@@ -45,6 +45,8 @@
     const tab = eventsTab();
     if (!tab) return;
     const own = ownProfileSelected();
+    const entry = profilePanel()?.querySelector('[data-profile-jump="events"]');
+    if (entry) entry.hidden = !own;
     tab.hidden = !own;
     tab.style.display = own ? '' : 'none';
     tab.setAttribute('aria-hidden', own ? 'false' : 'true');
