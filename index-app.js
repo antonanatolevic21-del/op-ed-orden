@@ -6301,7 +6301,7 @@
         </section>`;
     }
 
-    function renderProfileStats(stats) {
+    function renderProfileStats(stats, user) {
       const root = $('#oc-profile-stats');
       const groups = [
         ['Исполнители', stats.topPerformers], ['Исполнители по песне', stats.topSongPerformers],
@@ -6309,6 +6309,10 @@
         ['Франшизы OP', stats.opFranchises], ['Франшизы ED', stats.edFranchises],
         ['Сезоны', stats.topSeasonYears], ['Сезоны ED', stats.topEdSeasonYears]
       ];
+      const initialLimit = 12;
+      let expanded = root.dataset.statsUser === user
+        && root.querySelector('#oc-profile-category-toggle')?.getAttribute('aria-expanded') === 'true';
+      root.dataset.statsUser = user;
       const activeGroup = Number(root.querySelector('#oc-profile-category')?.value || 0);
       const activeSort = root.querySelector('#oc-profile-stat-sort')?.value || 'count';
       root.innerHTML = `<div class="oc-profile-stats-layout">
@@ -6317,10 +6321,14 @@
         </select></aside>
         <section><header><h3 id="oc-profile-category-title"></h3>
         <label>Сортировка <select id="oc-profile-stat-sort"><option value="count">По количеству</option><option value="mean">По средней оценке</option></select></label></header>
-        <div class="oc-profile-category-grid"></div></section>
+        <div class="oc-profile-category-grid" id="oc-profile-category-grid"></div>
+        <button type="button" class="oc-soft-btn" id="oc-profile-category-toggle"
+          aria-controls="oc-profile-category-grid" aria-expanded="false" hidden></button></section>
       </div>`;
       const category = $('#oc-profile-category');
       const sort = $('#oc-profile-stat-sort');
+      const grid = $('#oc-profile-category-grid');
+      const toggle = $('#oc-profile-category-toggle');
       category.value = String(activeGroup);
       sort.value = activeSort;
       function draw() {
@@ -6329,14 +6337,28 @@
         const ordering = sort.value === 'mean' ? ['mean', 'count'] : ['count', 'mean'];
         const ordered = [...rows].sort((a, b) => b[ordering[0]] - a[ordering[0]]
           || b[ordering[1]] - a[ordering[1]] || compareNatural(a.key, b.key));
-        root.querySelector('.oc-profile-category-grid').innerHTML = ordered.length
-          ? ordered.map((row, i) => `<article class="oc-profile-category-card"><header><h4>${escapeHtml(row.key)}</h4><small>${i + 1}</small></header>
+        const canExpand = ordered.length > initialLimit;
+        expanded = canExpand && expanded;
+        const visibleRows = expanded ? ordered : ordered.slice(0, initialLimit);
+        grid.innerHTML = visibleRows.length
+          ? visibleRows.map((row, i) => `<article class="oc-profile-category-card"><header><h4>${escapeHtml(row.key)}</h4><small>${i + 1}</small></header>
               <dl><div><dt>Оценено</dt><dd>${row.count}</dd></div><div><dt>Средняя</dt><dd>${formatScore(row.mean)}</dd></div></dl>
               ${row.covers.length ? `<div class="oc-profile-category-covers">${row.covers.map(({ entry }) => profileCover(entry)).join('')}</div>` : ''}</article>`).join('')
           : '<p class="oc-empty">Для категории нужно минимум три оценённых трека.</p>';
+        toggle.hidden = !canExpand;
+        toggle.setAttribute('aria-expanded', String(expanded));
+        toggle.textContent = canExpand ? (expanded ? 'Свернуть' : `Показать ещё ${ordered.length - initialLimit}`) : '';
       }
-      category.addEventListener('change', draw);
+      category.addEventListener('change', () => {
+        expanded = false;
+        draw();
+      });
       sort.addEventListener('change', draw);
+      toggle.addEventListener('click', () => {
+        expanded = !expanded;
+        draw();
+        if (!expanded) toggle.scrollIntoView({ block: 'nearest' });
+      });
       draw();
     }
 
@@ -6684,7 +6706,7 @@
           const key = JSON.stringify([view, dataVersion, manualRanksVersion, profileUser, ratingScale]);
           if (profileOverviewRenderKey !== key) {
             if (view === 'overview') renderProfileOverview(profileUser, entries);
-            else renderProfileStats(computeProfileStats(profileUser, entries));
+            else renderProfileStats(computeProfileStats(profileUser, entries), profileUser);
             profileOverviewRenderKey = key;
           }
         } else if (view === 'ratings') {

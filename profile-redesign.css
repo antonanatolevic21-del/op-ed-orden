@@ -170,6 +170,8 @@
 .oc-profile-stats-layout select { min-height: 38px; max-width: 100%; padding: 5px 8px; color: var(--profile-ink); background: #211a32; border: 1px solid var(--profile-edge); border-radius: 8px; }
 .oc-profile-stats-layout section > header { margin-bottom: 13px; flex-wrap: wrap; }
 .oc-profile-category-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 12px; }
+#oc-profile-category-toggle { display: block; margin: 14px auto 0; }
+#oc-profile-category-toggle[hidden] { display: none; }
 .oc-profile-category-card { padding: 14px; }
 .oc-profile-category-card h4 { margin: 0; color: var(--profile-ink); font-size: 1rem; overflow-wrap: anywhere; }
 .oc-profile-category-card header small { display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 4px; border-radius: 20px; background: #3b2b58; color: #eee2ff; }
