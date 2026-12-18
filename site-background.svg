@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 880">
+  <defs>
+    <radialGradient id="violet">
+      <stop stop-color="#8856d1" stop-opacity=".19"/>
+      <stop offset="1" stop-color="#8856d1" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="teal">
+      <stop stop-color="#329c98" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#329c98" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="signal">
+      <stop stop-color="#9971e0" stop-opacity="0"/>
+      <stop offset=".23" stop-color="#a482ec" stop-opacity=".29"/>
+      <stop offset=".76" stop-color="#6fbdb9" stop-opacity=".24"/>
+      <stop offset="1" stop-color="#6fbdb9" stop-opacity="0"/>
+    </linearGradient>
+    <g id="record">
+      <circle r="178"/>
+      <circle r="164"/>
+      <circle r="149"/>
+      <circle r="129"/>
+      <circle r="105"/>
+      <circle r="82"/>
+      <circle r="54"/>
+      <circle r="9"/>
+      <path d="M-145-26a147 147 0 0 1 57-92M126 81a149 149 0 0 1-81 61" stroke-width="2.5" stroke-linecap="round"/>
+    </g>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.25" fill="#b9a2db" opacity=".15"/>
+    </pattern>
+  </defs>
+  <ellipse cx="273" cy="236" rx="480" ry="285" fill="url(#violet)"/>
+  <ellipse cx="1176" cy="613" rx="420" ry="252" fill="url(#teal)"/>
+  <path d="M44 80h503v310H44zM907 486h494v300H907z" fill="url(#dots)"/>
+  <g fill="none" stroke="#ad86ec" stroke-opacity=".23" stroke-width="1.15">
+    <use href="#record" transform="translate(193 235) rotate(-23)"/>
+    <path d="M0 416h118l39-38h156l57-57h130m-500 116h174l54-53h135"/>
+  </g>
+  <g fill="none" stroke="#73bfb9" stroke-opacity=".19" stroke-width="1.25">
+    <use href="#record" transform="translate(1263 636) scale(.93) rotate(23)"/>
+    <path d="M1440 437h-120l-40 39h-148l-48 48H973m467-70h-71l-31 31h-116"/>
+  </g>
+  <path d="M0 483h378l18-14 16 28 16-43 18 49 17-32 15 12h92l16-10 15 22 17-37 16 50 20-67 17 95 18-118 20 141 17-111 16 59 17-33 14 13h68l16-17 13 43 15-67 18 79 15-51 17 28 15-15h58l14-10 14 19 14-9h302"
+        fill="none" stroke="url(#signal)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

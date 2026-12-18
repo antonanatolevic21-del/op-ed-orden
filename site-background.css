@@ -1,0 +1,11 @@
+/* The main shell uses an important background shorthand for its startup paint. */
+html body.oc-site-background {
+  background-image: url("site-background.svg") !important;
+  background-repeat: repeat-y !important;
+  background-position: center top !important;
+  background-size: max(100%, 680px) auto !important;
+}
+
+body.oc-site-background #opedchart-root {
+  background-color: transparent;
+}
