@@ -19,21 +19,31 @@
 
 #oc-profile-panel .oc-profile-hero {
   min-width: 0;
-  overflow: hidden;
+  position: relative;
   border: 1px solid var(--profile-edge);
   border-radius: 20px;
   background: #171223;
   margin-bottom: 27px;
 }
 
+#oc-profile-panel .oc-profile-hero:has(.oc-profile-picker.open) { z-index: 3; }
+#oc-profile-panel .oc-profile-identity .oc-profile-picker { min-width: min(220px, 66vw); width: 100%; }
+#oc-profile-panel .oc-profile-identity .oc-profile-picker-menu {
+  max-height: min(360px, 45dvh);
+  scrollbar-color: #675581 #1d152c;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+
 .oc-profile-banner {
   position: relative;
   height: clamp(150px, 20vw, 265px);
   overflow: hidden;
+  border-radius: 19px 19px 0 0;
   background-color: #3c2568;
   background-image:
     radial-gradient(ellipse at 75% 4%, #ad7dff77, transparent 53%),
-    repeating-radial-gradient(ellipse at 80% 138%, transparent 0 32px, #d6bef41e 33px 34px, transparent 35px 53px),
+    url("profile-banner.svg"),
     linear-gradient(115deg, #21152f, #442b73 58%, #563d88);
   background-size: cover;
   background-position: center;
@@ -86,7 +96,7 @@
   padding: 0 clamp(12px, 3vw, 44px);
   border: 0;
   border-top: 1px solid var(--profile-edge);
-  border-radius: 0;
+  border-radius: 0 0 19px 19px;
   background: #201733;
   box-shadow: none;
   overflow-x: auto;
