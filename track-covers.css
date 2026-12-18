@@ -1,0 +1,46 @@
+body.oc-site-background {
+  --track-cover-ratio: 16 / 9;
+}
+
+body.oc-site-background :is(
+  .oc-profile-thumb,
+  .oc-season-thumb,
+  .oc-tier-card,
+  .oc-discovery-card-media,
+  .ev-participant-opening-thumb,
+  .ev-egortos-thumb,
+  .oc-workspace-candidate > img,
+  .oc-workspace-noimage,
+  .oc-top-candidate-row > img,
+  .oc-top-candidate-image-empty,
+  .oc-duel-card > img,
+  .oc-tournament-track > img,
+  .oc-manual-insert-result img,
+  .oc-manual-insert-preview img,
+  .oc-manual-insert-result .oc-manual-insert-noimage,
+  .oc-manual-insert-preview .oc-manual-insert-noimage
+),
+#opedchart-root #oc-main-panel #oc-list-container .oc-season-thumb,
+#oc-profile-panel.oc-top100-workspace-editing .oc-profile-list .oc-profile-thumb {
+  aspect-ratio: var(--track-cover-ratio);
+  height: auto;
+  min-height: 0;
+  align-self: center;
+}
+
+body.oc-site-background :is(
+  .oc-track-image,
+  .oc-duel-card > img,
+  .oc-tournament-track > img,
+  .ev-blind-current img,
+  .ev-blind-slot img,
+  .ev-who-card img
+) {
+  object-fit: cover;
+}
+
+body.oc-site-background :is(.ev-blind-current img, .ev-blind-slot img, .ev-who-card img) {
+  aspect-ratio: var(--track-cover-ratio);
+  height: auto;
+  max-height: none;
+}

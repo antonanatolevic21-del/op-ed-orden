@@ -150,8 +150,7 @@
 .oc-profile-favorite-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
 .oc-profile-cover { position: relative; display: block; width: 100%; min-width: 0; padding: 0; color: var(--profile-ink); background: #2b2040; border: 0; border-radius: 10px; overflow: hidden; cursor: pointer; }
 .oc-profile-cover:hover { box-shadow: 0 0 0 2px var(--profile-tone, #bba1f1); }
-.oc-profile-cover-image { display: grid; place-items: center; width: 100%; aspect-ratio: 16/10; color: var(--profile-muted); }
-.oc-profile-favorite-grid .oc-profile-cover-image { aspect-ratio: 1; }
+.oc-profile-cover-image { display: grid; place-items: center; width: 100%; aspect-ratio: var(--track-cover-ratio, 16 / 9); color: var(--profile-muted); }
 .oc-profile-cover-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .oc-profile-cover > span { position: absolute; inset: auto 0 0; padding: 21px 8px 8px; background: linear-gradient(transparent, #0d0a15 65%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; text-align: left; }
 .oc-profile-overview p { margin: 14px 0 0; color: var(--profile-muted); font-size: .91rem; }
@@ -176,7 +175,6 @@
 .oc-profile-category-card header small { display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 4px; border-radius: 20px; background: #3b2b58; color: #eee2ff; }
 .oc-profile-category-card dl { grid-template-columns: repeat(2, 1fr); margin: 10px 0; }
 .oc-profile-category-covers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
-.oc-profile-category-covers .oc-profile-cover-image { aspect-ratio: 4/5; }
 
 #opedchart-root .oc-catalog-layout, #oc-profile-panel[data-profile-view="ratings"] {
   display: grid;
@@ -274,7 +272,7 @@
 #oc-profile-panel[data-profile-view="top100"]:not(.oc-top100-workspace-editing) .oc-profile-item .oc-profile-thumb {
   width: 100%;
   height: auto;
-  aspect-ratio: 1;
+  aspect-ratio: var(--track-cover-ratio, 16 / 9);
   border-radius: 7px;
   overflow: hidden;
 }

@@ -1,11 +1,22 @@
-/* The main shell uses an important background shorthand for its startup paint. */
-html body.oc-site-background {
-  background-image: url("site-background.svg") !important;
-  background-repeat: repeat-y !important;
-  background-position: center top !important;
-  background-size: max(100%, 680px) auto !important;
+body.oc-site-background {
+  isolation: isolate;
+}
+
+body.oc-site-background::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: url("site-background.svg") center var(--site-background-offset, 0px) / max(100%, 680px) auto repeat-y;
 }
 
 body.oc-site-background #opedchart-root {
   background-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.oc-site-background::before {
+    background-position: center top;
+  }
 }
