@@ -195,6 +195,14 @@
 }
 #opedchart-root :is(#oc-catalog-filterbar, #oc-profile-panel[data-profile-view="ratings"] #oc-profile-filterbar) .oc-field { grid-column: auto; min-width: 0; }
 #opedchart-root :is(#oc-catalog-filterbar, #oc-profile-panel[data-profile-view="ratings"] #oc-profile-filterbar) .oc-field select[multiple] { height: 4.7rem; }
+/* Catalog groups are arranged by sidebar width, regardless of viewport width. */
+#oc-main-panel #oc-catalog-filterbar .oc-filter-primary {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+#oc-main-panel #oc-catalog-filterbar .oc-filter-group {
+  grid-template-columns: minmax(0, 1fr);
+  grid-column: auto;
+}
 #opedchart-root .oc-catalog-results { min-width: 0; }
 #opedchart-root .oc-filter-disclosure { display: none; }
 #oc-profile-panel .oc-allratings-head { margin: 0 0 12px; gap: 10px; align-items: center; flex-wrap: wrap; }
