@@ -73,10 +73,23 @@
       try {
         localStorage.setItem('op-ed-catalog-filters-v1', JSON.stringify(catalogFilters));
         localStorage.setItem('op-ed-profile-filters-v1', JSON.stringify(profileFilters));
+        localStorage.setItem('op-ed-catalog-sort-v1', sortMode);
       } catch (_) {}
     }
     let filters = catalogFilters;
+    const catalogSortModes = new Set(['added_desc', 'score', 'score_asc', 'year_desc', 'year_asc', 'title']);
     let sortMode = 'added_desc';
+    const catalogPositionKey = 'op-ed-catalog-position-v1';
+    let catalogPosition = { page: 1, y: 0 };
+    try {
+      const savedSort = localStorage.getItem('op-ed-catalog-sort-v1');
+      if (catalogSortModes.has(savedSort)) sortMode = savedSort;
+      const saved = JSON.parse(sessionStorage.getItem(catalogPositionKey) || 'null');
+      if (Number.isInteger(saved?.page) && saved.page >= 1 && Number.isFinite(saved.y) && saved.y >= 0) {
+        catalogPosition = saved;
+      }
+    } catch (_) {}
+    let catalogRestorePending = true;
     let editingId = null;
     let manualRanks = {};
     let topMode = 'manual'; // manual top is the main profile mode
@@ -90,7 +103,7 @@
     let globalTopScope = 'all';
     let globalTopRenderLimit = 30;
     const PAGE_SIZE = 50;
-    let chartPage = 1;
+    let chartPage = catalogPosition.page;
     let profileTopPage = { OP: 1, ED: 1 };
     let allRatingsPage = 1;
     let profileTopExpanded = { OP: false, ED: false };
@@ -3266,6 +3279,7 @@
 
     function syncFilterControls() {
       const pairs = [
+        ['#oc-sort', sortMode],
         ['#oc-f-search', catalogFilters.search], ['#oc-p-search', profileFilters.search],
         ['#oc-f-type', catalogFilters.type], ['#oc-p-type', profileFilters.type],
         ['#oc-f-from-year', catalogFilters.fromYear], ['#oc-p-from-year', profileFilters.fromYear],
@@ -4121,7 +4135,7 @@
       syncContentFilterSelect();
       if (shouldSave) saveContentFilterMode(normalizedMode);
       if (!shouldRender) return;
-      chartPage = 1;
+      if (activeTab === 'chart') chartPage = 1;
       profileTopPage = { OP: 1, ED: 1 };
       allRatingsPage = 1;
       render();
@@ -4799,6 +4813,7 @@
 
     function applyEntityCardFilter(kind, value) {
       if (!['studios', 'directors', 'performers', 'franchises'].includes(kind) || !value) return;
+      filters = catalogFilters;
       filters.search = '';
       filters.type = '';
       filters.fromYear = '';
@@ -4816,6 +4831,8 @@
       chartPage = 1;
       closeCardModal();
       switchTab('chart');
+      catalogRestorePending = false;
+      persistFilterStates();
       populateFilterOptions();
       syncFilterControls();
       render();
@@ -5257,8 +5274,32 @@
       }
     }
 
+    function saveCatalogPosition() {
+      if (activeTab !== 'chart' || catalogRestorePending) return;
+      catalogPosition = { page: chartPage, y: Math.max(0, window.scrollY) };
+      try { sessionStorage.setItem(catalogPositionKey, JSON.stringify(catalogPosition)); } catch (_) {}
+    }
+
+    window.addEventListener('pagehide', () => {
+      persistFilterStates();
+      saveCatalogPosition();
+    });
+
+    window.addEventListener('oped:route-ready', event => {
+      if (event.detail?.tab !== 'chart' || !catalogRestorePending) return;
+      requestAnimationFrame(() => {
+        if (activeTab !== 'chart' || !catalogRestorePending) return;
+        catalogRestorePending = false;
+        window.scrollTo({ top: catalogPosition.y, behavior: 'instant' });
+      });
+    });
+
     function switchTab(tab) {
       if (tab !== 'chart' && !requireAccount()) return;
+      if (tab !== activeTab) {
+        saveCatalogPosition();
+        if (tab === 'chart') catalogRestorePending = true;
+      }
       activeTab = tab;
       filters = tab === 'profile' ? profileFilters : catalogFilters;
       syncFilterControls();
@@ -7551,6 +7592,22 @@
 
     function render() {
       populateProfileUsers();
+      updateAccountDashboard();
+      if (activeTab !== 'chart') {
+        renderSeasonViews();
+        if (activeTab === 'profile') renderProfile();
+        if (activeTab === 'tier') renderTierList();
+        if (activeTab === 'stats') renderStatsPage();
+        if (activeTab === 'top100') renderGlobalTop100();
+        return;
+      }
+      const topPager = $('#oc-catalog-page-top');
+      topPager.innerHTML = '';
+      if (!entries.length || openingsScopeKey !== 'all') {
+        listContainer.innerHTML = '<div class="oc-inline-loader" role="status" aria-label="Загрузка данных"><img src="https://www.image2url.com/r2/default/gifs/1785398081496-70cb3d2d-c6f9-49e7-9840-d635f8c2157e.gif" alt="Загрузка данных" referrerpolicy="no-referrer" /></div>';
+        return;
+      }
+
       const filtered = applyFilters(entries);
       const sorted = applySort(filtered);
       chartPage = clampPage(chartPage, sorted.length);
@@ -7559,12 +7616,6 @@
         ? `Показано: ${page.start + 1}–${Math.min(sorted.length, page.start + PAGE_SIZE)} из ${sorted.length} / всего ${entries.length}`
         : `Показано: 0 из ${entries.length}`;
       renderFilterStat(filtered);
-      updateAccountDashboard();
-
-      if (!entries.length) {
-        listContainer.innerHTML = '<div class="oc-inline-loader" role="status" aria-label="Загрузка данных"><img src="https://www.image2url.com/r2/default/gifs/1785398081496-70cb3d2d-c6f9-49e7-9840-d635f8c2157e.gif" alt="Загрузка данных" referrerpolicy="no-referrer" /></div>';
-        return;
-      }
       if (!sorted.length) {
         listContainer.innerHTML = '<div class="oc-empty">Ничего не найдено по этим фильтрам.</div>';
         return;
@@ -7616,8 +7667,11 @@
       }).join('');
 
       const pager = paginationHtml('chart', chartPage, sorted.length);
-      listContainer.innerHTML = `${pager}<div class="oc-list ${catalogView === 'compact' ? 'oc-list-compact' : ''}">${html}</div>${pager}`;
-      bindPagination(listContainer, 'chart', () => chartPage, v => { chartPage = clampPage(v, sorted.length); }, render);
+      topPager.innerHTML = pager;
+      listContainer.innerHTML = `<div class="oc-list ${catalogView === 'compact' ? 'oc-list-compact' : ''}">${html}</div>${pager}`;
+      [topPager, listContainer].forEach(container => {
+        bindPagination(container, 'chart', () => chartPage, value => { chartPage = clampPage(value, sorted.length); }, render);
+      });
 
       listContainer.querySelectorAll('.oc-slider').forEach(slider => {
         slider.addEventListener('input', (e) => {
@@ -7862,10 +7916,6 @@
         });
       });
       renderSeasonViews();
-      if (activeTab === 'profile') renderProfile();
-      if (activeTab === 'tier') renderTierList();
-      if (activeTab === 'stats') renderStatsPage();
-      if (activeTab === 'top100') renderGlobalTop100();
     }
 
 
@@ -8685,24 +8735,23 @@
       }
     });
 
-    function normalizeMainFilterRange() {
-      if (!filters.fromYear || !filters.toYear) return;
-      const start = Number(filters.fromYear) * 4 + SEASON_ORDER.indexOf(filters.fromSeason);
-      const end = Number(filters.toYear) * 4 + SEASON_ORDER.indexOf(filters.toSeason);
+    function normalizeMainFilterRange(targetFilters) {
+      if (!targetFilters.fromYear || !targetFilters.toYear) return;
+      const start = Number(targetFilters.fromYear) * 4 + SEASON_ORDER.indexOf(targetFilters.fromSeason);
+      const end = Number(targetFilters.toYear) * 4 + SEASON_ORDER.indexOf(targetFilters.toSeason);
       if (start <= end) return;
-      [filters.fromYear, filters.toYear] = [filters.toYear, filters.fromYear];
-      [filters.fromSeason, filters.toSeason] = [filters.toSeason, filters.fromSeason];
+      [targetFilters.fromYear, targetFilters.toYear] = [targetFilters.toYear, targetFilters.fromYear];
+      [targetFilters.fromSeason, targetFilters.toSeason] = [targetFilters.toSeason, targetFilters.fromSeason];
     }
 
-    function applyFilterChange() {
-      normalizeMainFilterRange();
+    function applyFilterChange(targetFilters = filters) {
+      normalizeMainFilterRange(targetFilters);
       persistFilterStates();
-      chartPage = 1;
+      if (targetFilters === catalogFilters) chartPage = 1;
       profileTopPage = { OP: 1, ED: 1 };
       allRatingsPage = 1;
       syncFilterControls();
       render();
-      if (activeTab === 'profile') renderProfile();
     }
 
     const debouncedFilterChange = makeDebounced(applyFilterChange, 250);
@@ -8713,8 +8762,11 @@
       el.addEventListener(eventName, (e) => {
         targetFilters[key] = e.target.value;
         filters = activeTab === 'profile' ? profileFilters : catalogFilters;
-        if (eventName === 'input') debouncedFilterChange();
-        else applyFilterChange();
+        if (eventName === 'input') {
+          if (targetFilters === catalogFilters) chartPage = 1;
+          persistFilterStates();
+          debouncedFilterChange(targetFilters);
+        } else applyFilterChange(targetFilters);
       });
     }
 
@@ -8740,13 +8792,18 @@
       el.addEventListener('change', () => {
         targetFilters.missingOnly = Boolean(el.checked);
         filters = activeTab === 'profile' ? profileFilters : catalogFilters;
-        applyFilterChange();
+        applyFilterChange(targetFilters);
       });
     });
     if (contentFilterSelect) {
       contentFilterSelect.addEventListener('change', (e) => setContentFilterMode(e.target.value));
     }
-    $('#oc-sort').addEventListener('change', (e) => { sortMode = e.target.value; chartPage = 1; render(); });
+    $('#oc-sort').addEventListener('change', event => {
+      sortMode = event.target.value;
+      chartPage = 1;
+      persistFilterStates();
+      render();
+    });
 
     function bindMultiFilter(selector, filterKey, targetFilters) {
       const el = $(selector);
@@ -8754,7 +8811,7 @@
       const apply = () => {
         targetFilters[filterKey] = Array.from(el.selectedOptions).map(o => o.value);
         filters = activeTab === 'profile' ? profileFilters : catalogFilters;
-        applyFilterChange();
+        applyFilterChange(targetFilters);
       };
       el.addEventListener('mousedown', (e) => {
         const option = e.target && e.target.closest ? e.target.closest('option') : null;
@@ -8794,10 +8851,11 @@
       // Режим показа китайских / фильмов / укороченных не считаем обычным фильтром.
       // Он сохраняется отдельно и не должен сбрасываться кнопкой «Сбросить фильтры».
       filters.studios = []; filters.directors = []; filters.performers = []; filters.franchises = [];
-      sortMode = 'added_desc';
-      chartPage = 1; profileTopPage = { OP: 1, ED: 1 }; allRatingsPage = 1; arScoreFilter = '';
-      const sort = $('#oc-sort');
-      if (sort) sort.value = 'added_desc';
+      if (activeTab === 'chart') {
+        sortMode = 'added_desc';
+        chartPage = 1;
+      }
+      profileTopPage = { OP: 1, ED: 1 }; allRatingsPage = 1; arScoreFilter = '';
       persistFilterStates();
       populateFilterOptions();
       syncContentFilterSelect();

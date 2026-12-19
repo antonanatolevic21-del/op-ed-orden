@@ -24,7 +24,7 @@
   <link rel="stylesheet" href="index.css?v=20260818-season-rerate1" />
   <link rel="stylesheet" href="primary-enhancements.css?v=20260730-inline-loader1" />
   <link rel="stylesheet" href="performance.css?v=20260729-performance1" />
-  <link rel="stylesheet" href="profile-redesign.css?v=5" />
+  <link rel="stylesheet" href="profile-redesign.css?v=6" />
   <link rel="stylesheet" href="site-background.css?v=2" />
   <link rel="stylesheet" href="track-covers.css?v=1" />
   <script src="site-background.js?v=1" defer></script>
@@ -173,6 +173,18 @@
       <div class="oc-hint">Студии/режиссёры/исполнители — через запятую. Франшизы — по одной на строку, чтобы названия с запятой не дробились.</div>
     </div>
 
+    <div class="oc-catalog-toolbar">
+      <div class="oc-catalog-summary">
+        <div class="oc-resultcount" id="oc-resultcount"></div>
+        <div class="oc-filterstat" id="oc-filterstat"></div>
+      </div>
+      <div id="oc-catalog-page-top"></div>
+      <div class="oc-catalog-viewbar" aria-label="Вид каталога">
+        <span>Вид карточек</span>
+        <button id="oc-view-detailed" class="active" type="button" aria-pressed="true">Подробный</button>
+        <button id="oc-view-compact" type="button" aria-pressed="false">Компактный · 5 в ряд</button>
+      </div>
+    </div>
     <button class="oc-soft-btn oc-filter-disclosure" type="button" aria-expanded="false" aria-controls="oc-catalog-filterbar">Фильтры каталога</button>
     <div class="oc-catalog-layout">
     <div class="oc-filterbar" id="oc-catalog-filterbar">
@@ -274,13 +286,6 @@
     </div>
 
     <div class="oc-catalog-results">
-    <div class="oc-resultcount" id="oc-resultcount"></div>
-    <div class="oc-filterstat" id="oc-filterstat"></div>
-    <div class="oc-catalog-viewbar" aria-label="Вид каталога">
-      <span>Вид карточек</span>
-      <button id="oc-view-detailed" class="active" type="button" aria-pressed="true">Подробный</button>
-      <button id="oc-view-compact" type="button" aria-pressed="false">Компактный · 5 в ряд</button>
-    </div>
     <div id="oc-list-container">
       <div class="oc-inline-loader" role="status" aria-label="Загрузка списка">
         <img src="https://www.image2url.com/r2/default/gifs/1785398081496-70cb3d2d-c6f9-49e7-9840-d635f8c2157e.gif" alt="Загрузка списка" referrerpolicy="no-referrer" />
@@ -760,9 +765,9 @@
   </div>
 
   <script src="catalog-store.js?v=20261107-catalog-images2" defer></script>
-  <script type="module" src="index-app.js?v=20261219-profile-stats-limit1"></script>
+  <script type="module" src="index-app.js?v=20261219-catalog-position1"></script>
   <script type="module" src="firebase-app.js?v=20261219-profile-design1"></script>
-  <script src="sw-register.js?v=20261219-profile-design1" defer></script>
+  <script src="sw-register.js?v=20261219-catalog-position1" defer></script>
   <script>
     (() => {
       const mountTournamentTab = () => {

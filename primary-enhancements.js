@@ -2297,9 +2297,6 @@
   const FILTER_STATE_KEY = 'oped:ux-filter-state:v1';
   const SCROLL_STATE_KEY = 'oped:ux-scroll-state:v1';
   const filterSelectors = [
-    '#oc-f-search', '#oc-f-type', '#oc-f-score-cmp', '#oc-f-score-value',
-    '#oc-f-from-year', '#oc-f-from-season', '#oc-f-to-year', '#oc-f-to-season',
-    '#oc-f-studio', '#oc-f-director', '#oc-f-performer', '#oc-f-franchise', '#oc-f-missing',
     '#oc-p-search', '#oc-p-type', '#oc-p-score-cmp', '#oc-p-score-value',
     '#oc-p-from-year', '#oc-p-from-season', '#oc-p-to-year',
     '#oc-p-to-season', '#oc-p-missing', '#oc-entity-album-search', '#oc-entity-album-sort',
@@ -2338,6 +2335,7 @@
     const state = readJson(sessionStorage, FILTER_STATE_KEY);
     const changedElements = [];
     for (const [selector, value] of Object.entries(state)) {
+      if (!filterSelectors.includes(selector)) continue;
       const element = document.querySelector(selector);
       if (!element) continue;
       if (element instanceof HTMLSelectElement && element.multiple && Array.isArray(value)) {
@@ -2357,6 +2355,7 @@
   }
 
   function saveScroll(route = lastRoute || currentRoute()) {
+    if (route.endsWith('|chart')) return;
     const states = readJson(sessionStorage, SCROLL_STATE_KEY);
     states[route] = { y: Math.max(0, Math.round(window.scrollY)), at: Date.now() };
     const rows = Object.entries(states).sort((a, b) => b[1].at - a[1].at).slice(0, 20);
@@ -2364,9 +2363,13 @@
   }
 
   function restoreScroll() {
-    const state = readJson(sessionStorage, SCROLL_STATE_KEY)[currentRoute()];
+    const route = currentRoute();
+    if (route.endsWith('|chart')) return;
+    const state = readJson(sessionStorage, SCROLL_STATE_KEY)[route];
     if (!state || !Number.isFinite(state.y) || state.y < 80) return;
-    requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: state.y, behavior: 'auto' })));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (currentRoute() === route) window.scrollTo({ top: state.y, behavior: 'auto' });
+    }));
   }
 
   function ensureBackToTop() {
