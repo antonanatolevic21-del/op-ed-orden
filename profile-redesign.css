@@ -213,6 +213,18 @@
   grid-template-columns: minmax(0, 1fr);
   grid-column: auto;
 }
+@media (width > 760px) {
+  #opedchart-root #oc-catalog-filterbar {
+    --catalog-sidebar-top: 4.75rem;
+    position: sticky;
+    top: var(--catalog-sidebar-top);
+    max-height: calc(100dvh - var(--catalog-sidebar-top) - 12px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #675581 var(--profile-panel);
+    scroll-margin-top: var(--catalog-sidebar-top);
+  }
+}
 #oc-main-panel { overflow-anchor: none; }
 #opedchart-root .oc-catalog-toolbar {
   display: flex;
