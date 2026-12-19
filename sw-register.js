@@ -108,7 +108,7 @@
     addStyle('manual-top-insert-fix.css', manualTopInsertFixVersion);
     addStyle('top100-suite.css', top100SuiteVersion);
     addStyle('top100-drag.css', top100DragVersion);
-    addStyle('top100-rank-readability.css', primaryVersion);
+    addStyle('top100-rank-readability.css', '20261219-global-top1');
     top100Promise = addScriptsOrdered([
       ['catalog-cache.js', '20261104-quota1'],
       ['top100-rank-readability.js', top100ExportVersion],

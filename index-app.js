@@ -6956,21 +6956,21 @@
         return;
       }
       const visibleRows = rows.slice(0, globalTopRenderLimit);
-      listEl.innerHTML = `<div class="oc-globaltop-list">${visibleRows.map((row, idx) => {
+      listEl.innerHTML = `<div class="oc-profile-list">${visibleRows.map((row, idx) => {
         const e = row.entry;
         const rankClass = idx === 0 ? 'gold' : idx === 1 ? 'silver' : idx === 2 ? 'bronze' : '';
         const yearBit = e.year ? `${e.year}${e.season ? ' · ' + SEASON_LABEL[e.season] : ''}` : '';
         const metric = globalTopMode === 'score'
-          ? `<div class="oc-globaltop-metric"><span class="oc-globaltop-score">ср. ${formatScore(row.avgScore)}</span></div><div class="oc-globaltop-metric">оценок ${row.count}</div><div class="oc-globaltop-metric">мин. ${minVotes}</div>`
-          : `<div class="oc-globaltop-metric"><span class="oc-globaltop-score">в топе ${row.count}/${row.totalUsers}</span></div><div class="oc-globaltop-metric">ср. место ${formatScore(row.avgPlace)}</div><div class="oc-globaltop-metric">лучшее место ${row.bestPlace}</div>`;
-        return `<div class="oc-globaltop-item">
-          <div class="oc-profile-rank ${rankClass}">${idx < 3 ? ['①','②','③'][idx] : idx + 1}</div>
+          ? `<div class="oc-profile-score">ср. ${formatScore(row.avgScore)}</div><div class="oc-globaltop-details">Оценок: ${row.count}</div>`
+          : `<div class="oc-profile-score">в топе ${row.count}/${row.totalUsers}</div><div class="oc-globaltop-details">Среднее место: ${formatScore(row.avgPlace)}<br>Лучшее место: ${row.bestPlace}</div>`;
+        return `<div class="oc-profile-item">
+          <div class="oc-profile-rank ${rankClass}">${idx + 1}</div>
           ${imgHtml(e, 'oc-profile-thumb')}
           <div>
-            <div class="oc-profile-name"><span class="oc-clickable-title" data-action="open-card" data-id="${e.id}">${escapeHtml(e.title)}</span> <span class="oc-type-tag ${e.type}">${e.type}</span></div>
+            <div class="oc-profile-name"><span class="oc-clickable-title" data-action="open-card" data-id="${e.id}">${escapeHtml(e.title)}</span></div>
             ${yearBit ? `<div class="oc-profile-meta">${escapeHtml(yearBit)}</div>` : ''}
           </div>
-          ${metric}
+          <div class="oc-globaltop-metrics">${metric}</div>
         </div>`;
       }).join('')}${progressiveMoreMarkup('global-top', visibleRows.length, rows.length)}</div>`;
       listEl.querySelectorAll('[data-action="open-card"]').forEach(el => el.addEventListener('click', () => openCardModal(el.getAttribute('data-id'))));
