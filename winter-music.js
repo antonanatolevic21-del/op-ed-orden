@@ -7,16 +7,21 @@
   const skipButtons = player.querySelectorAll('[data-winter-step]');
   const volume = player.querySelector('input');
   const status = player.querySelector('[role="status"]');
-  const tracks = [...player.querySelectorAll('[data-winter-track]')];
+  const playlistButtons = player.querySelectorAll('[data-winter-playlist]');
+  const allTracks = [...player.querySelectorAll('[data-winter-track]')];
+  let tracks = [];
+  let playlist = 'classic';
   let trackIndex = 0;
   let starting = false;
   const volumeKey = 'aboba-winter-volume';
+  const playlistKey = 'aboba-winter-playlist';
   const AudioContext = window.AudioContext || window.webkitAudioContext;
   let context;
   let gain;
 
   try {
     const saved = localStorage.getItem(volumeKey);
+    if (localStorage.getItem(playlistKey) === 'anime') playlist = 'anime';
     if (saved !== null && Number.isFinite(Number(saved))) volume.value = saved;
   } catch {
     // The player also works when storage is disabled.
@@ -39,6 +44,20 @@
     applyVolume();
     try { localStorage.setItem(volumeKey, volume.value); } catch {}
   });
+
+  function loadPlaylist(category) {
+    playlist = category;
+    tracks = allTracks.filter(track => {
+      track.removeAttribute('aria-current');
+      track.hidden = (track.dataset.winterCategory || 'classic') !== category;
+      return !track.hidden;
+    });
+    playlistButtons.forEach(control => {
+      control.setAttribute('aria-pressed', String(control.dataset.winterPlaylist === category));
+    });
+    trackIndex = 0;
+    loadTrack(0);
+  }
 
   function loadTrack(index) {
     tracks[trackIndex].removeAttribute('aria-current');
@@ -86,6 +105,18 @@
   skipButtons.forEach(control => {
     control.addEventListener('click', () => switchTrack(Number(control.dataset.winterStep)));
   });
+  playlistButtons.forEach(control => {
+    control.addEventListener('click', () => {
+      const category = control.dataset.winterPlaylist;
+      if (starting || category === playlist) return;
+      const keepPlaying = !audio.paused;
+      audio.pause();
+      status.textContent = '';
+      loadPlaylist(category);
+      try { localStorage.setItem(playlistKey, category); } catch {}
+      if (keepPlaying) void startMusic();
+    });
+  });
   audio.addEventListener('ended', () => switchTrack(1, true));
   audio.addEventListener('play', updateButton);
   audio.addEventListener('pause', updateButton);
@@ -94,6 +125,6 @@
     updateButton();
   });
 
-  loadTrack(0);
+  loadPlaylist(playlist);
   player.hidden = false;
 })();

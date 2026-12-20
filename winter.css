@@ -139,6 +139,16 @@
   background: #171a29;
   font: 12px/1.45 system-ui, sans-serif;
 }
+.oc-winter-playlists { display: flex; flex-wrap: wrap; gap: 5px; }
+.oc-winter-playlists button {
+  width: auto;
+  height: auto;
+  min-height: 34px;
+  padding: 4px 8px;
+  font: inherit;
+  background: #171a29;
+}
+.oc-winter-playlists button[aria-pressed="true"] { border-color: #9ce6db; background: #263648; }
 .oc-winter-track-list p { margin: 0; color: #becddb; }
 .oc-winter-track-list ol { margin: 7px 0; padding-left: 18px; }
 .oc-winter-track-list li + li { margin-top: 7px; }

@@ -27,8 +27,8 @@
   <link rel="stylesheet" href="profile-redesign.css?v=8" />
   <link rel="stylesheet" href="site-background.css?v=2" />
   <link rel="stylesheet" href="track-covers.css?v=1" />
-  <link rel="stylesheet" href="winter.css?v=5" />
-  <script src="winter-music.js?v=3" defer></script>
+  <link rel="stylesheet" href="winter.css?v=6" />
+  <script src="winter-music.js?v=4" defer></script>
   <script src="site-background.js?v=1" defer></script>
   <script src="catalog-admin-scope.js?v=20260730-admin-catalog1"></script>
   <script src="image-ahead-loader.js?v=20260817-memory-cleanup1" defer></script>
@@ -51,8 +51,12 @@
     <label>Громкость<input type="range" min="0" max="100" value="28" /></label>
     <span class="oc-winter-music-status" role="status"></span>
     <details class="oc-winter-tracks">
-      <summary aria-label="Треки и авторство" title="Треки и авторство">ⓘ</summary>
+      <summary aria-label="Плейлисты и авторство" title="Плейлисты и авторство">ⓘ</summary>
       <div class="oc-winter-track-list">
+        <div class="oc-winter-playlists" role="group" aria-label="Подборка музыки">
+          <button type="button" data-winter-playlist="anime" aria-pressed="false">Анимешные</button>
+          <button type="button" data-winter-playlist="classic" aria-pressed="true">Обычные</button>
+        </div>
         <ol>
           <li data-winter-track="winter-jingle-bells.mp3">
             <a href="https://commons.wikimedia.org/wiki/File:Jingle_Bells_(ISRC_USUAN1100187).mp3">Jingle Bells</a>
@@ -82,9 +86,21 @@
             <a href="https://commons.wikimedia.org/wiki/File:Oh_Holy_Night_(Kevin_MacLeod)_(ISRC_USUAN1100127).oga">Oh Holy Night</a>
             <span class="oc-winter-track-credit">Kevin MacLeod · <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a></span>
           </li>
-          <li data-winter-track="winter-padoru-bells.mp3">
+          <li data-winter-track="winter-padoru-bells.mp3" data-winter-category="anime">
             <a href="https://www.audiotool.com/track/1ypgtk49sw">Padoru Bells (Jingle Bells remix)</a>
             <span class="oc-winter-track-credit">XculE · CC BY</span>
+          </li>
+          <li data-winter-track="winter-silvery-sea.mp3" data-winter-category="anime">
+            <a href="https://peritune.com/blog/2022/01/23/silvery_sea/">Silvery Sea</a>
+            <span class="oc-winter-track-credit">PeriTune · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span>
+          </li>
+          <li data-winter-track="winter-powder-snow.mp3" data-winter-category="anime">
+            <a href="https://peritune.com/blog/2021/12/24/powder_snow/">Powder Snow</a>
+            <span class="oc-winter-track-credit">PeriTune · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span>
+          </li>
+          <li data-winter-track="winter-cold-light.mp3" data-winter-category="anime">
+            <a href="https://peritune.com/blog/2024/01/28/cold_light/">Cold Light</a>
+            <span class="oc-winter-track-credit">PeriTune · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span>
           </li>
         </ol>
         <p>Записи перекодированы для веб-плеера.</p>
