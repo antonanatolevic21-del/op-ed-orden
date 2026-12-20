@@ -1,0 +1,98 @@
+.oc-winter-decor {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.oc-winter-snow { position: absolute; inset: 0; }
+
+.oc-winter-snow::before,
+.oc-winter-snow::after {
+  --snow-tile: 360px;
+  --snow-sway: 32px;
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--snow-tile)) -70px 0;
+  background: url("winter-snow.svg") repeat;
+  background-size: var(--snow-tile) var(--snow-tile);
+  opacity: .58;
+  animation: oc-winter-fall 25s linear infinite;
+}
+
+.oc-winter-snow::after {
+  --snow-tile: 270px;
+  --snow-sway: -46px;
+  background-position: 93px 137px;
+  opacity: .38;
+  animation-duration: 39s;
+}
+
+@keyframes oc-winter-fall {
+  from { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(var(--snow-sway), calc(var(--snow-tile) / 2), 0); }
+  to { transform: translate3d(0, var(--snow-tile), 0); }
+}
+
+.oc-winter-tree {
+  position: absolute;
+  inset: auto auto max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  width: clamp(80px, 8.5vw, 130px);
+  height: auto;
+  filter: drop-shadow(0 6px 12px #080710b3);
+}
+
+/* The lights sit inside each card's top edge, above the cover and below menus. */
+.oc-site-background :is(
+  .oc-unified-card,
+  .oc-discovery-card,
+  .oc-profile-list > .oc-profile-item:not(.manual),
+  .oc-profile-favorites,
+  .ev-predict-card,
+  .ev-bw-opening,
+  .ev-header
+) {
+  position: relative;
+}
+
+.oc-site-background :is(
+  .oc-topbar,
+  .oc-unified-card,
+  .oc-discovery-card,
+  .oc-profile-list > .oc-profile-item:not(.manual),
+  .oc-profile-favorites,
+  .ev-predict-card,
+  .ev-bw-opening,
+  .ev-header
+)::after {
+  content: "";
+  position: absolute;
+  inset: 0 7px auto;
+  height: 13px;
+  z-index: 1;
+  background: url("winter-garland.svg") left top / 96px 13px repeat-x;
+  opacity: .86;
+  pointer-events: none;
+}
+
+.oc-site-background :is(.oc-topbar, .ev-header)::after {
+  inset: auto 0 -11px;
+  height: 15px;
+  background-size: 112px 15px;
+  opacity: 1;
+}
+
+@media (max-width: 760px) {
+  .oc-winter-tree { width: clamp(50px, 12vw, 76px); opacity: .82; }
+  .oc-winter-snow::after { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oc-winter-snow::before,
+  .oc-winter-snow::after { animation: none; }
+}
+
+@media (forced-colors: active) {
+  .oc-winter-decor { display: none; }
+}

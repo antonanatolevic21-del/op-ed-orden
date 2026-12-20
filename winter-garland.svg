@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="16" viewBox="0 0 120 16">
+  <defs>
+    <g id="bulb">
+      <ellipse cx="0" cy="1" rx="6" ry="5.6" fill="currentColor" opacity=".16"/>
+      <path d="M-1.6-2.5h3.2v2.1h-3.2z" fill="#739588"/>
+      <ellipse cy="1.8" rx="2.5" ry="3" fill="currentColor"/>
+      <circle cx="-.7" cy=".9" r=".78" fill="#fff" opacity=".85"/>
+    </g>
+  </defs>
+  <path d="M0 1q30 10 60 0q30 10 60 0" fill="none" stroke="#3b7165" stroke-width="1.15"/>
+  <use href="#bulb" x="9" y="4" color="#ff6c91"/>
+  <use href="#bulb" x="30" y="6" color="#ffc77b"/>
+  <use href="#bulb" x="50" y="4" color="#8fead8"/>
+  <use href="#bulb" x="72" y="4" color="#aaaaff"/>
+  <use href="#bulb" x="95" y="6" color="#ff8fad"/>
+  <use href="#bulb" x="113" y="4" color="#9de9ff"/>
+</svg>
