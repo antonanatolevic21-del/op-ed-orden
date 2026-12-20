@@ -1130,6 +1130,34 @@
       color: var(--text);
       padding: 10px 11px;
     }
+    .ev-predict-picker { position: relative; min-width: 0; }
+    .ev-predict-options {
+      position: absolute;
+      inset: calc(100% + 5px) 0 auto;
+      z-index: 4;
+      max-height: min(320px, 42vh);
+      overflow-y: auto;
+      padding: 5px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--card);
+      box-shadow: 0 12px 26px rgb(0 0 0 / 45%);
+    }
+    .ev-predict-option {
+      display: grid;
+      gap: 3px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--panel);
+      cursor: pointer;
+      overflow-wrap: anywhere;
+    }
+    .ev-predict-option + .ev-predict-option { margin-top: 4px; }
+    .ev-predict-option:hover, .ev-predict-option[aria-selected="true"] { border-color: var(--cyan); }
+    .ev-predict-option strong { color: var(--text); font-size: .88rem; }
+    .ev-predict-option span, .ev-predict-option-empty { color: var(--muted); font-size: .75rem; }
+    .ev-predict-option-empty { padding: 9px; }
     .ev-predict-check {
       display: inline-flex;
       align-items: center;

@@ -3462,6 +3462,7 @@
       }
       const draft = ensurePredictionDraft();
       const candidates = predictionCandidates();
+      const byId = new Map(candidates.map(opening => [String(opening.id), opening]));
       const byTitle = new Map();
       candidates.forEach(opening => {
         getOpeningSearchTitles(opening).forEach(label => {
@@ -3475,7 +3476,7 @@
         textPredictions: normalizePredictionRows(draft.textPredictions, 'text').map(row => ({ text: row.text.trim(), hit: Boolean(row.text.trim()) && row.hit })),
         openingPredictions: normalizePredictionRows(draft.openingPredictions, 'opening').map(row => {
           const text = row.text.trim();
-          const match = byTitle.get(normalizeGuessAnswer(text));
+          const match = byId.get(row.openingId) || byTitle.get(normalizeGuessAnswer(text));
           const canonicalText = match ? getOpeningTitle(match) : text;
           return { openingId: match ? String(match.id) : String(row.openingId || ''), text: canonicalText, hit: Boolean(canonicalText) && row.hit };
         }),
@@ -3500,6 +3501,93 @@
       patchPredictionSummary();
     }
 
+    function bindPredictionOpeningPicker(input, row, candidates) {
+      const index = Number(input.dataset.predictOpeningIndex);
+      const list = input.parentElement.querySelector('[role="listbox"]');
+      let matches = [];
+      let activeIndex = -1;
+
+      function closeList() {
+        list.hidden = true;
+        input.setAttribute('aria-expanded', 'false');
+        input.removeAttribute('aria-activedescendant');
+      }
+
+      function showList(query = '') {
+        const needle = normalizeGuessAnswer(query);
+        matches = candidates.filter(option => option.search.includes(needle));
+        activeIndex = -1;
+        input.removeAttribute('aria-activedescendant');
+        list.innerHTML = matches.map(({ opening }, optionIndex) => `
+          <div class="ev-predict-option" role="option" aria-selected="false"
+               id="${list.id}-${optionIndex}" data-option-index="${optionIndex}">
+            <strong>${escapeHtml(getOpeningTitle(opening))}</strong>
+            <span>Исполнитель: ${escapeHtml(opening.performers.join(', ') || '—')}</span>
+            <span>Режиссёр: ${escapeHtml(opening.directors.join(', ') || '—')}</span>
+          </div>`).join('') || '<div class="ev-predict-option-empty" role="option" aria-disabled="true">Опенинги не найдены</div>';
+        list.scrollTop = 0;
+        list.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+      }
+
+      function selectOpening(opening) {
+        row.text = getOpeningTitle(opening);
+        row.openingId = String(opening.id);
+        input.value = row.text;
+        closeList();
+        predictionDraftDirty = true;
+        predictionStatus = '';
+        patchPredictionSummary();
+      }
+
+      input.addEventListener('focus', () => showList());
+      input.addEventListener('click', () => { if (list.hidden) showList(); });
+      input.addEventListener('blur', closeList);
+      input.addEventListener('input', () => {
+        row.text = input.value;
+        row.openingId = '';
+        if (!row.text.trim()) {
+          row.hit = false;
+          const hitInput = appEl.querySelector(`[data-predict-opening-hit="${index}"]`);
+          if (hitInput) hitInput.checked = false;
+        }
+        showList(input.value);
+        predictionDraftDirty = true;
+        predictionStatus = '';
+        patchPredictionSummary();
+      });
+      input.addEventListener('keydown', event => {
+        if (event.isComposing) return;
+        if (event.key === 'Escape' && !list.hidden) {
+          event.preventDefault();
+          closeList();
+        } else if (event.key === 'Enter' && !list.hidden && activeIndex >= 0) {
+          event.preventDefault();
+          selectOpening(matches[activeIndex].opening);
+        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          if (list.hidden) showList();
+          if (!matches.length) return;
+          const step = event.key === 'ArrowDown' ? 1 : -1;
+          list.children[activeIndex]?.setAttribute('aria-selected', 'false');
+          activeIndex = activeIndex < 0 && step < 0
+            ? matches.length - 1
+            : Math.max(0, Math.min(matches.length - 1, activeIndex + step));
+          const activeOption = list.children[activeIndex];
+          activeOption.setAttribute('aria-selected', 'true');
+          input.setAttribute('aria-activedescendant', activeOption.id);
+          activeOption.scrollIntoView({ block: 'nearest' });
+        }
+      });
+      list.addEventListener('mousedown', event => {
+        if (event.target.closest('[data-option-index]')) event.preventDefault();
+      });
+      list.addEventListener('click', event => {
+        const option = event.target.closest('[data-option-index]');
+        if (option) selectOpening(matches[Number(option.dataset.optionIndex)].opening);
+      });
+    }
+
     function renderPredictionsEvent() {
       const draft = ensurePredictionDraft();
       const choices = predictionSeasonChoices();
@@ -3513,7 +3601,10 @@
       const current = predictionDocs.get(predictionDocKey());
       const ownerName = String(myName || current?.ownerName || draft.ownerName || '').trim();
       const updatedBy = String(current?.updatedBy || draft.updatedBy || '').trim();
-      const datalistId = `ev-predict-op-list-${predictionYear}-${predictionSeason}`;
+      const pickerCandidates = candidates.map(opening => ({
+        opening,
+        search: normalizeGuessAnswer([...getOpeningSearchTitles(opening), ...opening.performers, ...opening.directors].join(' '))
+      }));
       appEl.innerHTML = `
         <div class="ev-predict-shell">
           <section class="ev-panel-head">
@@ -3537,9 +3628,19 @@
               </section>
               <section class="ev-predict-card">
                 <div class="ev-predict-card-head"><div><h3>Какие опенинги попадут в десятку</h3><div class="ev-hint">Без конкретных мест. Можно выбрать OP из базы выбранного сезона или вписать будущий опенинг вручную. Сейчас в базе найдено: ${candidates.length}.</div></div><div class="ev-score-pill">Топ-10</div></div>
-                <datalist id="${datalistId}">${candidates.flatMap(opening => getOpeningSearchTitles(opening).map(label => `<option value="${escapeHtml(label)}">${escapeHtml(label === getOpeningTitle(opening) ? (opening.anime || '') : `→ ${getOpeningTitle(opening)}`)}</option>`)).join('')}</datalist>
                 <div class="ev-predict-list">
-                  ${draft.openingPredictions.map((row, index) => `<div class="ev-predict-row"><div class="ev-predict-index">${index + 1}</div><input type="text" maxlength="300" list="${datalistId}" value="${escapeHtml(row.text)}" placeholder="Название опенинга" data-predict-opening-index="${index}"><label class="ev-predict-check"><input type="checkbox" data-predict-opening-hit="${index}" ${row.hit ? 'checked' : ''}> Сбылось</label></div>`).join('')}
+                  ${draft.openingPredictions.map((row, index) => `
+                    <div class="ev-predict-row">
+                      <div class="ev-predict-index">${index + 1}</div>
+                      <div class="ev-predict-picker">
+                        <input type="text" maxlength="300" autocomplete="off" role="combobox"
+                               aria-label="Опенинг ${index + 1}" aria-autocomplete="list" aria-expanded="false"
+                               aria-controls="ev-predict-options-${index}" value="${escapeHtml(row.text)}"
+                               placeholder="Название опенинга" data-predict-opening-index="${index}">
+                        <div id="ev-predict-options-${index}" class="ev-predict-options" role="listbox" aria-label="Опенинги сезона" hidden></div>
+                      </div>
+                      <label class="ev-predict-check"><input type="checkbox" data-predict-opening-hit="${index}" ${row.hit ? 'checked' : ''}> Сбылось</label>
+                    </div>`).join('')}
                 </div>
               </section>
               <section class="ev-predict-summary">
@@ -3574,32 +3675,8 @@
         predictionStatus = '';
         patchPredictionSummary();
       }));
-      document.querySelectorAll('[data-predict-opening-index]').forEach(input => {
-        input.addEventListener('input', () => {
-          const index = Number(input.dataset.predictOpeningIndex);
-          draft.openingPredictions[index].text = input.value;
-          draft.openingPredictions[index].openingId = '';
-          if (!input.value.trim()) {
-            draft.openingPredictions[index].hit = false;
-            const hitInput = document.querySelector(`[data-predict-opening-hit="${index}"]`);
-            if (hitInput) hitInput.checked = false;
-          }
-          predictionDraftDirty = true;
-          predictionStatus = '';
-          patchPredictionSummary();
-        });
-        input.addEventListener('change', () => {
-          const index = Number(input.dataset.predictOpeningIndex);
-          const needle = normalizeGuessAnswer(input.value);
-          const match = predictionCandidates().find(opening => getOpeningSearchTitles(opening).some(label => normalizeGuessAnswer(label) === needle));
-          if (!match) return;
-          input.value = getOpeningTitle(match);
-          draft.openingPredictions[index].text = getOpeningTitle(match);
-          draft.openingPredictions[index].openingId = String(match.id);
-          predictionDraftDirty = true;
-          predictionStatus = '';
-          patchPredictionSummary();
-        });
+      appEl.querySelectorAll('[data-predict-opening-index]').forEach(input => {
+        bindPredictionOpeningPicker(input, draft.openingPredictions[Number(input.dataset.predictOpeningIndex)], pickerCandidates);
       });
       document.querySelectorAll('[data-predict-opening-hit]').forEach(input => input.addEventListener('change', () => {
         const index = Number(input.dataset.predictOpeningHit);
