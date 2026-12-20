@@ -127,7 +127,9 @@
 .oc-winter-track-list {
   position: absolute;
   inset: auto auto calc(100% + 6px) 0;
-  width: min(230px, calc(100vw - 120px));
+  width: min(260px, calc(100vw - 120px));
+  max-height: min(390px, 60dvh);
+  overflow: auto;
   padding: 9px 11px;
   border: 1px solid #526276;
   border-radius: 8px;
@@ -136,7 +138,8 @@
 }
 .oc-winter-track-list p { margin: 0; color: #becddb; }
 .oc-winter-track-list ol { margin: 7px 0; padding-left: 18px; }
-.oc-winter-track-list li + li { margin-top: 5px; }
+.oc-winter-track-list li + li { margin-top: 7px; }
+.oc-winter-track-credit { display: block; color: #becddb; }
 .oc-winter-track-list a { color: #a9eae2; }
 .oc-winter-track-list li[aria-current="true"]::marker { color: #ffd18c; }
 .oc-winter-music-status:not(:empty) {
