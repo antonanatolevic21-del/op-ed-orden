@@ -6,6 +6,8 @@
   const button = player.querySelector('button');
   const volume = player.querySelector('input');
   const status = player.querySelector('[role="status"]');
+  const tracks = [...player.querySelectorAll('[data-winter-track]')];
+  let trackIndex = 0;
   const volumeKey = 'aboba-winter-volume';
   const AudioContext = window.AudioContext || window.webkitAudioContext;
   let context;
@@ -36,11 +38,15 @@
     try { localStorage.setItem(volumeKey, volume.value); } catch {}
   });
 
-  button.addEventListener('click', async () => {
-    if (!audio.paused) {
-      audio.pause();
-      return;
-    }
+  function loadTrack(index) {
+    tracks[trackIndex].removeAttribute('aria-current');
+    trackIndex = index;
+    const track = tracks[trackIndex];
+    track.setAttribute('aria-current', 'true');
+    audio.src = track.dataset.winterTrack;
+  }
+
+  async function startMusic() {
     button.disabled = true;
     status.textContent = '';
     try {
@@ -60,8 +66,16 @@
       button.disabled = false;
       updateButton();
     }
-  });
+  }
 
+  button.addEventListener('click', () => {
+    if (!audio.paused) audio.pause();
+    else void startMusic();
+  });
+  audio.addEventListener('ended', () => {
+    loadTrack((trackIndex + 1) % tracks.length);
+    void startMusic();
+  });
   audio.addEventListener('play', updateButton);
   audio.addEventListener('pause', updateButton);
   audio.addEventListener('error', () => {
@@ -69,5 +83,6 @@
     updateButton();
   });
 
+  loadTrack(0);
   player.hidden = false;
 })();
