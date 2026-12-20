@@ -3,11 +3,13 @@
   if (!player) return;
 
   const audio = player.querySelector('audio');
-  const button = player.querySelector('button');
+  const button = player.querySelector('[data-winter-play]');
+  const skipButtons = player.querySelectorAll('[data-winter-step]');
   const volume = player.querySelector('input');
   const status = player.querySelector('[role="status"]');
   const tracks = [...player.querySelectorAll('[data-winter-track]')];
   let trackIndex = 0;
+  let starting = false;
   const volumeKey = 'aboba-winter-volume';
   const AudioContext = window.AudioContext || window.webkitAudioContext;
   let context;
@@ -47,7 +49,7 @@
   }
 
   async function startMusic() {
-    button.disabled = true;
+    starting = true;
     status.textContent = '';
     try {
       if (!context && AudioContext) {
@@ -63,19 +65,28 @@
       audio.pause();
       status.textContent = 'Не удалось включить музыку. Попробуй ещё раз.';
     } finally {
-      button.disabled = false;
+      starting = false;
       updateButton();
     }
   }
 
+  function switchTrack(step, keepPlaying = !audio.paused) {
+    if (starting) return;
+    audio.pause();
+    status.textContent = '';
+    loadTrack((trackIndex + step + tracks.length) % tracks.length);
+    if (keepPlaying) void startMusic();
+  }
+
   button.addEventListener('click', () => {
+    if (starting) return;
     if (!audio.paused) audio.pause();
     else void startMusic();
   });
-  audio.addEventListener('ended', () => {
-    loadTrack((trackIndex + 1) % tracks.length);
-    void startMusic();
+  skipButtons.forEach(control => {
+    control.addEventListener('click', () => switchTrack(Number(control.dataset.winterStep)));
   });
+  audio.addEventListener('ended', () => switchTrack(1, true));
   audio.addEventListener('play', updateButton);
   audio.addEventListener('pause', updateButton);
   audio.addEventListener('error', () => {

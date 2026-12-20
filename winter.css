@@ -110,6 +110,9 @@
   cursor: pointer;
 }
 .oc-winter-player button:hover { border-color: #9ce6db; }
+.oc-winter-transport { display: flex; align-items: center; gap: 4px; }
+.oc-winter-transport button[data-winter-step] { width: 32px; }
+.oc-winter-transport svg { width: 15px; height: 15px; fill: currentColor; }
 .oc-winter-player label { display: grid; gap: 2px; font: 600 10px/1.2 system-ui, sans-serif; }
 .oc-winter-player input[type="range"] { width: 72px; height: 17px; margin: 0; accent-color: #9ce6db; }
 .oc-winter-player :focus-visible { outline: 2px solid #9ce6db; outline-offset: 3px; }
