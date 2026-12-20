@@ -3450,7 +3450,7 @@
       predictionDraftKey = '';
       predictionDraftDirty = false;
       predictionStatus = '';
-      renderPredictionsEvent();
+      render();
     }
 
     async function savePredictionSeason() {
@@ -8272,9 +8272,13 @@
         return !isGuest() || Boolean(getGuestNicknameForSeason(row));
       });
     }
+    function watchEventCatalogYear(year, current) {
+      return watchEventRows('openings', [where('year', 'in', [year, String(year)])], rows => applyOpeningRows(rows), current);
+    }
     function syncEventData() {
       if (!eventDataReady || INITIAL_EVENT_ROOM_INVITE) return;
-      const rating = ['rating', 'endingrating', 'predictions'].includes(activeMode);
+      const rating = activeMode === 'rating' || activeMode === 'endingrating';
+      const predictions = activeMode === 'predictions';
       const wanted = new Set();
       const use = (key, signature, start) => { wanted.add(key); demandEventData(key, signature, start); };
       if (rating) {
@@ -8291,10 +8295,9 @@
           const ids = [...new Set(states.flatMap(row => [...(row.selectedOpeningIds || []), ...(row.semifinalOpeningIds || [])]).map(String))].sort();
           const catalogSignature = isAdmin() && activeStage === 'basket' ? 'current-year' : JSON.stringify(ids);
           use('catalog', catalogSignature, current => {
-            const receive = rows => applyOpeningRows(rows);
             return catalogSignature === 'current-year'
-              ? watchEventRows('openings', [where('year', 'in', [CURRENT_EVENT_YEAR, String(CURRENT_EVENT_YEAR)])], receive, current)
-              : watchEventIds('openings', documentId(), ids, receive, current);
+              ? watchEventCatalogYear(CURRENT_EVENT_YEAR, current)
+              : watchEventIds('openings', documentId(), ids, rows => applyOpeningRows(rows), current);
           });
           use('event-ratings', JSON.stringify(keys), current => watchEventIds('eventRatings', 'seasonKey', keys, rows => {
             eventRatings = rows; scheduleFirebaseRender('other');
@@ -8312,13 +8315,17 @@
             }, current));
           }
         }
+      } else if (predictions) {
+        const year = predictionYear;
+        use('catalog', `prediction-year:${year}`, current => watchEventCatalogYear(year, current));
       } else {
         // Random selection and game builders need the full pool, seasonal guests do not.
         use('catalog', 'all', current => watchEventRows('openings', [], rows => applyOpeningRows(rows), current));
       }
-      const games = rating ? (isAdmin() ? ['profiles', ...(activeMode === 'predictions' ? ['predictions'] : [])] : [])
+      const games = predictions ? ['profiles', 'predictions']
+        : rating ? (isAdmin() ? ['profiles'] : [])
         : ['ratings', 'profiles', ...(activeMode === 'guess' ? ['guess'] : []),
-           ...(['bestworst','codenames','whoami','predictions'].includes(activeMode) ? [activeMode] : []),
+           ...(['bestworst','codenames','whoami'].includes(activeMode) ? [activeMode] : []),
            ...(activeMode === 'bestworst' ? ['submissions'] : [])];
       for (const key of games) use(key, key, current => startEventModeData(key, current));
       for (const key of eventDataSubscriptions.keys()) if (!wanted.has(key)) dropEventData(key);
@@ -8450,8 +8457,9 @@
         await loadInviteCatalogSnapshot();
         subscribeInitialEventRoomInvite(INITIAL_EVENT_ROOM_INVITE);
       } else {
-      eventDataReady = true;
-      syncEventData();
+        if (!canAccessMode(activeMode)) activeMode = defaultAccessibleMode();
+        eventDataReady = true;
+        syncEventData();
       }
       if (LOCAL_EVENTS_MODE) {
         window.addEventListener('storage', (e) => {

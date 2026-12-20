@@ -51,6 +51,45 @@ assert.equal(active('openings')[0].target.constraints[0].field,'year');
 assert.deepEqual(Array.from(active('openings')[0].target.constraints[0].value),[2026,'2026']);
 active('openings')[0].error(new Error('expected test failure'));
 assert.equal(vm.runInContext("eventDataSubscriptions.get('catalog').error",sandbox),true);
+sandbox.activeMode = 'predictions';
+sandbox.predictionYear = 2027;
+sandbox.predictionSeason = 'winter';
+sandbox.getOpeningTitle = opening => opening.title;
+sandbox.compareNatural = (a, b) => a.localeCompare(b);
+sandbox.applyOpeningRows = rows => { sandbox.openings = rows; };
+sandbox.render = () => vm.runInContext('syncEventData()', sandbox);
+vm.runInContext(events.slice(events.indexOf('    function predictionCandidates('), events.indexOf('    function predictionSummary(')), sandbox);
+vm.runInContext(events.slice(events.indexOf('    function choosePredictionSeason('), events.indexOf('    async function savePredictionSeason(')), sandbox);
+sandbox.predictionDraftDirty = false;
+sandbox.render();
+assert.equal(active('eventSeasons').length, 0, 'predictions do not use voting-event tracks');
+assert.equal(active('eventRatings').length, 0);
+assert.equal(active('predictions').length, 1);
+const winterCatalog = active('openings')[0];
+assert.deepEqual(winterCatalog.target.constraints.map(constraint => ({ ...constraint, value: Array.from(constraint.value) })), [
+  { field:'year', op:'in', value:[2027, '2027'] }
+]);
+const opening = { type:'OP', year:2027, season:'winter' };
+emit(winterCatalog, [
+  { ...opening, id:'z', title:'Z' },
+  { ...opening, id:'a', title:'A', year:'2027' },
+  { ...opening, id:'wrong-type', title:'Ending', type:'ED' },
+  { ...opening, id:'wrong-year', title:'Last year', year:2026 },
+  { ...opening, id:'spring', title:'Spring', season:'spring' }
+]);
+const predictionIds = () => Array.from(sandbox.predictionCandidates(), row => row.id);
+assert.deepEqual(predictionIds(), ['a','z']);
+sandbox.choosePredictionSeason(2027, 'spring');
+assert.strictEqual(active('openings')[0], winterCatalog, 'same year reuses its catalog');
+assert.deepEqual(predictionIds(), ['spring']);
+sandbox.choosePredictionSeason(2028, 'winter');
+assert.ok(winterCatalog.stopped);
+const nextCatalog = active('openings')[0];
+assert.deepEqual(Array.from(nextCatalog.target.constraints[0].value), [2028, '2028']);
+emit(nextCatalog, [{ ...opening, id:'new-year', year:2028, title:'New year' }]);
+emit(winterCatalog, []);
+assert.deepEqual(predictionIds(), ['new-year'], 'late results from the previous year are ignored');
+
 const beforeReady = sandbox.renderRequests;
 vm.runInContext("demandEventData('readiness-test', '1', current => { current(() => {})(); });",sandbox);
 assert.ok(sandbox.renderRequests > beforeReady, 'last subscription becoming ready must dismiss the loading screen');
