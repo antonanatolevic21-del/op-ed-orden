@@ -43,7 +43,7 @@
   filter: drop-shadow(0 6px 12px #080710b3);
 }
 
-/* The lights sit inside each card's top edge, above the cover and below menus. */
+/* A short diagonal strand hangs from each upper-right corner. */
 .oc-site-background :is(
   .oc-unified-card,
   .oc-discovery-card,
@@ -68,24 +68,67 @@
 )::after {
   content: "";
   position: absolute;
-  inset: 0 7px auto;
-  height: 13px;
+  inset: 1px 2px auto auto;
+  width: min(94px, 49%);
+  aspect-ratio: 104 / 62;
   z-index: 1;
-  background: url("winter-garland.svg") left top / 96px 13px repeat-x;
+  background: url("winter-garland.svg?v=2") right top / contain no-repeat;
   opacity: .86;
   pointer-events: none;
 }
 
 .oc-site-background :is(.oc-topbar, .ev-header)::after {
-  inset: auto 0 -11px;
-  height: 15px;
-  background-size: 112px 15px;
+  width: min(105px, 30vw);
   opacity: 1;
+}
+
+.oc-winter-player:not([hidden]) {
+  position: fixed;
+  inset: auto auto max(12px, env(safe-area-inset-bottom)) calc(max(8px, env(safe-area-inset-left)) + clamp(80px, 8.5vw, 130px));
+  z-index: 21;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 5px;
+  border: 1px solid #526276;
+  border-radius: 12px;
+  background: #171a29;
+  color: #e6f4ff;
+  box-shadow: 0 6px 20px #08071080;
+}
+.oc-winter-player button {
+  display: grid;
+  place-items: center;
+  width: 39px;
+  height: 39px;
+  padding: 0;
+  border: 1px solid #51637a;
+  border-radius: 8px;
+  background: #263648;
+  color: #c8faee;
+  font: 700 20px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.oc-winter-player button:hover { border-color: #9ce6db; }
+.oc-winter-player label { display: grid; gap: 2px; font: 600 10px/1.2 system-ui, sans-serif; }
+.oc-winter-player input[type="range"] { width: 72px; height: 17px; margin: 0; accent-color: #9ce6db; }
+.oc-winter-player :focus-visible { outline: 2px solid #9ce6db; outline-offset: 3px; }
+.oc-winter-music-status:not(:empty) {
+  position: absolute;
+  inset: auto auto calc(100% + 6px) 0;
+  width: max-content;
+  max-width: 180px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: #171a29;
+  color: #ffe2ac;
+  font: 12px/1.35 system-ui, sans-serif;
 }
 
 @media (max-width: 760px) {
   .oc-winter-tree { width: clamp(50px, 12vw, 76px); opacity: .82; }
   .oc-winter-snow::after { display: none; }
+  .oc-winter-player:not([hidden]) { left: calc(max(8px, env(safe-area-inset-left)) + clamp(50px, 12vw, 76px)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

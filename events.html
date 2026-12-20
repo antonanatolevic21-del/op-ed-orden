@@ -18,13 +18,20 @@
   <link rel="stylesheet" href="navigation-real-links.css?v=20260729-ending-route3" />
   <link rel="stylesheet" href="site-background.css?v=2" />
   <link rel="stylesheet" href="track-covers.css?v=1" />
-  <link rel="stylesheet" href="winter.css?v=1" />
+  <link rel="stylesheet" href="winter.css?v=2" />
+  <script src="winter-music.js?v=1" defer></script>
   <script src="site-background.js?v=1" defer></script>
 </head>
 <body class="oc-site-background">
   <div class="oc-winter-decor" aria-hidden="true">
     <div class="oc-winter-snow"></div>
     <img class="oc-winter-tree" src="winter-tree.svg" alt="" width="156" height="174" />
+  </div>
+  <div class="oc-winter-player" role="group" aria-label="Рождественская музыка" hidden>
+    <button type="button" aria-label="Включить рождественскую музыку" title="Включить рождественскую музыку">♫</button>
+    <label>Громкость<input type="range" min="0" max="100" value="28" /></label>
+    <span class="oc-winter-music-status" role="status"></span>
+    <audio src="winter-music.mp3" preload="none" loop></audio>
   </div>
   <div class="ev-root">
     <header class="ev-header">

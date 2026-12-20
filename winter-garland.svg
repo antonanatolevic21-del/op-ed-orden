@@ -1,17 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="120" height="16" viewBox="0 0 120 16">
+<svg xmlns="http://www.w3.org/2000/svg" width="104" height="62" viewBox="0 0 104 62">
   <defs>
     <g id="bulb">
-      <ellipse cx="0" cy="1" rx="6" ry="5.6" fill="currentColor" opacity=".16"/>
-      <path d="M-1.6-2.5h3.2v2.1h-3.2z" fill="#739588"/>
-      <ellipse cy="1.8" rx="2.5" ry="3" fill="currentColor"/>
-      <circle cx="-.7" cy=".9" r=".78" fill="#fff" opacity=".85"/>
+      <ellipse cx="0" cy="3" rx="8" ry="7" fill="currentColor" opacity=".17"/>
+      <rect x="-1.7" y="-2" width="3.4" height="4" rx="1" fill="#79a38e"/>
+      <path d="M0 1c2.4 0 3.2 2 3.2 3.6a3.2 3.2 0 0 1-6.4 0C-3.2 3-2.4 1 0 1Z" fill="currentColor"/>
+      <circle cx="-.9" cy="3.5" r=".9" fill="#fff" opacity=".8"/>
     </g>
   </defs>
-  <path d="M0 1q30 10 60 0q30 10 60 0" fill="none" stroke="#3b7165" stroke-width="1.15"/>
-  <use href="#bulb" x="9" y="4" color="#ff6c91"/>
-  <use href="#bulb" x="30" y="6" color="#ffc77b"/>
-  <use href="#bulb" x="50" y="4" color="#8fead8"/>
-  <use href="#bulb" x="72" y="4" color="#aaaaff"/>
-  <use href="#bulb" x="95" y="6" color="#ff8fad"/>
-  <use href="#bulb" x="113" y="4" color="#9de9ff"/>
+  <path d="M5 4c25 15 42 13 61 19 18 5 31 16 34 32" fill="none" stroke="#1b433a" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M5 4c25 15 42 13 61 19 18 5 31 16 34 32" fill="none" stroke="#73a890" stroke-width="1" stroke-linecap="round"/>
+  <circle cx="5" cy="4" r="2" fill="#c6eddb"/>
+  <circle cx="100" cy="55" r="2" fill="#c6eddb"/>
+  <use href="#bulb" transform="translate(15 9) rotate(15)" color="#ff779b"/>
+  <use href="#bulb" transform="translate(30 15) rotate(10)" color="#ffd18c"/>
+  <use href="#bulb" transform="translate(46 19) rotate(-8)" color="#adf5de"/>
+  <use href="#bulb" transform="translate(62 23) rotate(9)" color="#c0b9ff"/>
+  <use href="#bulb" transform="translate(77 29) rotate(28)" color="#ff8fad"/>
+  <use href="#bulb" transform="translate(89 39) rotate(41)" color="#a6eaff"/>
+  <use href="#bulb" transform="translate(97 49) rotate(54)" color="#ffd18c"/>
 </svg>
