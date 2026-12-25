@@ -119,7 +119,7 @@
 
     window.setTimeout(() => {
       applying = false;
-      if (params.has('mode') || params.has('stage') || params.has('season') || params.has('room')) {
+      if (activeMode() === requestedMode && ['mode', 'stage', 'season', 'room'].some(parameter => params.has(parameter))) {
         syncFromUi(true, { year: requestedYear, season: requestedSeason, room: requestedRoom });
       }
     }, 50);
