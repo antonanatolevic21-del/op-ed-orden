@@ -24,6 +24,7 @@
         <button class="active" type="button" data-admin-view="workspace">Каталог</button>
         <button type="button" data-admin-view="quality">Контроль качества базы</button>
         <button type="button" data-admin-view="journal">Журнал каталога</button>
+        <button type="button" data-admin-view="profiles">Профили</button>
       </nav>
       <div class="oc-admin-shell-meta">
         <span id="oc-admin-shell-status">Проверяю доступ…</span>
@@ -34,10 +35,24 @@
       <iframe
         id="oc-admin-workspace"
         title="Рабочая область администратора"
-        src="index.html?adminWorkspace=1&v=20260803-existing-corrections3"
+        src="index.html?adminWorkspace=1&v=20261225-redesign1"
         allow="clipboard-read; clipboard-write"
       ></iframe>
       <div id="oc-admin-shell-loading" class="oc-admin-shell-loading hidden">Открываю контроль качества…</div>
+      <section id="oc-admin-profiles" class="oc-admin-journal hidden" aria-labelledby="oc-admin-profiles-title">
+        <div class="oc-admin-journal-head">
+          <div>
+            <h1 id="oc-admin-profiles-title">Профили</h1>
+            <p>Выбери профиль по никнейму для удаления.</p>
+          </div>
+        </div>
+        <form id="oc-admin-profile-form" class="oc-admin-journal-filters">
+          <label class="oc-admin-journal-filter"><span>Поиск по никнейму</span><input id="oc-admin-profile-search" type="search" autocomplete="off" /></label>
+          <label class="oc-admin-journal-filter"><span>Профиль</span><select id="oc-admin-profile-select" required></select></label>
+          <button type="submit" class="oc-admin-journal-filter-reset" disabled>Удалить профиль</button>
+        </form>
+        <div id="oc-admin-profiles-status" class="oc-admin-journal-filter-count" role="status"></div>
+      </section>
       <section id="oc-admin-journal" class="oc-admin-journal hidden" aria-label="Журнал каталога">
         <div class="oc-admin-journal-head">
           <div>
@@ -94,7 +109,7 @@
       </section>
     </section>
   </main>
-  <script src="admin-panel.js?v=20260731-admin-journal-filters3" defer></script>
+  <script src="admin-panel.js?v=20261225-redesign1" defer></script>
   <script src="admin-journal-filters.js?v=20260731-admin-journal-filters3" defer></script>
 </body>
 </html>

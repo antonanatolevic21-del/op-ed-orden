@@ -9,6 +9,17 @@
   const journalButton = buttons.find(button => button.dataset.adminView === 'journal');
   const journalPanel = document.querySelector('#oc-admin-journal');
   const journalList = document.querySelector('#oc-admin-journal-list');
+  const profilesPanel = document.querySelector('#oc-admin-profiles');
+  const profileButton = buttons.find(button => button.dataset.adminView === 'profiles');
+  const profileForm = document.querySelector('#oc-admin-profile-form');
+  const profileSearch = document.querySelector('#oc-admin-profile-search');
+  const profileSelect = document.querySelector('#oc-admin-profile-select');
+  const profileStatus = document.querySelector('#oc-admin-profiles-status');
+  const profileSubmit = profileForm.querySelector('[type="submit"]');
+  const deletedProfiles = new Set();
+  let managedProfiles = [];
+  let profilesBusy = false;
+  let profilesRequest = 0;
   let activeView = 'workspace';
   let qualityRequest = 0;
   let accessObserver = null;
@@ -71,6 +82,7 @@
     const admin = isAdmin();
     syncAuthGate(admin);
     qualityButton.disabled = !admin;
+    profileButton.disabled = !admin;
     qualityButton.title = admin ? '' : 'Сначала войдите под админским аккаунтом в рабочей области';
     if (journalButton) {
       journalButton.disabled = !admin;
@@ -80,7 +92,7 @@
       admin ? 'Админский доступ подтверждён' : 'Войдите под админским аккаунтом в рабочей области',
       admin ? 'admin' : ''
     );
-    if (!admin && (activeView === 'quality' || activeView === 'journal')) void showWorkspace();
+    if (!admin && (activeView !== 'workspace')) void showWorkspace();
   }
 
   function setActiveButton(view) {
@@ -236,6 +248,7 @@
     loading.classList.add('hidden');
     frame.hidden = false;
     journalPanel?.classList.add('hidden');
+    profilesPanel.classList.add('hidden');
     forceCloseQuality();
     showCatalogPage();
   }
@@ -250,6 +263,7 @@
     setActiveButton(activeView);
     frame.hidden = false;
     journalPanel?.classList.add('hidden');
+    profilesPanel.classList.add('hidden');
     loading.classList.remove('hidden');
     const { doc } = frameParts();
     ensureQualityRouteStyle(doc);
@@ -273,8 +287,77 @@
     forceCloseQuality();
     frame.hidden = true;
     journalPanel?.classList.remove('hidden');
+    profilesPanel.classList.add('hidden');
     await connectJournal(false);
   }
+
+  function renderManagedProfiles() {
+    const query = profileSearch.value.trim().toLocaleLowerCase('ru');
+    const previous = profileSelect.value;
+    const matches = managedProfiles.filter(name => !deletedProfiles.has(name) && name.toLocaleLowerCase('ru').includes(query));
+    profileSelect.replaceChildren(
+      new Option(matches.length ? 'Выбери профиль' : 'Профили не найдены', ''),
+      ...matches.map(name => new Option(name, name))
+    );
+    profileSelect.value = matches.includes(previous) ? previous : '';
+    profileSelect.disabled = profilesBusy;
+    profileSubmit.disabled = profilesBusy || !profileSelect.value;
+  }
+
+  async function showProfiles() {
+    if (!isAdmin()) { syncAccess(); return; }
+    qualityRequest += 1;
+    const request = ++profilesRequest;
+    activeView = 'profiles';
+    setActiveButton(activeView);
+    forceCloseQuality();
+    frame.hidden = true;
+    loading.classList.add('hidden');
+    journalPanel.classList.add('hidden');
+    profilesPanel.classList.remove('hidden');
+    profilesBusy = true;
+    profileStatus.textContent = 'Загружаю профили…';
+    renderManagedProfiles();
+    try {
+      const bridge = frameParts().win?.OC_APP_BRIDGE;
+      if (!bridge?.listManagedProfiles) throw new Error('Панель профилей ещё загружается. Открой раздел заново.');
+      const profiles = await bridge.listManagedProfiles();
+      if (request !== profilesRequest) return;
+      managedProfiles = profiles;
+      profileStatus.textContent = '';
+    } catch (error) {
+      if (request !== profilesRequest) return;
+      managedProfiles = [];
+      profileStatus.textContent = error.message;
+    } finally {
+      if (request === profilesRequest) {
+        profilesBusy = false;
+        renderManagedProfiles();
+      }
+    }
+  }
+
+  profileSearch.addEventListener('input', renderManagedProfiles);
+  profileSelect.addEventListener('change', () => { profileSubmit.disabled = profilesBusy || !profileSelect.value; });
+  profileForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const name = profileSelect.value;
+    if (!isAdmin() || profilesBusy || !name) return;
+    profilesBusy = true;
+    renderManagedProfiles();
+    try {
+      const removed = await frameParts().win.OC_APP_BRIDGE.removeManagedProfile(name);
+      if (removed) {
+        deletedProfiles.add(name);
+        profileStatus.textContent = `Профиль «${name}» удалён.`;
+      }
+    } catch (error) {
+      profileStatus.textContent = error.message;
+    } finally {
+      profilesBusy = false;
+      renderManagedProfiles();
+    }
+  });
 
   function observeAccess() {
     accessObserver?.disconnect();
@@ -298,6 +381,7 @@
   buttons.forEach(button => button.addEventListener('click', () => {
     if (button.dataset.adminView === 'quality') void showQuality();
     else if (button.dataset.adminView === 'journal') void showJournal();
+    else if (button.dataset.adminView === 'profiles') void showProfiles();
     else void showWorkspace();
   }));
 
@@ -316,6 +400,7 @@
     observeAccess();
     if (activeView === 'quality') void showQuality();
     if (activeView === 'journal') void showJournal();
+    if (activeView === 'profiles') void showProfiles();
   }
 
   frame.addEventListener('load', handleFrameLoad);

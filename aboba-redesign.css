@@ -1,0 +1,210 @@
+/* Reference palette and presentation shared by the catalog and events. */
+.oc-title img, .ev-title img { display: block; width: auto; height: 24px; }
+.oc-topbar .oc-topbar-brand {
+  width: 108px;
+  min-height: 42px;
+  font-size: 0;
+  background: url("aboba-wordmark.png") left center / 104px auto no-repeat;
+  flex: none;
+}
+.ev-header .ev-title img { width: clamp(139px, 22vw, 226px); height: auto; }
+.ev-mode-switch .ev-tournaments-link {
+  display: inline-flex; align-items: center; color: #e2d4f1; line-height: 1.15;
+  text-decoration: none; border: 1px solid #554363; background: #21182c;
+}
+#opedchart-root .oc-tab-btn[data-tab="tournaments"] { display: none !important; }
+.oc-profile-picker-option-label, .oc-profile-picker-toggle {
+  font-family: system-ui, "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+}
+#oc-profile-panel .oc-profile-banner {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  border-radius: inherit;
+  background-position: center center;
+}
+#oc-profile-panel .oc-profile-banner::after {
+  inset: 0;
+  height: auto;
+  background: linear-gradient(180deg, #17122305 25%, #120d20a6 75%, #120d20dc);
+}
+#oc-profile-panel .oc-profile-identity { padding-top: clamp(112px, 17vw, 235px); }
+#oc-profile-panel .oc-profile-avatar { margin-top: 0; border-color: #1c142be0; }
+#oc-profile-panel .oc-profile-identity p { color: #f1e8fa; text-shadow: 0 1px 5px #140b20; }
+#oc-profile-panel .oc-profile-hero .oc-profile-subtabs {
+  position: relative; background: #21173095; border-color: #ac97c247;
+}
+.oc-image-crop { padding: .65rem; margin: .55rem 0; min-width: 0; border: 1px solid #58476d; border-radius: 10px; }
+.oc-image-crop canvas { display: block; max-width: 100%; height: auto; margin: 0 auto .65rem; border-radius: 7px; }
+.oc-image-crop[data-crop="avatarImage"] canvas { width: min(100%, 140px); }
+.oc-image-crop input[type="range"] { width: 100%; accent-color: #ff5386; }
+
+#opedchart-root .oc-home-collections { padding: clamp(13px, 2vw, 24px); }
+#opedchart-root .oc-home-collections-head { margin-bottom: 14px; }
+#opedchart-root .oc-home-collection-card {
+  grid-template-columns: minmax(0, 1fr);
+  min-height: clamp(132px, 14vw, 200px);
+  padding: clamp(12px, 2vw, 22px);
+  background: #181323 !important;
+  isolation: isolate;
+}
+#opedchart-root .oc-home-collection-card::before,
+#opedchart-root .oc-home-collection-card::after {
+  inset: 0 auto 0 0; width: 57%; height: auto; border: 0; border-radius: 0; transform: none;
+  background: linear-gradient(0deg,#100b1bf5 9%,#100b1b94 49%,#15102312 98%),
+              var(--collection-frame) center / cover no-repeat !important;
+  opacity: .9;
+}
+#opedchart-root .oc-home-collection-card::before { --collection-frame: var(--collection-first); }
+#opedchart-root .oc-home-collection-card::after {
+  --collection-frame: var(--collection-second);
+  inset: 0 0 0 auto;
+  clip-path: polygon(16% 0, 100% 0, 100% 100%, 0 100%);
+}
+#opedchart-root .oc-home-collection-card.studios { --collection-first: url("images/2-op-kua7e5.webp"); --collection-second: url("images/track-op-bnjgrn.webp"); }
+#opedchart-root .oc-home-collection-card.performers { --collection-first: url("images/2-ed-2sx43p.webp"); --collection-second: url("images/7-ed-7i4n2g.webp"); }
+#opedchart-root .oc-home-collection-card.directors { --collection-first: url("images/3-op-yxwk2n.webp"); --collection-second: url("images/track-op-1gc82f4.webp"); }
+#opedchart-root .oc-home-collection-card.franchises { --collection-first: url("images/track-ed-ip7mm0.webp"); --collection-second: url("images/track-op-bnjgrn.webp"); }
+#opedchart-root .oc-home-collection-card span { min-width: 0; z-index: 3; }
+#opedchart-root .oc-home-collection-card strong { font-size: clamp(15px, 2.2vw, 24px); overflow-wrap: anywhere; }
+#opedchart-root .oc-home-collection-card small { line-height: 1.35; }
+
+#oc-main-panel #oc-list-container .oc-list:not(.oc-list-compact) .main-card {
+  position: relative; isolation: isolate; overflow: hidden;
+  grid-template-columns: minmax(32px, 5%) minmax(0, 1fr) max-content;
+  gap: 12px 14px; align-items: start; padding: 18px 20px; min-height: 168px;
+  background: #15111e; border-color: #362d42;
+}
+#oc-main-panel #oc-list-container .oc-list:not(.oc-list-compact) .main-card > :is(.oc-image-link, .oc-season-thumb) {
+  grid-area: auto; position: absolute; z-index: 0; inset: 50% 0 auto auto; margin: 0; transform: translateY(-50%);
+  width: 63%; height: 100%; overflow: hidden; border: 0; border-radius: 0;
+  mask-image: linear-gradient(90deg, transparent, #000a 42%, #000 78%);
+}
+#oc-main-panel #oc-list-container .oc-list:not(.oc-list-compact) .main-card > .oc-image-link .oc-season-thumb,
+#oc-main-panel #oc-list-container .oc-list:not(.oc-list-compact) .main-card > :is(.oc-image-link, .oc-season-thumb) img {
+  width: 100%; height: 100%; border: 0; border-radius: 0; object-fit: cover; object-position: center;
+}
+#oc-main-panel #oc-list-container .oc-list:not(.oc-list-compact) .main-card::after {
+  content: ""; pointer-events: none; position: absolute; z-index: 0; inset: 0;
+  background: linear-gradient(90deg,#15111e 28%,#15111ea8 61%,#15111e20), linear-gradient(0deg,#15111ed0,transparent 58%);
+}
+#oc-main-panel #oc-list-container .oc-list:not(.oc-list-compact) .main-card > .oc-info { grid-column: 2; grid-row: 1; position: relative; z-index: 1; }
+#oc-main-panel #oc-list-container .oc-list:not(.oc-list-compact) .main-card > .oc-rank { grid-column: 1; grid-row: 1; text-align: left; position: relative; z-index: 1; }
+#oc-main-panel #oc-list-container .oc-list:not(.oc-list-compact) .main-card > .oc-season-score {
+  grid-column: 3; grid-row: 1; position: relative; z-index: 1; padding: 8px; border-radius: 9px; background: #100d18b8;
+}
+#oc-main-panel #oc-list-container .oc-list:not(.oc-list-compact) .main-card > .oc-card-actions {
+  grid-column: 2 / -1; grid-row: 2; position: relative; z-index: 1; align-self: end; margin: 0;
+}
+#oc-main-panel #oc-list-container .oc-list:not(.oc-list-compact) .main-card .oc-name { font-size: clamp(16px, 2vw, 23px); }
+#oc-main-panel #oc-list-container .oc-list:not(.oc-list-compact) .main-card :is(.oc-meta, .oc-season-score-sub) { color: #d3cada; }
+
+#oc-opening-modal .oc-opening-detail-modal {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, .39fr);
+  gap: 12px 18px; width: min(1160px, 100%); max-width: 1160px; align-content: start; align-items: start;
+}
+#oc-opening-modal .oc-opening-content { display: grid; gap: 12px; min-width: 0; }
+#oc-opening-modal .oc-opening-content > * { margin: 0; }
+#oc-opening-modal .oc-opening-content .oc-video-cover,
+#oc-opening-modal .oc-opening-content .oc-opening-plain-image { border-radius: 12px; }
+#oc-opening-modal .oc-opening-info-panel:not(.hidden) { padding: 12px; }
+#oc-opening-modal .oc-opening-rate-panel { margin: 0; padding: 14px; background: #1c1528; }
+#oc-opening-modal .oc-opening-rate-panel .oc-eval-grid { display: grid; grid-template-columns: minmax(0, 1fr) 64px; }
+#oc-opening-modal .oc-opening-rate-panel .oc-eval-grid > :nth-child(n+3) { grid-column: 1 / -1; }
+#oc-opening-modal .oc-opening-rate-panel :is(input,textarea) { min-width: 0; }
+#oc-opening-modal .oc-opening-rate-actions > .oc-addbtn { width: 100%; order: -1; }
+#oc-opening-modal .oc-opening-rate-actions { justify-content: flex-start; }
+#oc-opening-modal .oc-opening-score-strip .oc-detail-box { background: #1c1528; }
+
+#oc-stats-panel .oc-stats-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
+#oc-stats-panel :is(.oc-stats-head, .oc-stats-box) { background: #181426; border: 1px solid #39304b; border-radius: 15px; }
+#oc-stats-panel .oc-stats-box > .oc-profile-col-title {
+  color: #8defdf; border-bottom: 1px solid #39304b; padding-bottom: 10px;
+}
+#oc-stats-panel .oc-stats-row { gap: 12px; padding: 8px 9px; border-radius: 6px; border-bottom: 0; }
+#oc-stats-panel .oc-stats-row:nth-child(odd) { background: #211a32; }
+#oc-stats-panel .oc-stats-score { color: #8defdf; font-variant-numeric: tabular-nums; }
+#oc-stats-panel .oc-stats-count { color: #b6acc8; }
+
+#oc-tier-list .oc-tier-board { gap: 7px; }
+#oc-tier-list .oc-tier-row { grid-template-columns: minmax(44px, 80px) minmax(0, 1fr); gap: 8px; }
+#oc-tier-list .oc-tier-label { min-height: 58px; border: 1px solid var(--tier-border); background: var(--tier-label-bg); color: var(--tier-text); border-radius: 8px; }
+#oc-tier-list .oc-tier-dropzone { padding: 5px; gap: 6px; min-height: 58px; border-radius: 8px; }
+#oc-tier-list .oc-tier-card { width: clamp(76px, 10.1vw, 144px); height: auto; aspect-ratio: 16 / 9; border-radius: 6px; }
+#oc-tier-list .oc-tier-card .oc-track-image { object-fit: cover; }
+#oc-tier-list .oc-tier-card:focus-visible { outline: 2px solid #8defdf; outline-offset: 2px; }
+#oc-tier-list .oc-tier-card-controls { visibility: hidden; }
+#oc-tier-list .oc-tier-card:focus-within .oc-tier-card-controls { visibility: visible; opacity: 1; }
+@media (pointer: coarse) {
+  #oc-tier-list .oc-tier-card-controls { visibility: visible; opacity: 1; }
+}
+
+#oc-profile-panel.oc-top100-workspace-editing .oc-top100-workspace { grid-template-columns: minmax(0, 1fr); }
+#oc-profile-panel.oc-top100-workspace-editing .oc-top100-workspace > .oc-profile-columns { grid-area: 2 / 1; }
+#oc-profile-panel.oc-top100-workspace-editing .oc-top100-workspace > .oc-workspace-candidates { grid-area: 1 / 1; height: auto; min-height: 0; }
+#oc-profile-panel .oc-workspace-candidate-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); max-height: 340px; }
+#oc-profile-panel .oc-workspace-candidate-list > :is(.oc-empty, [data-workspace-more]) { grid-column: 1 / -1; }
+#oc-profile-panel .oc-workspace-candidate { grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; }
+#oc-profile-panel .oc-workspace-candidate > :is(img, .oc-workspace-noimage) { width: 100%; height: auto; aspect-ratio: 16 / 9; grid-column: 1 / -1; }
+#oc-profile-panel.oc-top100-workspace-editing .oc-profile-item.manual { grid-template-columns: 40px 70px minmax(0,1fr) auto; }
+#oc-profile-panel.oc-top100-workspace-editing .oc-manual-row-actions { grid-column: 3 / -1; }
+
+.ev-bw-results-mode .ev-bw-opening-grid { grid-template-columns: repeat(auto-fit,minmax(min(220px,100%),1fr)); }
+.ev-bw-results-mode .ev-bw-opening.active-best { border-color: #5ecea2; }
+.ev-bw-results-mode .ev-bw-opening.active-worst { border-color: #ff6b91; }
+.ev-bw-results-mode .ev-bw-truth-line:has(.ev-bw-verdict.correct) { border-color: #4a9b79; background: #15362d80; }
+.ev-bw-results-mode .ev-bw-truth-line:has(.ev-bw-verdict.wrong) { border-color: #ad496a; background: #421c3080; }
+.ev-bw-results-mode .ev-bw-truth-head { gap: 8px; flex-wrap: wrap; }
+
+@media (max-width: 800px) {
+  #oc-opening-modal .oc-opening-detail-modal { grid-template-columns: minmax(0, 1fr); }
+  #oc-opening-modal .oc-opening-rate-panel { grid-row: auto; }
+}
+@media (max-width: 620px) {
+  #opedchart-root .oc-home-collection-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  #oc-stats-panel .oc-stats-grid { grid-template-columns: minmax(0,1fr); }
+  #oc-main-panel #oc-list-container .oc-list:not(.oc-list-compact) .main-card { padding: 12px; gap: 8px; }
+  #oc-main-panel #oc-list-container .oc-list:not(.oc-list-compact) .main-card > .oc-card-actions { grid-column: 1 / -1; }
+  #oc-profile-panel.oc-top100-workspace-editing .oc-profile-item.manual { grid-template-columns: 29px 49px minmax(0,1fr) auto; }
+  #oc-profile-panel.oc-top100-workspace-editing .oc-profile-thumb { width: 49px; height: 34px; }
+}
+
+/* Center-crop OP/ED frames without changing their source proportions. */
+#opedchart-root img.oc-track-image, .ev-root img.oc-track-image,
+#ev-guess-game img.oc-track-image { object-fit: cover; object-position: center; }
+#oc-opening-modal .oc-opening-content :is(.oc-video-cover, .oc-opening-plain-image) {
+  width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; object-position: center;
+}
+#oc-main-panel #oc-list-container .oc-list:not(.oc-list-compact) .main-card > :is(.oc-image-link, .oc-season-thumb) {
+  height: auto; aspect-ratio: 16 / 9; align-self: start;
+}
+#oc-profile-panel.oc-top100-workspace-editing .oc-profile-item.manual .oc-profile-thumb { height: auto; aspect-ratio: 16 / 9; }
+.ev-bw-results-mode :is(.ev-bw-opening-media, .ev-bw-media) { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+
+.ev-blind-redesign .ev-blind-current {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: clamp(14px, 3.5vw, 46px);
+}
+.ev-blind-redesign .ev-blind-frame { aspect-ratio: 16 / 9; overflow: hidden; border-radius: 12px; background: #0e0a15; }
+.ev-blind-redesign .ev-blind-frame img { width: 100%; height: 100%; max-height: none; object-fit: cover; }
+.ev-blind-redesign .ev-blind-current-info h2 { margin: 8px 0; font-size: clamp(21px, 3vw, 35px); }
+.ev-blind-redesign .ev-blind-current-info .ev-actions { justify-content: flex-start; }
+.ev-blind-redesign .ev-blind-slots { grid-template-columns: repeat(5, minmax(0,1fr)); }
+.ev-blind-redesign .ev-blind-slot { display: flex; flex-direction: column; min-width: 0; }
+.ev-blind-redesign .ev-blind-slot.filled { border-style: solid; opacity: 1; cursor: default; }
+.ev-blind-redesign .ev-blind-slot.free { justify-content: center; align-items: center; border-color: #1b7c87; }
+.ev-blind-redesign .ev-blind-slot.free .ev-blind-slot-caption { flex-direction: column; align-items: center; }
+.ev-blind-redesign .ev-blind-slot.free .ev-blind-rank { font-size: clamp(18px, 3vw, 40px); }
+.ev-blind-redesign .ev-blind-slot-caption { display: flex; align-items: baseline; gap: 7px; padding: 5px 2px 0; }
+.ev-blind-redesign .ev-blind-slot-title { margin: 0; overflow-wrap: anywhere; }
+.ev-bw-own-pick { font-weight: 700; font-size: .83rem; margin-bottom: 6px; }
+.ev-bw-own-pick.best { color: #84e4b7; }
+.ev-bw-own-pick.worst { color: #ffa0b6; }
+
+@media (max-width: 700px) {
+  #oc-stats-panel .oc-stats-grid, .ev-blind-redesign .ev-blind-current { grid-template-columns: minmax(0,1fr); }
+  .ev-blind-redesign .ev-blind-slots { grid-template-columns: repeat(3, minmax(0,1fr)); }
+}
+@media (max-width: 420px) {
+  .ev-blind-redesign .ev-blind-slots { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}

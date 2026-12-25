@@ -1,5 +1,6 @@
   import { adminUids } from './firebase-config.js';
-  import { renderProfileAppearance } from './profile-appearance.js';
+  import { renderProfileAppearance } from './profile-appearance.js?v=20261225-redesign1';
+  import { downloadTierImage } from './tier-image-export.js?v=1';
 
   (function() {
     if (!window.storage) {
@@ -99,7 +100,6 @@
     let arSortDir = 'desc';
     let profileUser = '';
     let globalTopType = 'OP';
-    let globalTopMode = 'manual';
     let globalTopScope = 'all';
     let globalTopRenderLimit = 30;
     const PAGE_SIZE = 50;
@@ -216,7 +216,6 @@
     const profileUserSelect = $('#oc-profile-user');
     const profileReratePanel = $('#oc-profile-rerate');
     const manualHiddenToggleBtn = $('#oc-manual-hidden-toggle-btn');
-    const profileDeleteBtn = $('#oc-profile-delete-btn');
     const seasonYearsEl = $('#oc-season-years');
     const seasonTitleEl = $('#oc-season-title');
     const seasonSubtitleEl = $('#oc-season-subtitle');
@@ -359,6 +358,15 @@
 
     window.OC_APP_BRIDGE = {
       snapshot: appDataSnapshot,
+      async listManagedProfiles() {
+        if (!isCatalogAdmin()) throw new Error('Открой админ-панель под личным аккаунтом администратора.');
+        const db = await waitForFirebaseDb();
+        return db.listProfileNicknames();
+      },
+      removeManagedProfile(name) {
+        if (!isCatalogAdmin()) throw new Error('Удаление доступно в админ-панели.');
+        return deleteProfileFully(name);
+      },
       async loadCoverageCatalog() {
         if (!myName || activeTab !== 'profile') throw new Error('Открой свой профиль для загрузки карты.');
         coverageRequestedOwner = myName;
@@ -924,7 +932,7 @@
     }
 
     async function deleteProfileFully(targetUser) {
-      if (!ensureAdmin()) return;
+      if (!isCatalogAdmin()) throw new Error('Удаление доступно в админ-панели.');
       const target = String(targetUser || '').trim();
       if (!target) { setStatus('Выбери профиль для удаления.', true); return; }
       if (!window.confirm(`Удалить профиль «${target}» полностью? Удалятся оценки, ручной топ-100, тир-листы и аватар. Это действие нельзя отменить.`)) return;
@@ -998,8 +1006,9 @@
       renderProfile();
       if (activeTab === 'tier') renderTierList();
       if (activeTab === 'top100') renderGlobalTop100();
-      if (errors.length) setStatus('Не все данные профиля удалось удалить.', true);
-      else setStatus(`Профиль «${target}» удалён полностью ✓`);
+      if (errors.length) throw new Error('Не все данные профиля удалось удалить.');
+      setStatus(`Профиль «${target}» удалён полностью ✓`);
+      return true;
     }
 
     function safeDocPart(value) {
@@ -3040,7 +3049,7 @@
     function ensureProfileWatcher(kind, db, apply) {
       const state = remoteDataState[kind];
       const names = activeTab === 'profile' ? openedProfileUsers()
-        : ['top100', 'discovery'].includes(activeTab) ? null : [myName].filter(Boolean);
+        : activeTab === 'discovery' ? null : [myName].filter(Boolean);
       const key = JSON.stringify(names);
       if (state.started && profileWatcherKeys[kind] === key) return createRemoteDataPromise(kind);
       if (kind === 'manualRanks') stopManualRanksWatcher(); else stopUserProfilesWatcher();
@@ -3122,7 +3131,7 @@
       if (!firebaseDbInstance) return;
       const syncId = ++routeDataSyncId;
       if (tab === 'profile') loadProfileNicknameDirectory();
-      const needsProfileData = Boolean(myName) || tab === 'profile' || tab === 'top100' || tab === 'discovery';
+      const needsProfileData = Boolean(myName) || tab === 'profile' || tab === 'discovery';
       const needsEntityCards = tab.startsWith('entity-');
       const needsTierData = tab === 'tier';
       const needsEventBasket = tab === 'season' && Boolean(accessLevel);
@@ -6727,10 +6736,6 @@
       const view = profilePanel?.dataset.profileView || 'overview';
       renderProfileAppearance(profileUser, dailyProfileFor(profileUser), Boolean(currentPersonalUid() && manualSameUser(profileUser, myName)));
       const top100Only = view === 'top100';
-      if (profileDeleteBtn) {
-        profileDeleteBtn.disabled = !isAdmin() || !profileUser;
-        profileDeleteBtn.style.display = isAdmin() ? '' : 'none';
-      }
       if (registerNameInput && (!registerNameInput.value || normalizedAccountName(registerNameInput.value) === normalizedAccountName(myName))) {
         registerNameInput.value = myName || '';
       }
@@ -6837,10 +6842,6 @@
         manualHiddenToggleBtn.classList.toggle('active', manualShowHidden);
         manualHiddenToggleBtn.textContent = manualShowHidden ? `Скрыть скрытые (${hiddenCount})` : `Показать скрытые (${hiddenCount})`;
       }
-      if (profileDeleteBtn) {
-        profileDeleteBtn.disabled = !isAdmin() || !profileUser;
-        profileDeleteBtn.style.display = isAdmin() ? '' : 'none';
-      }
 
     }
 
@@ -6855,60 +6856,10 @@
     }
 
 
-    function usersWithManualTop(type, scope = 'all') {
-      const users = [];
-      const seenKeys = new Set();
-      Object.keys(manualRanks || {}).forEach(key => {
-        const row = manualRanks[key] || {};
-        const display = String(row.nickname || row.displayName || row.name || key || '').trim();
-        if (!display) return;
-        const belongsToAdmin = isAdminNickname(display);
-        if (scope === 'admins' && !belongsToAdmin) return;
-        const safe = String(row.nicknameKey || manualUserSafeKey(display)).trim() || display.toLowerCase();
-        if (seenKeys.has(safe)) return;
-        const arr = manualOrderFor(display, type);
-        if (!Array.isArray(arr) || !arr.length) return;
-        seenKeys.add(safe);
-        users.push(display);
-      });
-      return users.sort(compareNatural);
-    }
-
-    function computeGlobalManualTop(type, scope = 'all') {
-      const users = usersWithManualTop(type, scope);
-      const rows = new Map();
-      users.forEach(user => {
-        const seen = new Set();
-        manualOrderFor(user, type).slice(0, 100).forEach((id, idx) => {
-          if (seen.has(id)) return;
-          const entry = entriesById.get(String(id));
-          if (!entry || entry.type !== type) return;
-          seen.add(id);
-          if (!rows.has(id)) rows.set(id, { entry, sumPlace: 0, count: 0, bestPlace: Number.POSITIVE_INFINITY, users: [] });
-          const row = rows.get(id);
-          const place = idx + 1;
-          row.sumPlace += place;
-          row.count += 1;
-          row.bestPlace = Math.min(row.bestPlace, place);
-          row.users.push(user);
-        });
-      });
-      return Array.from(rows.values()).map(row => {
-        const avgPlace = row.sumPlace / row.count;
-        const coverage = users.length ? row.count / users.length : 0;
-        return { ...row, avgPlace, coverage, totalUsers: users.length, mode: 'manual' };
-      }).sort((a, b) =>
-        b.count - a.count ||
-        a.avgPlace - b.avgPlace ||
-        a.bestPlace - b.bestPlace ||
-        compareNatural(a.entry.title, b.entry.title)
-      ).slice(0, 100);
-    }
-
     function computeGlobalScoreTop(type, scope = 'all') {
       const minVotes = scope === 'admins' ? 1 : MIN_PUBLIC_VOTES;
       const rows = entries
-        .filter(e => e.type === type)
+        .filter(e => e.type === type && !entryIsMovie(e))
         .map(e => ({
           entry: e,
           avgScore: scope === 'admins' ? adminAvg(e.scores, minVotes) : avg(e.scores, minVotes),
@@ -6922,10 +6873,10 @@
       return rows.filter((row, idx) => idx < 100 || Math.abs(row.avgScore - cutoff) < 0.0001);
     }
 
-    function cachedGlobalTop(mode, type, scope) {
-      const key = `${mode}|${type}|${scope}|${dataVersion}|${manualRanksVersion}`;
+    function cachedGlobalTop(type, scope) {
+      const key = `${type}|${scope}|${dataVersion}`;
       if (globalTopCache.has(key)) return globalTopCache.get(key);
-      const rows = mode === 'score' ? computeGlobalScoreTop(type, scope) : computeGlobalManualTop(type, scope);
+      const rows = computeGlobalScoreTop(type, scope);
       globalTopCache.set(key, rows);
       return rows;
     }
@@ -6936,23 +6887,12 @@
       if (!listEl) return;
       if (!isAdmin()) globalTopScope = 'all';
       document.querySelectorAll('[data-globaltop-type]').forEach(btn => btn.classList.toggle('active', btn.dataset.globaltopType === globalTopType));
-      document.querySelectorAll('[data-globaltop-mode]').forEach(btn => btn.classList.toggle('active', btn.dataset.globaltopMode === globalTopMode));
       document.querySelectorAll('[data-globaltop-scope]').forEach(btn => btn.classList.toggle('active', btn.dataset.globaltopScope === globalTopScope));
-      const rows = cachedGlobalTop(globalTopMode, globalTopType, globalTopScope);
-      const users = usersWithManualTop(globalTopType, globalTopScope);
+      const rows = cachedGlobalTop(globalTopType, globalTopScope);
       const scopeLabel = globalTopScope === 'admins' ? 'Только администраторы.' : 'Все пользователи, включая администраторов.';
-      const minVotes = globalTopScope === 'admins' ? 1 : MIN_PUBLIC_VOTES;
-      if (summaryEl) summaryEl.textContent = globalTopMode === 'score'
-        ? `${scopeLabel} Тип: ${globalTopType}. Режим: средний балл. Минимум ${minVotes} оценки. Показано: ${rows.length}.`
-        : `${scopeLabel} Тип: ${globalTopType}. Режим: ручные топ-100. Сначала учитывается количество попаданий в топ, потом среднее место. Пользователей с ручным топом: ${users.length}. Показано: ${rows.length}.`;
-      if (globalTopMode === 'manual' && !users.length) {
-        listEl.innerHTML = '<div class="oc-empty">Пока нет сохранённых ручных топ-100 для этого типа.</div>';
-        return;
-      }
+      if (summaryEl) summaryEl.textContent = `${scopeLabel} ${globalTopType} · Треков: ${rows.length}`;
       if (!rows.length) {
-        listEl.innerHTML = globalTopMode === 'score'
-          ? `<div class="oc-empty">${globalTopScope === 'admins' ? 'Пока нет треков с оценками администраторов.' : 'Пока нет треков с минимум 3 публичными оценками.'}</div>`
-          : '<div class="oc-empty">В ручных топах пока нет актуальных треков.</div>';
+        listEl.innerHTML = '<div class="oc-empty">Пока нет треков с достаточным числом оценок.</div>';
         return;
       }
       const visibleRows = rows.slice(0, globalTopRenderLimit);
@@ -6960,9 +6900,7 @@
         const e = row.entry;
         const rankClass = idx === 0 ? 'gold' : idx === 1 ? 'silver' : idx === 2 ? 'bronze' : '';
         const yearBit = e.year ? `${e.year}${e.season ? ' · ' + SEASON_LABEL[e.season] : ''}` : '';
-        const metric = globalTopMode === 'score'
-          ? `<div class="oc-profile-score">ср. ${formatScore(row.avgScore)}</div><div class="oc-globaltop-details">Оценок: ${row.count}</div>`
-          : `<div class="oc-profile-score">в топе ${row.count}/${row.totalUsers}</div><div class="oc-globaltop-details">Среднее место: ${formatScore(row.avgPlace)}<br>Лучшее место: ${row.bestPlace}</div>`;
+        const metric = `<div class="oc-profile-score">${formatScore(row.avgScore)}</div><div class="oc-globaltop-details">Оценок: ${row.count}</div>`;
         return `<div class="oc-profile-item">
           <div class="oc-profile-rank ${rankClass}">${idx + 1}</div>
           ${imgHtml(e, 'oc-profile-thumb')}
@@ -7108,9 +7046,11 @@
         const items = orderedTierItems(myName, tierSelection.type, tierSelection.year, tierSelection.season, score);
         const cards = items.map(e => {
           const title = escapeHtml(e.title);
-          const bg = e.image ? `<img class="oc-track-image" src="${escapeHtml(normalizeUrl(e.image))}" alt="${title}" crossorigin="anonymous" referrerpolicy="no-referrer" data-remove-on-error="1">` : `<span>${escapeHtml(e.type)}</span>`;
-          return `<div class="oc-tier-card" draggable="true" data-tier-card="1" data-id="${e.id}" data-score="${score}" data-tier-priority="${tierItemPriority(e, myName)}" title="${title}">
-            ${bg}<div class="oc-tier-card-controls"><button type="button" class="oc-tier-shift-btn" data-tier-shift="-1" data-id="${e.id}" data-score="${score}" title="Левее">←</button><button type="button" class="oc-tier-shift-btn" data-tier-shift="1" data-id="${e.id}" data-score="${score}" title="Правее">→</button></div><div class="oc-tier-card-title">${title}</div>
+          const source = escapeHtml(normalizeUrl(e.image || ''));
+          const fallback = escapeHtml(normalizeUrl(e.fallbackImage || ''));
+          const bg = source || fallback ? `<img class="oc-track-image" src="${source || fallback}" data-fallback="${fallback}" alt="" referrerpolicy="no-referrer">` : `<span>${escapeHtml(e.type)}</span>`;
+          return `<div class="oc-tier-card" draggable="true" tabindex="0" aria-label="${title}. Перемещение: влево и вправо" data-tier-card="1" data-id="${escapeHtml(e.id)}" data-score="${score}" data-tier-priority="${tierItemPriority(e, myName)}" title="${title}">
+            ${bg}<div class="oc-tier-card-controls"><button type="button" class="oc-tier-shift-btn" data-tier-shift="-1" data-id="${escapeHtml(e.id)}" title="Раньше" aria-label="Переместить раньше">−</button><button type="button" class="oc-tier-shift-btn" data-tier-shift="1" data-id="${escapeHtml(e.id)}" title="Позже" aria-label="Переместить позже">+</button></div><div class="oc-tier-card-title">${title}</div>
           </div>`;
         }).join('');
         const label = tierLabelFor(myName, tierSelection.type, tierSelection.year, tierSelection.season, score);
@@ -7204,6 +7144,7 @@
           try {
             await saveTierOrder(myName, tierSelection.type, tierSelection.year, tierSelection.season, score, order);
             renderTierList();
+            [...container.querySelectorAll('[data-tier-card]')].find(card => card.dataset.id === id)?.focus({ preventScroll: true });
             setStatus('Порядок в тире сохранён ✓');
           } catch (err) {
             console.error(err);
@@ -7213,6 +7154,11 @@
       });
 
       container.querySelectorAll('[data-tier-card]').forEach(card => {
+        card.addEventListener('keydown', event => {
+          if (event.target !== card || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+          event.preventDefault();
+          card.querySelector(`[data-tier-shift="${event.key === 'ArrowLeft' ? -1 : 1}"]`)?.click();
+        });
         card.addEventListener('dragstart', (e) => {
           if (e.target && e.target.closest && e.target.closest('[data-tier-shift]')) { e.preventDefault(); return; }
           drag = { card, zone: card.parentElement, next: card.nextElementSibling, dropped: false };
@@ -7453,6 +7399,8 @@
       const rerateActive = rerateIdsFor(myName).includes(String(entry.id));
       openingModal.classList.remove('hidden');
       openingModal.innerHTML = `<div class="oc-eval-modal oc-opening-detail-modal" data-entry-id="${escapeHtml(entry.id)}">
+        <div class="oc-opening-content">
+        ${imageHtml}
         <div class="oc-eval-top">
           <div class="oc-opening-title-block">
             <div class="oc-eval-progress">${escapeHtml(progressText)}</div>
@@ -7468,7 +7416,14 @@
           <div class="oc-detail-grid">${detailRows}</div>
           ${entry.notes ? `<div class="oc-notes" style="margin-top:12px;">${escapeHtml(entry.notes)}</div>` : ''}
         </div>
-        ${imageHtml}
+        <div class="oc-opening-score-strip">
+          <div class="oc-detail-grid">${scoreRows || '<div class="oc-detail-box"><div class="oc-detail-label">средняя</div><div class="oc-detail-value">—</div></div>'}</div>
+        </div>
+        <div class="oc-opening-user-votes">
+          <div class="oc-section-label" style="margin-bottom:8px;">оценки пользователей</div>
+          <div class="oc-votes">${cardVotesMarkup(entry, detailSettings)}</div>
+        </div>
+        </div>
         <div class="oc-opening-rate-panel">
           <div class="oc-section-label">твоя оценка</div>
           <div class="oc-eval-grid">
@@ -7488,13 +7443,6 @@
             <button type="button" class="oc-secondary-btn oc-top-candidate-btn${window.OC_APP_BRIDGE?.isTopCandidate?.(entry.id, entry.type) ? ' active' : ''}" data-card-action="toggle-candidate">${window.OC_APP_BRIDGE?.isTopCandidate?.(entry.id, entry.type) ? 'Кандидат в топ‑100 ✓' : 'Кандидат в топ‑100'}</button>
             <button type="button" class="oc-addbtn" data-card-action="save-rating">Сохранить оценку</button>
           </div>
-        </div>
-        <div class="oc-opening-score-strip">
-          <div class="oc-detail-grid">${scoreRows || '<div class="oc-detail-box"><div class="oc-detail-label">средняя</div><div class="oc-detail-value">—</div></div>'}</div>
-        </div>
-        <div class="oc-opening-user-votes">
-          <div class="oc-section-label" style="margin-bottom:8px;">оценки пользователей</div>
-          <div class="oc-votes">${cardVotesMarkup(entry, detailSettings)}</div>
         </div>
       </div>`;
 
@@ -7613,8 +7561,8 @@
       chartPage = clampPage(chartPage, sorted.length);
       const page = pageSlice(sorted, chartPage);
       resultCountEl.textContent = sorted.length
-        ? `Показано: ${page.start + 1}–${Math.min(sorted.length, page.start + PAGE_SIZE)} из ${sorted.length} / всего ${entries.length}`
-        : `Показано: 0 из ${entries.length}`;
+        ? `Показано: ${page.start + 1}–${Math.min(sorted.length, page.start + PAGE_SIZE)} из ${sorted.length}`
+        : 'Ничего не найдено';
       renderFilterStat(filtered);
       if (!sorted.length) {
         listContainer.innerHTML = '<div class="oc-empty">Ничего не найдено по этим фильтрам.</div>';
@@ -8917,7 +8865,6 @@
       allRatingsPage = 1;
       renderProfile();
     });
-    if (profileDeleteBtn) profileDeleteBtn.addEventListener('click', () => deleteProfileFully(profileUser));
     profileUserSelect.addEventListener('change', () => { void syncRouteDataSubscriptions(activeTab); manualEditMode = false; manualShowHidden = false; profileTopExpanded = { OP: false, ED: false }; allRatingsPage = 1; profileTopPage = { OP: 1, ED: 1 }; renderProfile(); });
 
     const tierTypeEl = $('#oc-tier-type');
@@ -8962,13 +8909,6 @@
     document.querySelectorAll('[data-globaltop-type]').forEach(btn => {
       btn.addEventListener('click', () => {
         globalTopType = btn.dataset.globaltopType === 'ED' ? 'ED' : 'OP';
-        globalTopRenderLimit = 30;
-        renderGlobalTop100();
-      });
-    });
-    document.querySelectorAll('[data-globaltop-mode]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        globalTopMode = btn.dataset.globaltopMode === 'score' ? 'score' : 'manual';
         globalTopRenderLimit = 30;
         renderGlobalTop100();
       });
@@ -9104,105 +9044,37 @@
       renderAllRatings(profileUser, applyFiltersIgnoringType(entries));
     });
 
-    function loadHtml2Canvas() {
-      if (window.html2canvas) return Promise.resolve(window.html2canvas);
-      if (window._opedHtml2CanvasPromise) return window._opedHtml2CanvasPromise;
-      window._opedHtml2CanvasPromise = new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = 'html2canvas.min.js?v=1.4.1';
-        script.async = true;
-        script.onload = () => window.html2canvas ? resolve(window.html2canvas) : reject(new Error('html2canvas не загрузился'));
-        script.onerror = () => {
-          window._opedHtml2CanvasPromise = null;
-          reject(new Error('Не удалось загрузить html2canvas'));
-        };
-        document.head.appendChild(script);
-      });
-      return window._opedHtml2CanvasPromise;
-    }
-
-    function waitForImages(root) {
-      const imgs = Array.from(root.querySelectorAll('img'));
-      if (!imgs.length) return Promise.resolve();
-      return Promise.all(imgs.map(img => new Promise(resolve => {
-        if (img.complete) { resolve(); return; }
-        const done = () => resolve();
-        img.addEventListener('load', done, { once: true });
-        img.addEventListener('error', done, { once: true });
-        setTimeout(done, 2500);
-      })));
-    }
-
     async function downloadCurrentTierList() {
       if (!myName) { setStatus('Введите никнейм для скачивания тир-листа.', true); return; }
       const board = $('#oc-tier-list .oc-tier-board');
-      if (!board || !board.querySelector('[data-tier-card]')) {
+      if (!board?.querySelector('[data-tier-card]')) {
         setStatus('В этом тир-листе пока нет карточек для скачивания.', true);
         return;
       }
-
-      const type = tierSelection.type;
-      const year = tierSelection.year;
-      const season = tierSelection.season;
-      const exportWrap = document.createElement('div');
-      exportWrap.className = 'oc-tier-export-wrap';
-      exportWrap.style.position = 'fixed';
-      exportWrap.style.left = '-20000px';
-      exportWrap.style.top = '0';
-      exportWrap.style.zIndex = '-1';
-      exportWrap.style.setProperty('--bg', '#0B0A10');
-      exportWrap.style.setProperty('--card', '#16121F');
-      exportWrap.style.setProperty('--card-hover', '#1D1829');
-      exportWrap.style.setProperty('--border', '#2A2435');
-      exportWrap.style.setProperty('--pink', '#FF2E63');
-      exportWrap.style.setProperty('--cyan', '#08D9D6');
-      exportWrap.style.setProperty('--text', '#F5F3FA');
-      exportWrap.style.setProperty('--muted', '#8B8698');
-      exportWrap.style.setProperty('--gold', '#FFC857');
-      exportWrap.style.setProperty('--green', '#4ADE80');
-      exportWrap.innerHTML = `<div class="oc-tier-export-title">АБОБА · тир-лист ${escapeHtml(type)} · ${escapeHtml(SEASON_LABEL[season])} ${escapeHtml(year)} · ${escapeHtml(myName)}</div>`;
-      const clonedBoard = board.cloneNode(true);
-      clonedBoard.querySelectorAll('[draggable]').forEach(el => el.removeAttribute('draggable'));
-      clonedBoard.querySelectorAll('img').forEach(img => {
-        img.setAttribute('crossorigin', 'anonymous');
-        img.setAttribute('referrerpolicy', 'no-referrer');
-      });
-      exportWrap.appendChild(clonedBoard);
-      document.body.appendChild(exportWrap);
-
+      const { type, year, season } = tierSelection;
+      tierDownloadBtn.disabled = true;
+      setStatus('Готовлю PNG тир-листа…');
       try {
-        const html2canvas = await loadHtml2Canvas();
-        await waitForImages(exportWrap);
-        const canvas = await html2canvas(exportWrap, {
-          backgroundColor: '#0B0A10',
-          useCORS: true,
-          allowTaint: false,
-          logging: false,
-          imageTimeout: 5000,
-          scale: Math.min(2, Math.max(1, window.devicePixelRatio || 1)),
-          windowWidth: Math.max(document.documentElement.scrollWidth, exportWrap.scrollWidth + 80),
-          windowHeight: Math.max(document.documentElement.scrollHeight, exportWrap.scrollHeight + 80)
+        const skipped = await downloadTierImage(board, {
+          title: `АБОБА · тир-лист ${type} · ${SEASON_LABEL[season]} ${year}`,
+          author: myName,
+          filename: `aboba-tier-${type}-${year}-${season}.png`,
+          entryFor: id => {
+            const entry = entriesById.get(id);
+            return {
+              type: entry?.type,
+              sources: [normalizeUrl(entry?.fallbackImage), normalizeUrl(entry?.image)]
+            };
+          }
         });
-        canvas.toBlob(blob => {
-          exportWrap.remove();
-          if (!blob) { setStatus('Не удалось создать PNG.', true); return; }
-          const pngUrl = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = pngUrl;
-          a.download = `aboba-tier-${type}-${year}-${season}.png`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          setTimeout(() => URL.revokeObjectURL(pngUrl), 30000);
-          setStatus('Тир-лист скачан как PNG-скриншот ✓');
-        }, 'image/png');
-      } catch (err) {
-        console.error(err);
-        exportWrap.remove();
-        setStatus('Не удалось создать изображение.', true);
+        setStatus(skipped ? `PNG скачан. Обложки недоступны: ${skipped}.` : 'Тир-лист скачан как PNG.');
+      } catch (error) {
+        console.error(error);
+        setStatus('Не удалось создать PNG тир-листа.', true);
+      } finally {
+        tierDownloadBtn.disabled = false;
       }
     }
-
 
     let personalSessionRestorePromise = null;
 

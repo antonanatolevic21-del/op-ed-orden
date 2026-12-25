@@ -267,7 +267,7 @@
       text-align: center;
       font-size: 18px;
     }
-    img.oc-track-image { width:100%; height:100%; object-fit:fill; display:block; }
+    img.oc-track-image { width:100%; height:100%; object-fit:cover; display:block; }
     img.oc-track-image.oc-track-image-crop { object-fit:cover; }
     .ev-thumb-link, .ev-image-link {
       display: block;

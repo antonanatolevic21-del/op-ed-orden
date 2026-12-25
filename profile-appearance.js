@@ -5,7 +5,11 @@ const account = document.querySelector('#oc-profile-account');
 const status = dialog.querySelector('.oc-settings-status');
 let displayedProfile = null;
 let editingUid = '';
-const previewUrls = new Map();
+const cropFields = {
+  avatarImage: { width: 300, height: 300, maxLength: 110_000 },
+  bannerImage: { width: 1500, height: 520, maxLength: 285_000 }
+};
+const crops = new Map();
 
 function profileImage(value) {
   return typeof value === 'string' && /^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(value) ? value : '';
@@ -36,10 +40,12 @@ function preview(field, source) {
   img.hidden = !source;
 }
 
-function clearPreviewUrl(field) {
-  const url = previewUrls.get(field);
-  if (url) URL.revokeObjectURL(url);
-  previewUrls.delete(field);
+function resetCrop(field) {
+  crops.get(field)?.image?.close();
+  crops.delete(field);
+  const controls = appearance.querySelector(`[data-crop="${field}"]`);
+  controls.hidden = true;
+  controls.querySelectorAll('input').forEach(input => { input.value = input.defaultValue; });
 }
 
 function checkFile(file) {
@@ -49,52 +55,78 @@ function checkFile(file) {
   if (file.size > 6 * 1024 * 1024) throw new Error('Изображение должно весить до 6 МБ.');
 }
 
-async function encodeImage(file, width, height, maxLength) {
-  checkFile(file);
-  const image = await createImageBitmap(file);
-  try {
-    const canvas = document.createElement('canvas');
-    const scale = Math.min(1, width / image.width, height / image.height);
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-    for (const quality of [0.83, 0.65, 0.45, 0.3]) {
-      const encoded = profileImage(canvas.toDataURL('image/webp', quality));
-      if (encoded && encoded.length <= maxLength) return encoded;
-    }
-    throw new Error('Изображение слишком большое после сжатия. Выбери другое.');
-  } finally {
-    image.close();
+function drawCrop(canvas, image, { x, y, zoom }) {
+  const scale = Math.max(canvas.width / image.width, canvas.height / image.height) * zoom;
+  const width = image.width * scale;
+  const height = image.height * scale;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(image, (canvas.width - width) * x, (canvas.height - height) * y, width, height);
+}
+
+function adjustCrop(field) {
+  const crop = crops.get(field);
+  if (!crop?.image) return;
+  const controls = appearance.querySelector(`[data-crop="${field}"]`);
+  const read = axis => Number(controls.querySelector(`[data-crop-axis="${axis}"]`).value) / 100;
+  const aspect = controls.querySelector('canvas').width / controls.querySelector('canvas').height;
+  const imageAspect = crop.image.width / crop.image.height;
+  crop.position = { x: read('x'), y: read('y'), zoom: read('zoom') };
+  controls.querySelector('[data-crop-axis="x"]').disabled = imageAspect <= aspect && crop.position.zoom === 1;
+  controls.querySelector('[data-crop-axis="y"]').disabled = imageAspect >= aspect && crop.position.zoom === 1;
+  drawCrop(controls.querySelector('canvas'), crop.image, crop.position);
+}
+
+function encodeCrop(field) {
+  const crop = crops.get(field);
+  if (!crop?.image) throw new Error('Подожди, пока загрузится предпросмотр изображения.');
+  const { width, height, maxLength } = cropFields[field];
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  drawCrop(canvas, crop.image, crop.position);
+  for (const quality of [0.83, 0.65, 0.45, 0.3]) {
+    const encoded = profileImage(canvas.toDataURL('image/webp', quality));
+    if (encoded && encoded.length <= maxLength) return encoded;
   }
+  throw new Error('Изображение слишком большое после сжатия. Выбери другое.');
 }
 
 for (const [field, clear] of [['avatarImage', 'removeAvatar'], ['bannerImage', 'removeBanner']]) {
   const fileInput = appearance.elements.namedItem(field);
   const clearInput = appearance.elements.namedItem(clear);
+  const controls = appearance.querySelector(`[data-crop="${field}"]`);
   const original = () => profileImage(displayedProfile?.[field]) || (field === 'avatarImage' ? defaultAvatar : '');
 
-  fileInput.addEventListener('change', () => {
-    clearPreviewUrl(field);
+  controls.addEventListener('input', () => adjustCrop(field));
+  fileInput.addEventListener('change', async () => {
+    resetCrop(field);
     clearInput.checked = false;
     status.textContent = '';
+    preview(field, original());
     const file = fileInput.files[0];
+    if (!file) return;
+    const crop = {};
+    crops.set(field, crop);
     try {
-      if (file) {
-        checkFile(file);
-        const url = URL.createObjectURL(file);
-        previewUrls.set(field, url);
-        preview(field, url);
-      } else preview(field, original());
+      checkFile(file);
+      const image = await createImageBitmap(file);
+      if (crops.get(field) !== crop) { image.close(); return; }
+      crop.image = image;
+      preview(field, '');
+      controls.hidden = false;
+      adjustCrop(field);
     } catch (error) {
+      if (crops.get(field) !== crop) return;
+      resetCrop(field);
       fileInput.value = '';
-      preview(field, original());
       status.textContent = error.message;
     }
   });
 
   clearInput.addEventListener('change', () => {
     fileInput.value = '';
-    clearPreviewUrl(field);
+    resetCrop(field);
     preview(field, clearInput.checked ? (field === 'avatarImage' ? defaultAvatar : '') : original());
   });
 }
@@ -117,7 +149,7 @@ document.querySelector('#oc-profile-settings-open').addEventListener('click', ()
 
 document.querySelector('#oc-profile-settings-close').addEventListener('click', () => dialog.close());
 dialog.addEventListener('close', () => {
-  previewUrls.forEach((_, field) => clearPreviewUrl(field));
+  Object.keys(cropFields).forEach(resetCrop);
   appearance.reset();
   account.reset();
 });
@@ -134,9 +166,9 @@ appearance.addEventListener('submit', async event => {
   try {
     const patch = { bio: String(form.get('bio') || '').trim().slice(0, 280) };
     if (form.has('removeAvatar')) patch.avatarImage = '';
-    else if (avatar?.size) patch.avatarImage = await encodeImage(avatar, 300, 300, 110_000);
+    else if (avatar?.size) patch.avatarImage = encodeCrop('avatarImage');
     if (form.has('removeBanner')) patch.bannerImage = '';
-    else if (banner?.size) patch.bannerImage = await encodeImage(banner, 1500, 520, 285_000);
+    else if (banner?.size) patch.bannerImage = encodeCrop('bannerImage');
     const user = window.OC_APP_BRIDGE?.snapshot().currentUser;
     if (!user?.authenticated || user.uid !== uid) throw new Error('Аккаунт изменился. Открой настройки ещё раз.');
     const saved = await window.OC_APP_BRIDGE.saveProfilePatch(patch);

@@ -3155,15 +3155,21 @@
       const ownAnswer = bestWorstDraft[meKey] || {};
       const guessTargets = players.filter(player => player.key !== meKey);
       const phaseResults = room.phase === 'results';
+      const next = phaseResults && isAdmin()
+        ? `<button type="button" class="ev-btn-main" id="ev-bw-next">${roundIndex + 1 >= room.rounds.length ? 'Показать итог' : 'Следующий раунд'}</button>`
+        : '';
       const concreteGroup = bwConcreteGroupLabel(settings, round);
       appEl.innerHTML = `
-        <div class="ev-bw-shell" data-bw-round-root="1">
-          <section class="ev-panel-head"><div><div class="ev-section-label">Раунд ${roundIndex + 1} из ${room.rounds.length}</div><h2>Угадай лучшее / худшее</h2><div class="ev-hint">${escapeHtml(bwModeLabel(settings.mode))} · ${escapeHtml(bwTypeLabel(settings.typeFilter))} · ${settings.perRound} элементов${concreteGroup ? ` · ${escapeHtml(concreteGroup.kind)}: <strong>${escapeHtml(concreteGroup.value)}</strong>` : ''}</div></div><div class="ev-actions">${me ? '<button type="button" class="ev-btn-ghost" id="ev-bw-leave">Выйти из игры</button>' : ''}${isAdmin() ? '<button type="button" class="ev-btn-danger" id="ev-bw-reset">Удалить игру</button>' : ''}</div></section>
+        <div class="ev-bw-shell${phaseResults ? ' ev-bw-results-mode' : ''}" data-bw-round-root="1">
+          <section class="ev-panel-head"><div><h2>${phaseResults ? 'Результаты раунда' : 'Угадай лучшее / худшее'} ${roundIndex + 1} из ${room.rounds.length}</h2><div class="ev-hint">${escapeHtml(bwModeLabel(settings.mode))} · ${escapeHtml(bwTypeLabel(settings.typeFilter))} · ${settings.perRound} элементов${concreteGroup ? ` · ${escapeHtml(concreteGroup.kind)}: <strong>${escapeHtml(concreteGroup.value)}</strong>` : ''}</div></div><div class="ev-actions">${next}${me ? '<button type="button" class="ev-btn-ghost" id="ev-bw-leave">Выйти из игры</button>' : ''}${isAdmin() ? '<button type="button" class="ev-btn-danger" id="ev-bw-reset">Удалить игру</button>' : ''}</div></section>
           <section class="ev-guess-filter-card">
-            <div class="ev-bw-round-head"><div><h3 style="margin:0 0 5px;font-family:'Archivo Black',sans-serif;">${phaseResults ? 'Результаты раунда' : 'Выбери свои флажки'}</h3><div class="ev-hint">Флажки на карточках — только твои собственные лучшее и худшее. Выборы остальных игроков делаются отдельно в списке ниже.</div></div><div class="ev-bw-pill" id="ev-bw-submitted-count">Ответили: <strong>${submittedKeys.size}/${players.length}</strong></div></div>
+            <div class="ev-bw-round-head">
+              ${phaseResults ? '' : '<h3>Выбери свои флажки</h3>'}
+              <div class="ev-bw-pill" id="ev-bw-submitted-count">Ответили: <strong>${submittedKeys.size}/${players.length}</strong></div>
+            </div>
             ${concreteGroup ? `<div class="ev-bw-group-banner"><span class="ev-bw-group-kind">${escapeHtml(concreteGroup.kind)}</span><span class="ev-bw-group-value">${escapeHtml(concreteGroup.value)}</span></div>` : ''}
             ${!phaseResults ? `<div class="ev-bw-active-target"><div><div class="ev-guess-label">Флажки принадлежат</div><div class="ev-bw-answer-name" style="margin-top:7px;">${me ? `${escapeHtml(me.name)} · это ты` : 'Ты не участвуешь в этом раунде'}</div></div><div class="ev-hint">Поставить флажки за другого игрока нельзя. Один элемент не может одновременно быть твоим лучшим и худшим.</div></div>` : ''}
-            <div class="ev-bw-opening-grid">${round.openingIds.map((id, index) => { const opening = openingsById.get(String(id)); if (!opening) return ''; const isBest = String(ownAnswer.best || '') === String(id); const isWorst = String(ownAnswer.worst || '') === String(id); const season = SEASON_LABEL[opening.season] || opening.season || '—'; return `<article class="ev-bw-opening ${isBest ? 'active-best' : ''} ${isWorst ? 'active-worst' : ''}" data-bw-opening-card="1" data-opening-id="${escapeHtml(id)}">${bwRenderMedia(opening)}<div class="ev-bw-opening-body"><div class="ev-bw-opening-title">${index + 1}. ${escapeHtml(getMixedOpeningTitle(opening, settings.typeFilter === 'both'))}</div><div class="ev-bw-opening-meta">${escapeHtml(opening.type || '—')} · ${escapeHtml(opening.year ?? '—')} · ${escapeHtml(season)} · ${escapeHtml((opening.studios || []).join(', ') || 'студия не указана')}</div>${!phaseResults ? `<div class="ev-bw-flags">${bwModeUses(settings,'best') ? `<button type="button" class="ev-bw-flag best ${isBest ? 'active' : ''}" data-bw-flag="best" data-opening-id="${escapeHtml(id)}" ${canAnswer ? '' : 'disabled'}>★ Моё лучшее</button>` : ''}${bwModeUses(settings,'worst') ? `<button type="button" class="ev-bw-flag worst ${isWorst ? 'active' : ''}" data-bw-flag="worst" data-opening-id="${escapeHtml(id)}" ${canAnswer ? '' : 'disabled'}>▼ Моё худшее</button>` : ''}</div>` : ''}</div></article>`; }).join('')}</div>
+            <div class="ev-bw-opening-grid">${round.openingIds.map((id, index) => { const opening = openingsById.get(String(id)); if (!opening) return ''; const isBest = String(ownAnswer.best || '') === String(id); const isWorst = String(ownAnswer.worst || '') === String(id); const season = SEASON_LABEL[opening.season] || opening.season || '—'; return `<article class="ev-bw-opening ${isBest ? 'active-best' : ''} ${isWorst ? 'active-worst' : ''}" data-bw-opening-card="1" data-opening-id="${escapeHtml(id)}">${bwRenderMedia(opening)}<div class="ev-bw-opening-body">${phaseResults && (isBest || isWorst) ? `<div class="ev-bw-own-pick ${isBest ? 'best' : 'worst'}">${isBest ? 'Твоё лучшее' : 'Твоё худшее'}</div>` : ''}<div class="ev-bw-opening-title">${index + 1}. ${escapeHtml(getMixedOpeningTitle(opening, settings.typeFilter === 'both'))}</div><div class="ev-bw-opening-meta">${escapeHtml(opening.type || '—')} · ${escapeHtml(opening.year ?? '—')} · ${escapeHtml(season)} · ${escapeHtml((opening.studios || []).join(', ') || 'студия не указана')}</div>${!phaseResults ? `<div class="ev-bw-flags">${bwModeUses(settings,'best') ? `<button type="button" class="ev-bw-flag best ${isBest ? 'active' : ''}" data-bw-flag="best" data-opening-id="${escapeHtml(id)}" ${canAnswer ? '' : 'disabled'}>★ Моё лучшее</button>` : ''}${bwModeUses(settings,'worst') ? `<button type="button" class="ev-bw-flag worst ${isWorst ? 'active' : ''}" data-bw-flag="worst" data-opening-id="${escapeHtml(id)}" ${canAnswer ? '' : 'disabled'}>▼ Моё худшее</button>` : ''}</div>` : ''}</div></article>`; }).join('')}</div>
             ${phaseResults ? bwRenderRoundResults(room, round, players, settings) : `<div class="ev-bw-answer-card"><div class="ev-guess-card-head"><div><h3>Твои догадки о других игроках</h3><div class="ev-hint">В списке нет тебя самого: угадывать собственные флажки не нужно.</div></div></div><div class="ev-bw-answer-list">${guessTargets.length ? guessTargets.map(player => { const answer = bestWorstDraft[player.key] || {}; return `<div class="ev-bw-answer-row"><div class="ev-bw-answer-name">${escapeHtml(player.name)}</div>${bwModeUses(settings,'best') ? `<label><span class="ev-guess-label">Его/её лучшее</span><select data-bw-answer="best" data-target-key="${escapeHtml(player.key)}" ${canAnswer ? '' : 'disabled'}>${bwAnswerOptions(round, answer.best, settings.mode === 'both' ? answer.worst : '')}</select></label>` : ''}${bwModeUses(settings,'worst') ? `<label><span class="ev-guess-label">Его/её худшее</span><select data-bw-answer="worst" data-target-key="${escapeHtml(player.key)}" ${canAnswer ? '' : 'disabled'}>${bwAnswerOptions(round, answer.worst, settings.mode === 'both' ? answer.best : '')}</select></label>` : ''}</div>`; }).join('') : '<div class="ev-guess-empty">Других игроков для угадывания нет.</div>'}</div><div class="ev-actions" style="margin-top:12px;justify-content:flex-start;"><button type="button" class="ev-btn-main" id="ev-bw-submit" ${canAnswer ? '' : 'disabled'}>${ownSubmitted ? 'Обновить ответ' : 'Готово'}</button></div><div class="ev-bw-progress-list">${players.map(player => `<span class="ev-bw-progress-user ${submittedKeys.has(player.key) ? 'done' : ''}" data-bw-progress-key="${escapeHtml(player.key)}" data-bw-progress-name="${escapeHtml(player.name)}">${submittedKeys.has(player.key) ? '✓' : '…'} ${escapeHtml(player.name)}</span>`).join('')}</div></div>`}
           </section>
           <div id="ev-bw-status" class="ev-status-line ${/не удалось|нужно|сначала|не выбрано|не может|поставь/i.test(bestWorstStatus) ? 'bad' : 'ok'}" ${bestWorstStatus ? '' : 'hidden'}>${escapeHtml(bestWorstStatus)}</div>
@@ -3233,7 +3239,11 @@
             : '<span class="ev-bw-target-score">без ответа</span>';
         return `<article class="ev-bw-truth"><div class="ev-bw-truth-head"><h4>${escapeHtml(player.name)}</h4>${badge}</div>${bwModeUses(settings,'best') ? renderChoice(player, own, 'best', 'Поставил(а) как лучшее') : ''}${bwModeUses(settings,'worst') ? renderChoice(player, own, 'worst', 'Поставил(а) как худшее') : ''}</article>`;
       }).join('');
-      return `<div class="ev-bw-answer-card"><div class="ev-guess-card-head"><div><h3>Флажки игроков и ответы группы</h3><div class="ev-hint">✓ означает точное совпадение, × — ошибку. Твой вариант показывается только при ошибке; ниже приглушённо перечислено, что выбрали остальные игроки для этого пользователя.</div></div></div><div class="ev-bw-truth-grid">${truthHtml}</div><h3 style="margin:18px 0 0;font-family:'Archivo Black',sans-serif;">Очки за этот раунд</h3>${bwRenderScoreboard(room, true)}<div class="ev-actions" style="margin-top:14px;justify-content:flex-start;">${isAdmin() ? `<button type="button" class="ev-btn-main" id="ev-bw-next">${Number(room.currentRound || 0) + 1 >= room.rounds.length ? 'Показать итог' : 'Следующий раунд'}</button>` : '<span class="ev-hint">Ждём, пока админ запустит следующий раунд.</span>'}</div></div>`;
+      return `<div class="ev-bw-answer-card"><div class="ev-guess-card-head"><h3>Ответы игроков</h3></div>
+        <div class="ev-bw-truth-grid">${truthHtml}</div>
+        <h3>Очки за этот раунд</h3>${bwRenderScoreboard(room, true)}
+        ${isAdmin() ? '' : '<p class="ev-hint">Ждём начала следующего раунда.</p>'}
+      </div>`;
     }
 
     function bindBestWorstRoundControls() {
@@ -4128,9 +4138,35 @@
       const mixedTypes = !state.settings?.type;
       const slots = state.slots.map((id, index) => {
         const opening = id ? openingsById.get(String(id)) : null;
-        return `<button type="button" class="ev-blind-slot ${opening ? 'filled' : 'free'}" data-blind-slot="${index}" ${opening || finished ? 'disabled' : ''}><div class="ev-blind-rank">МЕСТО #${index + 1}</div>${opening ? `${openingImageMarkup(opening)}<div class="ev-blind-slot-title">${escapeHtml(getMixedOpeningTitle(opening, mixedTypes))}</div>` : '<div class="ev-hint">свободно</div>'}</button>`;
+        const rank = index + 1;
+        const title = opening ? getMixedOpeningTitle(opening, mixedTypes) : '';
+        return `<button type="button" class="ev-blind-slot ${opening ? 'filled' : 'free'}" data-blind-slot="${index}" ${opening || finished ? 'disabled' : ''} aria-label="${escapeHtml(title ? `Место ${rank}: ${title}` : `Выбрать место ${rank}`)}">
+          ${opening ? openingImageMarkup(opening) : ''}
+          <div class="ev-blind-slot-caption"><span class="ev-blind-rank">${rank}</span><span class="ev-blind-slot-title">${title ? escapeHtml(title) : 'свободно'}</span></div>
+        </button>`;
       }).join('');
-      appEl.innerHTML = `<section class="ev-mini-game"><div class="ev-game-panel"><div class="ev-actions"><div><div class="ev-section-label">Слепой тир-лист</div><h2>${finished ? 'Готово!' : `Песня ${state.index + 1} из ${state.queue.length}`}</h2></div><button class="ev-btn-ghost" id="ev-blind-reset" type="button">Новая игра</button></div>${finished ? '<p class="ev-hint">Вот каким получился твой окончательный рейтинг.</p>' : `<div class="ev-blind-current">${openingImageMarkup(current)}<div><div class="ev-tag">${escapeHtml(current?.type || '')} · ${escapeHtml(current?.year || 'год неизвестен')}</div><h2>${escapeHtml(getMixedOpeningTitle(current, mixedTypes))}</h2><p class="ev-hint">Можно вспомнить трек, а затем выбрать свободное место.</p><button class="ev-btn-main" id="ev-blind-preview-toggle" type="button">${blindTierPreviewOpen?'Скрыть просмотр':'Посмотреть / послушать'}</button></div></div>${blindTierPreviewOpen ? blindTierPreviewMarkup(current) : ''}`}</div><div class="ev-blind-slots">${slots}</div></section>`;
+      const reset = '<button class="ev-btn-ghost" id="ev-blind-reset" type="button">Новая игра</button>';
+      appEl.innerHTML = `<section class="ev-mini-game ev-blind-redesign">
+        <div class="ev-game-panel">
+          ${finished ? `<div class="ev-actions"><h2>Тир-лист готов</h2>${reset}</div>` : `
+            <div class="ev-blind-current">
+              <div class="ev-blind-frame">${openingImageMarkup(current)}</div>
+              <div class="ev-blind-current-info">
+                <div class="ev-section-label">Песня ${state.index + 1} из ${state.queue.length}</div>
+                <h2>${escapeHtml(getMixedOpeningTitle(current, mixedTypes))}</h2>
+                <div class="ev-tag">${escapeHtml(current?.year || 'год неизвестен')}</div>
+                <p class="ev-hint">Выбери свободное место в тир-листе.</p>
+                <div class="ev-actions">
+                  <button class="ev-btn-main" id="ev-blind-preview-toggle" type="button" aria-expanded="${blindTierPreviewOpen}">${blindTierPreviewOpen ? 'Скрыть просмотр' : 'Посмотреть / послушать'}</button>
+                  ${reset}
+                </div>
+              </div>
+            </div>
+            ${blindTierPreviewOpen ? blindTierPreviewMarkup(current) : ''}
+          `}
+        </div>
+        <div class="ev-blind-slots">${slots}</div>
+      </section>`;
       $('#ev-blind-reset')?.addEventListener('click', resetBlindTier);
       $('#ev-blind-preview-toggle')?.addEventListener('click', () => { blindTierPreviewOpen = !blindTierPreviewOpen; renderBlindTier(); });
       appEl.querySelectorAll('[data-blind-slot]').forEach(button => button.addEventListener('click', () => placeBlindTier(Number(button.dataset.blindSlot))));
