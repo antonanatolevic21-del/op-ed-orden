@@ -272,7 +272,7 @@
     card.className = `oc-profile-item${editable ? ' manual oc-top100-editor-card' : ' oc-top100-editor-view-card'}`;
     card.dataset.top100Id = String(id);
     card.dataset.type = type;
-    if (editable) { card.tabIndex = 0; card.classList.toggle('oc-workspace-selected', state.selected?.id === String(id) && state.selected?.type === type); }
+    if (editable) { card.tabIndex = 0; card.setAttribute('aria-label', `${meta.title}, место ${index + 1}. Для перемещения используй стрелки влево и вправо.`); card.classList.toggle('oc-workspace-selected', state.selected?.id === String(id) && state.selected?.type === type); }
     const rankClass = index === 0 ? 'gold' : index === 1 ? 'silver' : index === 2 ? 'bronze' : '';
     const rank = editable
       ? `<button type="button" class="oc-rank-jump-btn" data-top100-action="set-rank" data-type="${type}" data-id="${esc(id)}" title="Изменить место">${index + 1}</button>`
@@ -1070,7 +1070,7 @@
 
   let dragScrollFrame = 0;
   function clearDropIndicator() {
-    document.querySelectorAll('.oc-workspace-drop-active').forEach(node => node.classList.remove('oc-workspace-drop-active'));
+    document.querySelectorAll('.oc-workspace-drop-active').forEach(node => node.classList.remove('oc-workspace-drop-active', 'oc-workspace-drop-after'));
   }
   function dragTarget(x, y, type) {
     const container = containerFor(type);
@@ -1080,15 +1080,25 @@
     if (gap) return Number(gap.dataset.workspaceGap);
     const card = hit.closest('.oc-top100-editor-card');
     if (card) {
+      const rect = card.getBoundingClientRect();
       const index = state.draft[type].indexOf(clean(card.dataset.top100Id));
-      return index + (y > card.getBoundingClientRect().top + card.getBoundingClientRect().height / 2 ? 1 : 0);
+      const columns = getComputedStyle(container).gridTemplateColumns.split(' ').length;
+      const after = columns > 1 ? x > rect.left + rect.width / 2 : y > rect.top + rect.height / 2;
+      return index + Number(after);
     }
     return state.draft[type].length;
   }
   function updateDragTarget(drag) {
     drag.gap = dragTarget(drag.x, drag.y, drag.type);
     clearDropIndicator();
-    if (drag.gap !== null) containerFor(drag.type)?.querySelector(`[data-workspace-gap="${drag.gap}"]`)?.classList.add('oc-workspace-drop-active');
+    if (drag.gap === null) return;
+    const container = containerFor(drag.type);
+    const cards = container?.querySelectorAll('.oc-top100-editor-card');
+    const before = cards?.[drag.gap];
+    const after = !before && cards?.[cards.length - 1];
+    (before || after)?.classList.add('oc-workspace-drop-active');
+    if (after) after.classList.add('oc-workspace-drop-after');
+    if (!before && !after) container?.querySelector('[data-workspace-gap="0"]')?.classList.add('oc-workspace-drop-active');
   }
   function scrollWhileDragging() {
     const drag = state.drag;
@@ -1150,6 +1160,14 @@
   window.addEventListener('blur', () => finishDrag(null, true));
   document.addEventListener('keydown', event => {
     if (!state.editing || !isTopView() || /input|textarea|select/i.test(event.target?.tagName || '')) return;
+    const card = event.target.closest?.('.oc-top100-editor-card');
+    if (event.target === card && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+      event.preventDefault();
+      move(card.dataset.type, card.dataset.top100Id, event.key === 'ArrowLeft' ? -1 : 1);
+      [...containerFor(card.dataset.type).querySelectorAll('.oc-top100-editor-card')]
+        .find(node => node.dataset.top100Id === card.dataset.top100Id)?.focus({ preventScroll: true });
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); event.shiftKey ? redo() : undo(); }
     else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') { event.preventDefault(); redo(); }
   });

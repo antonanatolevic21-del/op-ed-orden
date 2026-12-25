@@ -41,8 +41,10 @@
       : { one: 'опенинг', capital: 'Опенинг', genitive: 'опенинга', plural: 'опенингов', instrumental: 'опенингами' };
   }
 
+  let eventSnapshot = null;
+
   function snapshot() {
-    return window.OC_APP_BRIDGE?.snapshot?.() || window.OC_APP_DATA || { entries: [], currentUser: {} };
+    return eventSnapshot?.() || window.OC_APP_BRIDGE?.snapshot?.() || window.OC_APP_DATA || { entries: [], currentUser: {} };
   }
 
   function currentUser() {
@@ -53,7 +55,7 @@
   function requireUser() {
     const user = currentUser();
     if (!user.uid || !user.name) {
-      alert('Для сезонных активностей сначала войди в личный аккаунт.');
+      alert('Сначала войди в личный аккаунт.');
       return null;
     }
     return user;
@@ -188,6 +190,14 @@
     const modal = root();
     if (!modal) return;
     const context = state.room ? contextFromRoom(state.room) : selectedContext();
+    if (eventSnapshot && state.room) {
+      modal.innerHTML = `<div class="oc-community-card"><div class="oc-community-head"><h2>Турнир</h2>
+        <button type="button" class="oc-community-x" data-community-close aria-label="Закрыть">×</button></div>
+        ${activeTournamentMarkup(state.room)}</div>`;
+      styleEventButtons(modal);
+      bindHub(modal, context);
+      return;
+    }
     modal.innerHTML = `<div class="oc-community-card">
       <div class="oc-community-head">
         <div><div class="oc-section-label">сезонный центр</div><h2>${escapeHtml(context.type)} · ${escapeHtml(SEASON_LABEL[context.season])} ${escapeHtml(context.year)}</h2></div>
@@ -196,9 +206,8 @@
       <div class="oc-community-tabs">
         <button type="button" data-community-tab="awards" class="${state.tab === 'awards' ? 'active' : ''}">Награды</button>
         <button type="button" data-community-tab="prediction" class="${state.tab === 'prediction' ? 'active' : ''}">Прогноз</button>
-        <button type="button" data-community-tab="tournament" class="${state.tab === 'tournament' ? 'active' : ''}">Турниры</button>
       </div>
-      <div class="oc-community-content">${state.tab === 'prediction' ? predictionMarkup(context) : state.tab === 'tournament' ? tournamentMarkup(context) : awardsMarkup(context)}</div>
+      <div class="oc-community-content">${state.tab === 'prediction' ? predictionMarkup(context) : awardsMarkup(context)}</div>
     </div>`;
     bindHub(modal, context);
   }
@@ -341,21 +350,6 @@
     return state.votes.filter(row => Number(row.matchSerial) === Number(room?.matchSerial));
   }
 
-  function tournamentMarkup(context) {
-    if (state.room) return activeTournamentMarkup(state.room);
-    const availableCounts = [8, 16, 32, 64, 128].filter(count => context.tracks.length >= count);
-    const terms = itemTerms(context.type);
-    if (!availableCounts.length) return `<div class="oc-community-empty">Для турнира в сезоне нужно хотя бы 8 ${terms.plural}.</div>`;
-    return `<div class="oc-community-intro"><h3>Пользовательский турнир</h3><p>Выбери размер сетки от 8 до 128 ${terms.plural}. Участники голосуют по одной паре, хост закрывает матч и ведёт сетку дальше.</p></div>
-      <div class="oc-tournament-create-row"><label>Название<input data-tournament-title maxlength="80" value="Турнир · ${escapeHtml(context.type)} ${escapeHtml(SEASON_LABEL[context.season])} ${context.year}"></label>
-      <label>Размер<select data-tournament-size>${availableCounts.map(count => `<option value="${count}">${count} ${terms.plural}</option>`).join('')}</select></label>
-      <button type="button" class="oc-secondary-btn" data-tournament-autofill>Выбрать первые</button></div>
-      <div class="oc-tournament-counter">Выбрано: <b data-tournament-count>0</b></div>
-      <div class="oc-tournament-picker">${context.tracks.map(track => `<label><input type="checkbox" data-tournament-track value="${escapeHtml(track.id)}"><span>${escapeHtml(track.title)}</span></label>`).join('')}</div>
-      <div class="oc-community-actions"><button type="button" class="oc-secondary-btn" data-tournament-join>Войти по коду</button><button type="button" class="oc-addbtn" data-tournament-create>Создать турнир</button></div>
-      <div class="oc-community-error" aria-live="polite"></div>`;
-  }
-
   function activeTournamentMarkup(room) {
     const user = currentUser();
     const isHost = user.uid === room.hostUid;
@@ -392,17 +386,6 @@
     return `<article class="oc-tournament-track ${className}">${track.image ? `<img src="${escapeHtml(track.image)}" alt="" loading="lazy">` : ''}<div><small>${escapeHtml(track.type || '')}</small><h4>${escapeHtml(track.title)}</h4><p>${escapeHtml((track.performers || []).join(', '))}</p></div>${action}</article>`;
   }
 
-  function selectedTournamentIds(modal) {
-    if (modal?.id === 'oc-tournaments-panel') return [...state.creatorSelectedIds];
-    return [...modal.querySelectorAll('[data-tournament-track]:checked')].map(input => String(input.value));
-  }
-
-  function autofillTournament(modal) {
-    const size = Number(modal.querySelector('[data-tournament-size]')?.value || 8);
-    modal.querySelectorAll('[data-tournament-track]').forEach((input, index) => { input.checked = index < size; });
-    updateTournamentCount(modal);
-  }
-
   function updateTournamentCount(modal) {
     const count = selectedTournamentIds(modal).length;
     const box = modal.querySelector('[data-tournament-count]');
@@ -413,7 +396,7 @@
     const user = requireUser();
     if (!user) return;
     const size = Number(modal.querySelector('[data-tournament-size]')?.value || 8);
-    const ids = selectedTournamentIds(modal);
+    const ids = [...state.creatorSelectedIds];
     const error = modal.querySelector('.oc-community-error');
     if (ids.length !== size) {
       if (error) error.textContent = `Нужно выбрать ровно ${size} ${itemTerms(context.type).plural}.`;
@@ -500,7 +483,7 @@
       state.room = { id: snap.id, ...snap.data() };
       state.tab = 'tournament';
       const url = new URL(location.href);
-      if (!url.searchParams.get('view')) url.searchParams.set('view', 'tournaments');
+      url.searchParams.set('mode', 'tournaments');
       url.searchParams.set('tournament', state.room.code);
       history.replaceState(history.state, '', url);
       if (!root()) openHub('tournament'); else renderHub();
@@ -635,19 +618,24 @@
     return { year, season, type, sourceKind, sourceLabel, key: year && season ? `${type}-${year}-${season}` : '', tracks };
   }
 
-  function tournamentPanelMarkup() {
+  function tournamentRowsMarkup() {
     const user = currentUser();
     const mode = state.tournamentListMode;
     const rows = state.tournamentIndexes
       .filter(row => mode === 'mine' ? row.ownerUid === user.uid : mode === 'completed' ? row.status === 'finished' : row.status !== 'finished')
       .sort((a, b) => clean(b.updatedAtLocal).localeCompare(clean(a.updatedAtLocal)));
+    return rows.map(row => `<article><div><small>${escapeHtml(row.type)} · ${escapeHtml(row.sourceLabel || 'Своя подборка')}</small><h3>${escapeHtml(row.title)}</h3><p>Хост: ${escapeHtml(row.hostName)} · сетка на ${Number(row.participantCount || 0)} · раунд ${Number(row.roundNumber || 0) + 1}</p></div><button class="oc-secondary-btn" data-tournaments-open="${escapeHtml(row.code)}">${row.status === 'finished' ? 'Посмотреть' : 'Войти'}</button></article>`).join('') || '<div class="oc-community-empty">Здесь пока нет турниров.</div>';
+  }
+
+  function tournamentPanelMarkup() {
+    const mode = state.tournamentListMode;
     const seasons = [...new Set((snapshot().entries || []).map(entry => `${entry.year}|${entry.season}`).filter(value => !value.startsWith('0|')))]
       .sort((a, b) => b.localeCompare(a));
     const collections = ownCollections();
     return `<div class="oc-tournaments-page"><header><div><div class="oc-section-label">общие активности</div><h1>Турниры</h1><p>Создавай сетки из сезона, своей коллекции или любых опенингов и эндингов каталога.</p></div>
       <div class="oc-tournaments-join"><input data-tournaments-code maxlength="12" placeholder="Код турнира"><button class="oc-addbtn" data-tournaments-join>Войти</button></div></header>
       <div class="oc-tournaments-tabs"><button data-tournaments-mode="active" class="${mode === 'active' ? 'active' : ''}">Активные</button><button data-tournaments-mode="completed" class="${mode === 'completed' ? 'active' : ''}">Завершённые</button><button data-tournaments-mode="mine" class="${mode === 'mine' ? 'active' : ''}">Мои</button></div>
-      <div class="oc-tournaments-grid">${rows.map(row => `<article><div><small>${escapeHtml(row.type)} · ${escapeHtml(row.sourceLabel || 'Своя подборка')}</small><h3>${escapeHtml(row.title)}</h3><p>Хост: ${escapeHtml(row.hostName)} · сетка на ${Number(row.participantCount || 0)} · раунд ${Number(row.roundNumber || 0) + 1}</p></div><button class="oc-secondary-btn" data-tournaments-open="${escapeHtml(row.code)}">${row.status === 'finished' ? 'Посмотреть' : 'Войти'}</button></article>`).join('') || '<div class="oc-community-empty">Здесь пока нет турниров.</div>'}</div>
+      <div class="oc-tournaments-grid">${tournamentRowsMarkup()}</div>
       <section class="oc-tournament-builder"><div><div class="oc-section-label">новый турнир</div><h2>Собрать сетку</h2></div>
         <div class="oc-tournament-source-row"><label>Источник<select data-tournament-source><option value="season">Сезон</option><option value="collection">Моя коллекция</option><option value="custom">Произвольный выбор</option></select></label><label>Тип<select data-tournament-source-type><option>OP</option><option>ED</option></select></label>
         <label data-source-season-wrap>Сезон<select data-tournament-season>${seasons.map(value => { const [year, season] = value.split('|'); return `<option value="${value}">${SEASON_LABEL[season] || season} ${year}</option>`; }).join('')}</select></label>
@@ -662,6 +650,7 @@
     const panel = document.querySelector('#oc-tournaments-panel');
     if (!panel) return;
     panel.innerHTML = tournamentPanelMarkup();
+    styleEventButtons(panel);
     const renderPicker = () => {
       const context = creatorContext(panel);
       const picker = panel.querySelector('[data-tournament-global-picker]');
@@ -678,13 +667,22 @@
       state.creatorSelectedIds.clear(); renderPicker(); updateTournamentCount(panel);
     };
     panel.querySelectorAll('[data-tournaments-mode]').forEach(button => button.addEventListener('click', () => { state.tournamentListMode = button.dataset.tournamentsMode; renderTournamentPanel(); }));
-    panel.querySelectorAll('[data-tournaments-open]').forEach(button => button.addEventListener('click', () => void joinTournament(button.dataset.tournamentsOpen)));
+    panel.querySelector('.oc-tournaments-grid').addEventListener('click', event => {
+      const button = event.target.closest('[data-tournaments-open]');
+      if (button) void joinTournament(button.dataset.tournamentsOpen).catch(error => alert(error.message));
+    });
     panel.querySelector('[data-tournaments-join]')?.addEventListener('click', () => void joinTournament(panel.querySelector('[data-tournaments-code]').value).catch(error => alert(error.message)));
     panel.querySelector('[data-tournament-source]')?.addEventListener('change', sourceChanged);
     panel.querySelectorAll('[data-tournament-source-type],[data-tournament-season],[data-tournament-collection]').forEach(input => input.addEventListener('change', () => { state.creatorSelectedIds.clear(); renderPicker(); updateTournamentCount(panel); }));
     panel.querySelector('[data-tournament-search]')?.addEventListener('input', renderPicker);
     panel.querySelector('[data-tournament-autofill]')?.addEventListener('click', () => { const context = creatorContext(panel); const size = Number(panel.querySelector('[data-tournament-size]').value); state.creatorSelectedIds = new Set(context.tracks.slice(0, size).map(track => String(track.id))); renderPicker(); updateTournamentCount(panel); });
-    panel.querySelector('[data-tournament-create]')?.addEventListener('click', () => void createTournament(creatorContext(panel), panel));
+    panel.querySelector('[data-tournament-create]')?.addEventListener('click', async event => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try { await createTournament(creatorContext(panel), panel); }
+      catch (error) { panel.querySelector('.oc-community-error').textContent = error.message || 'Не удалось создать турнир.'; }
+      finally { button.disabled = false; }
+    });
     sourceChanged();
   }
 
@@ -694,7 +692,8 @@
     const query = api.query(api.collection(api.db, PERSONAL_COLLECTION), api.where('kind', '==', 'track-tournament-index'));
     state.tournamentIndexesUnsub = api.onSnapshot(query, snap => {
       state.tournamentIndexes = snap.docs.map(row => ({ id: row.id, ...row.data() }));
-      renderTournamentPanel();
+      const list = document.querySelector('#oc-tournaments-panel .oc-tournaments-grid');
+      if (list) { list.innerHTML = tournamentRowsMarkup(); styleEventButtons(list); }
     });
   }
 
@@ -706,14 +705,6 @@
     }));
     modal.querySelectorAll('[data-award-track]').forEach(button => button.addEventListener('click', () => void voteAward(context, button.dataset.awardCategory, button.dataset.awardTrack)));
     modal.querySelector('[data-prediction-save]')?.addEventListener('click', () => void savePrediction(context, modal));
-    modal.querySelector('[data-tournament-autofill]')?.addEventListener('click', () => autofillTournament(modal));
-    modal.querySelector('[data-tournament-size]')?.addEventListener('change', () => autofillTournament(modal));
-    modal.querySelectorAll('[data-tournament-track]').forEach(input => input.addEventListener('change', () => updateTournamentCount(modal)));
-    modal.querySelector('[data-tournament-create]')?.addEventListener('click', () => void createTournament(context, modal));
-    modal.querySelector('[data-tournament-join]')?.addEventListener('click', () => {
-      const code = prompt('Код турнира:');
-      if (code) void joinTournament(code).catch(error => { const box = modal.querySelector('.oc-community-error'); if (box) box.textContent = error?.message || 'Не удалось войти.'; });
-    });
     modal.querySelectorAll('[data-tournament-vote]').forEach(button => button.addEventListener('click', () => void voteTournament(button.dataset.tournamentVote)));
     modal.querySelectorAll('[data-tournament-advance]').forEach(button => button.addEventListener('click', () => void advanceTournament(button.dataset.tournamentAdvance)));
     modal.querySelector('[data-tournament-copy]')?.addEventListener('click', async event => {
@@ -740,12 +731,11 @@
     button.textContent = 'Сезонный центр';
     button.addEventListener('click', () => openHub('awards'));
     actions.append(button);
-    const tournamentButton = document.createElement('button');
-    tournamentButton.type = 'button';
+    const tournamentButton = document.createElement('a');
+    tournamentButton.href = 'events.html?mode=tournaments';
     tournamentButton.className = 'oc-secondary-btn oc-season-tournament-button';
     tournamentButton.dataset.seasonTournamentOpen = '1';
     tournamentButton.textContent = 'Турнир сезона';
-    tournamentButton.addEventListener('click', () => openHub('tournament'));
     actions.append(tournamentButton);
   }
 
@@ -761,22 +751,41 @@
     });
   }
 
-  function init() {
-    document.querySelector('.oc-tab-btn[data-tab="tournaments"]')?.addEventListener('click', event => event.preventDefault());
-    if (new URL(location.href).searchParams.get('view') === 'tournaments') {
-      window.setTimeout(() => document.querySelector('.oc-tab-btn[data-tab="tournaments"]')?.click(), 0);
+  function styleEventButtons(container) {
+    for (const [source, target] of [['oc-addbtn', 'ev-btn-main'], ['oc-secondary-btn', 'ev-btn-secondary'], ['oc-danger-btn', 'ev-btn-danger']]) {
+      container.querySelectorAll(`button.${source}`).forEach(button => button.classList.replace(source, target));
     }
-    mountButton();
-    new MutationObserver(mountButton).observe(document.body, { childList: true, subtree: true });
-    window.addEventListener('oped:app-data-updated', () => { if (root()) renderHub(); if (!document.querySelector('#oc-tournaments-panel')?.classList.contains('hidden')) renderTournamentPanel(); maybeAutoJoin(); });
-    window.addEventListener('oped:route-change', event => {
-      if (event.detail?.tab === 'tournaments') { renderTournamentPanel(); void watchTournamentIndexes().catch(error => console.error(error)); }
-    });
-    window.addEventListener('oped:route-ready', maybeAutoJoin);
-    if (new URL(location.href).searchParams.get('view') === 'tournaments') { renderTournamentPanel(); void watchTournamentIndexes().catch(error => console.error(error)); }
-    window.setTimeout(maybeAutoJoin, 300);
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
-  else init();
+  window.OC_TOURNAMENTS = {
+    mount(getSnapshot) {
+      eventSnapshot = getSnapshot;
+      const panel = document.createElement('section');
+      panel.id = 'oc-tournaments-panel';
+      document.querySelector('#ev-app').replaceChildren(panel);
+      renderTournamentPanel();
+      void watchTournamentIndexes().catch(error => console.error(error));
+      maybeAutoJoin();
+    },
+    unmount() {
+      if (state.room) closeHub();
+      state.tournamentIndexesUnsub?.();
+      state.tournamentIndexesUnsub = null;
+      state.tournamentIndexes = [];
+      state.creatorSelectedIds.clear();
+      state.autoJoinTried = false;
+      eventSnapshot = null;
+    }
+  };
+
+  function init() {
+    mountButton();
+    new MutationObserver(mountButton).observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('oped:app-data-updated', () => { if (root()) renderHub(); });
+  }
+
+  if (!document.querySelector('.ev-root')) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
+    else init();
+  }
 })();

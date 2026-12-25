@@ -9,6 +9,10 @@
   let memoryRows = null;
   let readPromise = null;
   let databasePromise = null;
+  let storedPromise = null;
+  let previewPromise = null;
+  let publishedSnapshot = null;
+  const publishedListeners = new Set();
 
   function openDatabase() {
     if (!('indexedDB' in window)) return Promise.resolve(null);
@@ -31,14 +35,21 @@
     if (memoryRows && !refresh) return { rows: memoryRows, stale: false };
     readPromise = readSnapshot();
     try { return await readPromise; }
-    finally { readPromise = null; }
+    finally { readPromise = null; publishedSnapshot = null; }
   }
 
-  async function mergeSharedAverages(rows) {
+  async function loadSharedAverages() {
     try {
       const response = await fetch('./rating-aggregates.snapshot.json', { cache: 'no-cache' });
-      if (!response.ok) return rows;
-      const snapshot = await response.json();
+      return response.ok ? await response.json() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function mergeSharedAverages(rows, snapshot) {
+    try {
+      if (!snapshot) return rows;
       if (snapshot.version !== 1 || !Number.isFinite(snapshot.generatedAt) || !Array.isArray(snapshot.rows)) return rows;
       if (!snapshot.rows.every(row => Array.isArray(row) && row.length === 13 && typeof row[0] === 'string'
         && row.slice(1).every(value => Number.isFinite(value) && value >= 0))) return rows;
@@ -86,37 +97,80 @@
     }
   }
 
+  async function readCached() {
+    if (memoryRows) return { rows: memoryRows, stale: false };
+    if (!storedPromise) {
+      storedPromise = openDatabase().then(database => database ? new Promise(resolve => {
+        const transaction = database.transaction(STORE_NAME, 'readonly');
+        const request = transaction.objectStore(STORE_NAME).get(CATALOG_KEY);
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => resolve(null);
+      }) : null).catch(() => null).finally(() => { storedPromise = null; });
+    }
+    const stored = await storedPromise;
+    if (!stored?.rows?.length || !Array.isArray(stored.rows)) return null;
+    const savedAt = Number(stored.savedAt || 0);
+    return { rows: stored.rows, stale: Date.now() - savedAt > MAX_AGE_MS, savedAt };
+  }
+
+  function readPreview() {
+    if (!previewPromise) {
+      previewPromise = fetch('./catalog-preview.snapshot.json', { cache: 'no-cache' }).then(async response => {
+        if (!response.ok) return null;
+        const preview = await response.json();
+        if (preview.version !== 1 || !Array.isArray(preview.rows) || !preview.rows.length) return null;
+        return preview.rows;
+      }).catch(() => null);
+    }
+    return previewPromise;
+  }
+
+  // Full catalog readers still get one completed, reconciled snapshot.
+  // The chart can paint a cache or the published base while reconciliation runs.
+  function readProgressively(callback) {
+    let active = true;
+    let shown = null;
+    const deliver = snapshot => {
+      if (!active || !snapshot?.rows?.length || shown?.rows === snapshot.rows) return;
+      shown = snapshot;
+      callback(snapshot);
+    };
+    const published = snapshot => { if (!shown) deliver(snapshot); };
+    publishedListeners.add(published);
+    if (memoryRows) deliver({ rows: memoryRows, stale: false });
+    else if (publishedSnapshot) published(publishedSnapshot);
+    else void readCached().then(snapshot => { if (!shown) deliver(snapshot); });
+    const done = read().then(snapshot => { deliver(snapshot); return snapshot; })
+      .finally(() => publishedListeners.delete(published));
+    return {
+      done,
+      stop() { active = false; publishedListeners.delete(published); }
+    };
+  }
+
   async function readSnapshot() {
-    // Revalidate the published file once per page. IndexedDB is an offline
-    // fallback, never a reason to retain a two-week-old published catalog.
+    // Revalidate the published file once per page; a cache is only a head start.
     try {
       const response = await fetch('./catalog.snapshot.json', { cache: 'no-cache' });
       if (!response.ok) throw new Error('Catalog snapshot HTTP ' + response.status);
       const snapshot = await response.json();
       const rows = Array.isArray(snapshot) ? snapshot : snapshot.rows;
       if (!Array.isArray(rows) || !rows.length) throw new Error('Empty catalog snapshot');
-      const updated = await mergeCatalogUpdates(rows, Number(snapshot.catalogReadStartedAt || snapshot.generatedAt || 0));
-      memoryRows = await mergeSharedAverages(updated);
+      const savedAt = Number(snapshot.generatedAt || 0);
+      publishedSnapshot = { rows, stale: false, static: true, savedAt };
+      publishedListeners.forEach(listener => listener(publishedSnapshot));
+      const [updated, shared] = await Promise.all([
+        mergeCatalogUpdates(rows, Number(snapshot.catalogReadStartedAt || savedAt)),
+        loadSharedAverages()
+      ]);
+      memoryRows = mergeSharedAverages(updated, shared);
       void write(memoryRows);
-      return { rows: memoryRows, stale: false, static: true, savedAt: Number(snapshot.generatedAt || 0) };
+      return { rows: memoryRows, stale: false, static: true, savedAt };
     } catch (_) { /* Keep the last complete catalog available offline. */ }
     if (memoryRows) return { rows: memoryRows, stale: true };
-    const database = await openDatabase();
-    const stored = database ? await new Promise(resolve => {
-        const transaction = database.transaction(STORE_NAME, 'readonly');
-        const request = transaction.objectStore(STORE_NAME).get(CATALOG_KEY);
-        request.onsuccess = () => resolve(request.result || null);
-        request.onerror = () => resolve(null);
-      }) : null;
-    if (stored && Array.isArray(stored.rows) && stored.rows.length) {
-      memoryRows = stored.rows;
-      return {
-        rows: memoryRows,
-        stale: Date.now() - Number(stored.savedAt || 0) > MAX_AGE_MS,
-        savedAt: Number(stored.savedAt || 0)
-      };
-    }
-    return null;
+    const stored = await readCached();
+    if (stored) memoryRows = stored.rows;
+    return stored;
   }
 
   async function write(rows) {
@@ -150,6 +204,6 @@
     });
   }
 
-  window.OC_CATALOG_STORE = { read, write, peek, clear };
+  window.OC_CATALOG_STORE = { read, readPreview, readCached, readProgressively, write, peek, clear };
 })();
 

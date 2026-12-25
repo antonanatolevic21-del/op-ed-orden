@@ -11,7 +11,7 @@ const cropFields = {
 };
 const crops = new Map();
 
-function profileImage(value) {
+export function profileImage(value) {
   return typeof value === 'string' && /^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(value) ? value : '';
 }
 

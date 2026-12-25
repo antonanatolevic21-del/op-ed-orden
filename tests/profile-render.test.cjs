@@ -5,7 +5,7 @@ const source=fs.readFileSync('index-app.js','utf8');
 const calls=[];
 const ctx={profilePanel:{dataset:{profileView:'overview'}},profileUserSelect:{value:'Alice'},profileDeleteBtn:null,registerNameInput:null,
  myName:'Alice',entries:[],ratingScale:'int',dataVersion:1,manualRanksVersion:1,firebaseRatingsScope:'all',remoteDataState:{ratings:{ready:true},openings:{ready:true}},
- renderProfileAppearance(){},dailyProfileFor(){},currentPersonalUid(){return '';},
+ renderProfileResume(){},renderProfileAppearance(){},dailyProfileFor(){},currentPersonalUid(){return '';},
  populateProfileUsers(){},ratedListFor:()=>[],applyFilters:rows=>rows,applyFiltersIgnoringType:rows=>rows,
  computeProfileStats:()=>{calls.push('compute');return {};},renderProfileStats:()=>calls.push('statistics'),renderProfileOverview:()=>calls.push('overview'),
  populateArScoreOptions:()=>calls.push('score-options'),renderAllRatings:()=>calls.push('ratings'),renderProfileRerate:()=>calls.push('rerate'),renderDailyProfilePanel:()=>calls.push('daily')};

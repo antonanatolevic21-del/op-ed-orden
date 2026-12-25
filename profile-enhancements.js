@@ -298,14 +298,14 @@
     setVisible('#oc-profile-stats-nav', ['statistics', 'comparison'].includes(currentView));
     setVisible('#oc-profile-daily-nav', ['daily', 'events'].includes(currentView));
     setVisible('.oc-profile-filter-disclosure', currentView === 'ratings');
-    setVisible('.oc-topmode-toggle,.oc-topmode-hint,.oc-manual-actions,.oc-profile-columns,.oc-top100-workspace', currentView === 'top100');
+    setVisible('.oc-manual-actions,.oc-profile-columns,.oc-top100-workspace', currentView === 'top100');
     setVisible('.oc-allratings', currentView === 'ratings');
     setVisible('#oc-profile-rerate', currentView === 'rerate');
     setVisible('#oc-profile-taste-comparison', currentView === 'comparison');
     setVisible('#oc-profile-top-duel', currentView === 'top100');
     setVisible('#oc-daily-panel', currentView === 'daily');
     setVisible('#oc-my-events-panel', currentView === 'events');
-    setVisible('.oc-profile-filterbar', currentView === 'top100' || currentView === 'ratings');
+    setVisible('.oc-profile-filterbar', currentView === 'ratings');
     syncDailyPlaceholder();
     scheduleManualOwnershipSync();
     if (currentView === 'comparison') {

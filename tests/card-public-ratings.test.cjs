@@ -19,15 +19,16 @@ callback({docs:[{id:'vote',data:()=>({nickname:'Other',score:9})}]}); assert.equ
 cancel(); callback({docs:[]}); errorCallback(Error('late')); assert.equal(received.length,1); assert.equal(errors,0); assert.equal(stopped,1);
 
 let hidden=false, id='track-1', listeners=[], cancelled=0;
-const list={innerHTML:''}, strip={innerHTML:''}, input={value:'7.3'};
+const list={innerHTML:''}, strip={innerHTML:''}, count={textContent:''}, input={value:'7.3'};
 const entry={id, scores:{Me:8},songScores:{Me:6},visualScores:{}};
 const average=scores=>{const values=Object.values(scores); return values.length?values.reduce((a,b)=>a+b,0)/values.length:null;};
 const context=vm.createContext({
   window:{OPED_DB:{watchRatingsForOpening:(id,cb,error)=>{listeners.push({id,cb,error});return ()=>cancelled++;}}},
-  openingModal:{classList:{contains:()=>hidden},querySelector:selector=>selector==='[data-entry-id]'?{dataset:{entryId:id}}:selector==='.oc-votes'?list:selector==='.oc-opening-score-strip .oc-detail-grid'?strip:input},
+  openingModal:{classList:{contains:()=>hidden},querySelector:selector=>selector==='[data-entry-id]'?{dataset:{entryId:id}}:selector==='.oc-votes'?list:selector==='.oc-opening-score-strip .oc-detail-grid'?strip:selector==='[data-opening-rating-count]'?count:input},
   myName:'Me',MIN_PUBLIC_VOTES:3,isAdmin:()=>false,avg:average,adminAvg:average,avgAny:average,adminRatingCount:s=>Object.keys(s).length,
   ratingCount:s=>Object.keys(s).length,formatScore:v=>v===null?'—':String(v),
   escapeHtml:s=>String(s).replaceAll('<','&lt;'),avatarFor:()=>'',songScoreFor:(e,n)=>e.songScores[n]??null,visualScoreFor:(e,n)=>e.visualScores[n]??null,
+  profileImage: value=>value || '', dailyProfileFor: voter=>voter === 'Other' ? {avatarImage:'data:image/webp;base64,abc='} : null,
   normalizeOptionalNumber:v=>v===null||v===undefined||v===''?null:Number(v),console:{error(){}}
 });
 const app=source('index-app.js');
@@ -36,6 +37,7 @@ context.startCardRatings(entry,{enabled:true,songLabel:'Песня',visualLabel:
 assert.equal(list.innerHTML.includes('Загружаем'),true);
 listeners[0].cb([{nickname:'Me',score:8,songScore:6},{nickname:'Other',score:10,songScore:9},{nickname:'<Guest>',score:null}]);
 assert(list.innerHTML.includes('Other: 10')); assert(!list.innerHTML.includes('Guest')); assert(strip.innerHTML.includes('9'));
+assert(list.innerHTML.includes('data:image/webp;base64,abc=')); assert.equal(count.textContent,2);
 assert.equal(input.value,'7.3'); assert.deepEqual(entry.scores,{Me:8});
 context.startCardRatings({...entry,id:'track-2'},{enabled:false}); id='track-2'; assert.equal(cancelled,1);
 const before=list.innerHTML; listeners[0].cb([{nickname:'Stale',score:1}]); assert.equal(list.innerHTML,before);

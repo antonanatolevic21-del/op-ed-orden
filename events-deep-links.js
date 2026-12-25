@@ -1,7 +1,7 @@
 (() => {
   if (window.__OC_EVENTS_DEEP_LINKS_READY__) return;
 
-  const MODES = new Set(['rating', 'endingrating', 'guess', 'bestworst', 'predictions', 'codenames', 'blindtier', 'whoami']);
+  const MODES = new Set(['rating', 'endingrating', 'guess', 'bestworst', 'predictions', 'codenames', 'blindtier', 'whoami', 'tournaments']);
   const STAGES = new Set(['basket', 'first', 'semi', 'final']);
   const SEASONS = new Set(['winter', 'spring', 'summer', 'fall']);
   const SEASON_LABEL = { winter: 'зима', spring: 'весна', summer: 'лето', fall: 'осень' };
@@ -43,6 +43,7 @@
     const params = url.searchParams;
     const nextMode = MODES.has(mode) ? mode : 'rating';
 
+    if (params.get('mode') !== nextMode) params.delete('resume');
     params.set('mode', nextMode);
     if (['rating', 'endingrating'].includes(nextMode) && STAGES.has(stage)) params.set('stage', stage);
     else params.delete('stage');

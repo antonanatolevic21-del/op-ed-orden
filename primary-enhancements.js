@@ -4,9 +4,9 @@
 	if (window.__OC_NAVIGATION_REAL_LINKS_READY__) return;
 	window.__OC_NAVIGATION_REAL_LINKS_READY__ = true;
 
-	const MAIN_VIEWS = new Set(['chart', 'profile', 'rerating', 'discovery', 'top100', 'season', 'tournaments', 'tier', 'stats', 'entity-studios', 'entity-performers', 'entity-directors', 'entity-franchises']);
+	const MAIN_VIEWS = new Set(['chart', 'profile', 'rerating', 'discovery', 'top100', 'season', 'tier', 'stats', 'entity-studios', 'entity-performers', 'entity-directors', 'entity-franchises']);
 	const ENTITY_VIEWS = new Set(['entity-studios', 'entity-performers', 'entity-directors', 'entity-franchises']);
-	const EVENT_MODES = new Set(['rating', 'endingrating', 'guess', 'bestworst', 'predictions', 'codenames', 'blindtier', 'whoami']);
+	const EVENT_MODES = new Set(['rating', 'endingrating', 'guess', 'bestworst', 'predictions', 'codenames', 'blindtier', 'whoami', 'tournaments']);
 	const EVENT_STAGES = new Set(['basket', 'first', 'semi', 'final']);
 	const MAIN_ACCESS_KEY = 'op-ed-access-level';
 	const EVENT_ACCESS_KEY = 'event-access-level';
@@ -588,7 +588,6 @@
     const discoveryBtn = tab('discovery');
     const topBtn = tab('top100');
     const seasonBtn = tab('season');
-    const tournamentsBtn = tab('tournaments');
     const tierBtn = tab('tier');
     const statsBtn = tab('stats');
     const eventsLink = legacyTabs.querySelector('a[href="events.html"]');
@@ -644,7 +643,6 @@
     nav.append(ratings);
     if (tierBtn) nav.append(tierBtn);
     nav.append(seasonBtn);
-    if (tournamentsBtn) nav.append(tournamentsBtn);
     nav.append(eventsLink);
 
     const mobileRatingsMenu = document.createElement('div');
@@ -1284,7 +1282,7 @@
 (() => {
   if (window.__OC_DEEP_LINKS_READY__) return;
 
-  const VIEWS = new Set(['chart', 'profile', 'rerating', 'discovery', 'top100', 'season', 'tournaments', 'tier', 'stats', 'entity-studios', 'entity-performers', 'entity-directors', 'entity-franchises']);
+  const VIEWS = new Set(['chart', 'profile', 'rerating', 'discovery', 'top100', 'season', 'tier', 'stats', 'entity-studios', 'entity-performers', 'entity-directors', 'entity-franchises']);
   const ENTITY_VIEWS = new Set(['entity-studios', 'entity-performers', 'entity-directors', 'entity-franchises']);
   const SEASONS = new Set(['winter', 'spring', 'summer', 'fall']);
   let applying = false;

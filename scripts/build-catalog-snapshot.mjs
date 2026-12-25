@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises';
+import { writeCatalogPreview } from './catalog-preview.mjs';
 
 const projectId = process.env.FIREBASE_PROJECT_ID || 'op-ed-orden-eed04';
 const apiKey = process.env.FIREBASE_WEB_API_KEY || 'AIzaSyB-twjseziMOfViTBjXErqlXkSIorlAUXE';
@@ -127,7 +128,11 @@ for (const row of rows) {
 }
 
 rows.sort((a, b) => String(a.id).localeCompare(String(b.id)));
-if (!aggregatesOnly) await writeFile(output, `${JSON.stringify({ generatedAt: Date.now(), catalogReadStartedAt, rows })}\n`);
+if (!aggregatesOnly) {
+  const generatedAt = Date.now();
+  await writeFile(output, `${JSON.stringify({ generatedAt, catalogReadStartedAt, rows })}\n`);
+  await writeCatalogPreview(rows, generatedAt);
+}
 if (!aggregatesOnly) console.log(`Saved ${rows.length} tracks${ratings.length ? ` and ${ratings.length} rating aggregates` : ''} to ${output.pathname}`);
 
 

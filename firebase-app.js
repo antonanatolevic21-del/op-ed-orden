@@ -363,11 +363,12 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
       return catalogCacheRows(snapshot.docs.map(row => ({ id: row.id, ...row.data() })));
     }
 
-    function watchOpenings(callback) {
+    function watchOpenings(callback, { progressive = false } = {}) {
       let active = true;
       let deliveredCachedRows = false;
       let cachedRowsById = new Map();
       let unsubscribe = () => {};
+      let stopProgressive = () => {};
       const roomInvite = new URL(window.location.href).searchParams.has('seasonRoom');
       const startLiveWatcher = () => {
         if (!active) return;
@@ -390,12 +391,25 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
         });
       };
 
-      Promise.resolve(window.OC_CATALOG_STORE?.read?.()).then(snapshot => {
+      const receiveSnapshot = snapshot => {
         if (!active || !snapshot?.rows?.length) return;
         deliveredCachedRows = true;
-        cachedRowsById = new Map(snapshot.rows.map(row => [String(row.id || ''), row]));
+        if (window.OC_CATALOG_ADMIN_WORKSPACE && !roomInvite) {
+          cachedRowsById = new Map(snapshot.rows.map(row => [String(row.id || ''), row]));
+        }
         callback(snapshot.rows, { cached: true, stale: Boolean(snapshot.stale), inviteOptimized: roomInvite });
-      }).catch(error => console.warn("catalog cache read failed", error)).finally(() => {
+      };
+      const store = window.OC_CATALOG_STORE;
+      let ready;
+      if (progressive && !window.OC_CATALOG_ADMIN_WORKSPACE && !roomInvite && store?.readProgressively) {
+        const reader = store.readProgressively(receiveSnapshot);
+        stopProgressive = reader.stop;
+        ready = reader.done;
+      } else {
+        ready = Promise.resolve(store?.read?.()).then(receiveSnapshot);
+      }
+      ready.catch(error => console.warn("catalog cache read failed", error)).finally(() => {
+        if (!active) return;
         // Гостю по ссылке комнаты достаточно ежедневного статического снимка.
         // Не читаем всю коллекцию openings ради одного приглашения.
         // Only the catalog editing workspace needs the full live collection.
@@ -407,6 +421,7 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
 
       return () => {
         active = false;
+        stopProgressive();
         unsubscribe();
       };
     }

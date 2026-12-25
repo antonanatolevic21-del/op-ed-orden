@@ -10,6 +10,15 @@
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js" crossorigin />
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.15.0/firebase-auth.js" crossorigin />
   <title>АБОБА</title>
+  <script>
+    const legacyTournamentUrl = new URL(location.href);
+    if (legacyTournamentUrl.searchParams.get('view') === 'tournaments' || legacyTournamentUrl.searchParams.has('tournament')) {
+      const eventsUrl = new URL('events.html?mode=tournaments', legacyTournamentUrl);
+      const code = legacyTournamentUrl.searchParams.get('tournament');
+      if (code) eventsUrl.searchParams.set('tournament', code);
+      location.replace(eventsUrl);
+    }
+  </script>
   <link rel="shortcut icon" type="image/x-icon" href="favicon.ico">
   <meta name="description" content="АБОБА — общий чарт OP/ED, ручные топ-100, тир-листы сезонов и статистика по опенингам/эндингам." />
   <meta property="og:title" content="АБОБА — OP/ED chart" />
@@ -28,7 +37,7 @@
   <link rel="stylesheet" href="site-background.css?v=2" />
   <link rel="stylesheet" href="track-covers.css?v=1" />
   <link rel="stylesheet" href="winter.css?v=6" />
-  <link rel="stylesheet" href="aboba-redesign.css?v=3" />
+  <link rel="stylesheet" href="aboba-redesign.css?v=4" />
   <script src="winter-music.js?v=4" defer></script>
   <script src="site-background.js?v=1" defer></script>
   <script src="catalog-admin-scope.js?v=20260730-admin-catalog1"></script>
@@ -151,11 +160,9 @@
       <button class="oc-tab-btn" data-tab="season">Сезоны OP/ED</button>
       <button class="oc-tab-btn" data-tab="tier">Тир-лист</button>
       <button class="oc-tab-btn" data-tab="stats">Средние</button>
-      <a class="oc-tab-btn" data-tab="tournaments" href="index.html?view=tournaments" hidden>Турниры</a>
       <a class="oc-tab-btn" href="events.html" style="text-decoration:none;display:inline-flex;align-items:center;">Ивенты</a>
     </div>
 
-    <section id="oc-tournaments-panel" class="oc-tab-panel hidden"></section>
 
     <div id="oc-main-panel" class="oc-tab-panel">
 
@@ -481,6 +488,10 @@
           <button class="oc-reset-btn" id="oc-p-reset-filters">Сбросить фильтры профиля</button>
         </div>
       </div>
+      <section id="oc-profile-resume" class="oc-profile-resume" aria-label="Последняя активность" hidden>
+        <div><strong data-resume-label></strong><span data-resume-progress></span></div>
+        <button type="button" class="oc-soft-btn">Продолжить</button>
+      </section>
       <section id="oc-profile-overview" class="oc-profile-overview" aria-label="Обзор профиля"></section>
       <nav class="oc-profile-inner-nav oc-profile-section-hidden" id="oc-profile-stats-nav" aria-label="Статистика профиля">
         <button type="button" class="oc-soft-btn" data-profile-jump="statistics">По категориям</button>
@@ -627,6 +638,7 @@
             <option value="fall">Осень</option>
           </select>
           <button type="button" class="oc-download-btn" id="oc-tier-download-btn">Скачать тир-лист</button>
+          <a id="oc-tier-download-link" class="oc-soft-btn" hidden>Скачать готовый PNG</a>
         </div>
       </div>
       <div id="oc-tier-list"><div class="oc-empty">Выберите сезон для тир-листа.</div></div>
@@ -776,7 +788,7 @@
     </div>
 
 
-    <div id="oc-opening-modal" class="oc-modal hidden" aria-modal="true" role="dialog"></div>
+    <div id="oc-opening-modal" class="oc-modal hidden" aria-modal="true" role="dialog" aria-labelledby="oc-card-title"></div>
 
     <div id="oc-confirm-modal" class="oc-modal hidden" aria-modal="true" role="dialog"></div>
 
@@ -848,10 +860,10 @@
     <div class="oc-status" id="oc-status"></div>
   </div>
 
-  <script src="catalog-store.js?v=20261107-catalog-images2" defer></script>
-  <script type="module" src="index-app.js?v=20261225-season-dock1"></script>
-  <script type="module" src="firebase-app.js?v=20261225-cover1"></script>
-  <script src="sw-register.js?v=20261225-season-dock1" defer></script>
+  <script src="catalog-store.js?v=20261225-preview" defer></script>
+  <script type="module" src="index-app.js?v=20261225-card-tiers"></script>
+  <script type="module" src="firebase-app.js?v=20261225-preview"></script>
+  <script src="sw-register.js?v=20261225-card-tiers" defer></script>
   <script type="module" src="season-entry-notice.js?v=20260929-season-entry2"></script>
 </body>
 </html>

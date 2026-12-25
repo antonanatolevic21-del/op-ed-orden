@@ -5,6 +5,7 @@
       doc,
       setDoc,
       deleteDoc,
+      getDoc,
       onSnapshot,
       query,
       where,
@@ -17,6 +18,7 @@
     import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app-check.js";
     import { firebaseConfig, adminUids, appCheckSiteKey } from './firebase-config.js';
     import { normalizeCoverPosition, coverPositionAttribute } from './track-cover-position.js?v=1';
+    import { readGameActivity, saveGameActivity, clearGameActivity, isResumableRoom } from './resume-activity.js?v=1';
 
     const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
     if (appCheckSiteKey) {
@@ -219,6 +221,8 @@
     let activeEndingPeriod = savedEventUiPreferences.activeEndingPeriod === 'h2' ? 'h2' : 'h1';
     let openings = [];
     let openingsById = new Map();
+    let tournamentEntries = [];
+    let tournamentsMounted = false;
     let mainRatings = [];
     let userProfiles = [];
     const guessFilters = {
@@ -402,7 +406,43 @@
       return String(selectedEventRooms[mode] || '');
     }
 
+    function personalEventUid() {
+      return auth.currentUser?.isAnonymous ? '' : currentActorUid();
+    }
+
+    async function restoreEventActivity() {
+      if (new URL(location.href).searchParams.get('resume') !== '1') return;
+      const uid = personalEventUid();
+      const saved = readGameActivity(uid);
+      if (!saved || saved.mode !== activeMode || !canAccessMode(activeMode)) return;
+      if (saved.mode === 'blindtier') return;
+      try {
+        const snapshot = await getDoc(eventRoomRef(saved.mode, saved.room));
+        if (uid !== personalEventUid() || activeMode !== saved.mode) return;
+        const room = snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null;
+        if (!isResumableRoom(room, uid)) {
+          clearGameActivity(uid, saved.mode, saved.room);
+          if (eventRoomId(saved.mode) === saved.room) setEventRoom(saved.mode, '');
+          return;
+        }
+        eventRoomCache[saved.mode].set(saved.room, room);
+        setEventRoom(saved.mode, saved.room);
+        refreshEventRoomList(saved.mode, { skipPresence: true });
+      } catch (error) {
+        console.warn('Saved event room could not be opened', error);
+      }
+    }
+
+    function updateRoomActivity(mode) {
+      const room = currentEventRoom(mode);
+      const uid = personalEventUid();
+      if (activeMode !== mode || !room?.id || !uid || INITIAL_EVENT_ROOM_INVITE) return;
+      if (isResumableRoom(room, uid)) saveGameActivity(uid, mode, room.id);
+      else clearGameActivity(uid, mode, room.id);
+    }
+
     function setEventRoom(mode, id) {
+      if (!id) clearGameActivity(personalEventUid(), mode, eventRoomId(mode));
       selectedEventRooms[mode] = String(id || '');
       saveEventRoomSelection();
       if (mode === 'bestworst') bestWorstRoom = bestWorstRooms.find(room => room.id === selectedEventRooms.bestworst) || null;
@@ -466,6 +506,7 @@
         whoAmIRoom = rows.find(room => room.id === eventRoomId(mode)) || null;
         if (!options.skipPresence) restoreEventRoomPresence(mode, whoAmIRoom);
       }
+      updateRoomActivity(mode);
       if (!options.skipInvite) void consumeEventRoomInvite();
       if (activeMode === mode) scheduleFirebaseRender(mode === 'whoami' ? 'whoami' : 'other');
     }
@@ -1074,6 +1115,7 @@
       const requested = String(mode || 'rating');
       if (requested === 'rating' || requested === 'endingrating') return Boolean(registeredSeasonProfile()) || isGuest() || isAdmin();
       if (requested === 'predictions') return isAdmin();
+      if (requested === 'tournaments') return hasAccess() && Boolean(personalEventUid());
       return hasAccess();
     }
 
@@ -4011,19 +4053,35 @@
       }
     }, true);
 
+    function blindTierStorageKey() {
+      const uid = personalEventUid();
+      return uid ? `${BLIND_TIER_KEY}:${uid}` : BLIND_TIER_KEY;
+    }
+
     function loadBlindTierState() {
-      if (blindTierState) return blindTierState;
+      const key = blindTierStorageKey();
+      if (blindTierState?.storageKey === key) return blindTierState;
+      blindTierState = null;
       try {
-        const parsed = JSON.parse(localStorage.getItem(BLIND_TIER_KEY) || 'null');
-        if (parsed && Array.isArray(parsed.queue) && Array.isArray(parsed.slots)) blindTierState = parsed;
+        const parsed = JSON.parse(localStorage.getItem(key) || 'null');
+        if (parsed && Array.isArray(parsed.queue) && Array.isArray(parsed.slots)) blindTierState = { ...parsed, storageKey: key };
       } catch (_) {}
       return blindTierState;
     }
 
     function saveBlindTierState() {
+      const key = blindTierStorageKey();
+      const uid = personalEventUid();
       try {
-        if (blindTierState) localStorage.setItem(BLIND_TIER_KEY, JSON.stringify(blindTierState));
-        else localStorage.removeItem(BLIND_TIER_KEY);
+        if (blindTierState) {
+          blindTierState.storageKey = key;
+          localStorage.setItem(key, JSON.stringify(blindTierState));
+          if (blindTierState.index < blindTierState.queue.length) saveGameActivity(uid, 'blindtier');
+          else clearGameActivity(uid, 'blindtier');
+        } else {
+          localStorage.removeItem(key);
+          clearGameActivity(uid, 'blindtier');
+        }
       } catch (_) {}
     }
 
@@ -4882,11 +4940,31 @@
       bindEndingYearEvents(state);
     }
 
+    function tournamentEventSnapshot() {
+      return {
+        entries: tournamentEntries,
+        userProfiles,
+        currentUser: { uid: personalEventUid(), nickname: myName }
+      };
+    }
+
+    function renderTournamentsEvent() {
+      if (!tournamentsMounted) {
+        appEl.innerHTML = '';
+        tournamentsMounted = true;
+        window.OC_TOURNAMENTS.mount(tournamentEventSnapshot);
+      }
+    }
+
     function render() {
       saveEventUiPreferences();
       if (!canAccessMode(activeMode)) activeMode = defaultAccessibleMode();
       syncEventData();
       updateAccessUi();
+      if ((activeMode !== 'tournaments' || !hasAccess()) && tournamentsMounted) {
+        window.OC_TOURNAMENTS.unmount();
+        tournamentsMounted = false;
+      }
       document.querySelectorAll('.ev-mode-tab').forEach(btn => btn.classList.toggle('active', btn.dataset.mode === activeMode));
       document.querySelectorAll('.ev-tab').forEach(btn => btn.classList.toggle('active', btn.dataset.stage === activeStage));
       stageTabs?.classList.toggle('hidden', !['rating', 'endingrating'].includes(activeMode));
@@ -4906,6 +4984,10 @@
           return;
         }
       }
+      if (activeMode === 'tournaments') {
+        renderTournamentsEvent();
+        return;
+      }
       if (activeMode === 'endingrating') {
         renderEndingYearEvent();
         return;
@@ -4914,6 +4996,7 @@
         renderGuessBuilder();
         return;
       }
+      if (['bestworst', 'codenames', 'whoami'].includes(activeMode)) updateRoomActivity(activeMode);
       if (activeMode === 'bestworst') {
         if (!eventRoomId('bestworst')) {
           renderEventRoomBrowser('bestworst', 'Угадай лучшее / худшее', 'Параллельные игровые комнаты.', bestWorstRooms, isAdmin());
@@ -8102,7 +8185,7 @@
     function bindShell() {
       document.querySelectorAll('.ev-mode-tab').forEach(btn => {
         btn.addEventListener('click', () => {
-          const requestedMode = ['endingrating', 'guess', 'bestworst', 'predictions', 'codenames', 'blindtier', 'whoami'].includes(btn.dataset.mode) ? btn.dataset.mode : 'rating';
+          const requestedMode = ['endingrating', 'guess', 'bestworst', 'predictions', 'codenames', 'blindtier', 'whoami', 'tournaments'].includes(btn.dataset.mode) ? btn.dataset.mode : 'rating';
           if (!canAccessMode(requestedMode)) {
             activeMode = defaultAccessibleMode();
             render();
@@ -8423,6 +8506,13 @@
             }, current));
           }
         }
+      } else if (activeMode === 'tournaments') {
+        use('catalog', 'tournaments', current => {
+          void window.OC_CATALOG_STORE.read().then(current(snapshot => {
+            if (snapshot?.rows?.length) tournamentEntries = snapshot.rows;
+            else current.fail(() => {})();
+          })).catch(current.fail(error => console.error('Tournament catalog could not be loaded', error)));
+        });
       } else if (predictions) {
         const year = predictionYear;
         use('catalog', `prediction-year:${year}`, current => watchEventCatalogYear(year, current));
@@ -8430,7 +8520,8 @@
         // Random selection and game builders need the full pool, seasonal guests do not.
         use('catalog', 'all', current => watchEventRows('openings', [], rows => applyOpeningRows(rows), current));
       }
-      const games = predictions ? ['profiles', 'predictions']
+      const games = activeMode === 'tournaments' ? ['profiles']
+        : predictions ? ['profiles', 'predictions']
         : rating ? (isAdmin() ? ['profiles'] : [])
         : ['ratings', 'profiles', ...(activeMode === 'guess' ? ['guess'] : []),
            ...(['bestworst','codenames','whoami'].includes(activeMode) ? [activeMode] : []),
@@ -8566,6 +8657,7 @@
         subscribeInitialEventRoomInvite(INITIAL_EVENT_ROOM_INVITE);
       } else {
         if (!canAccessMode(activeMode)) activeMode = defaultAccessibleMode();
+        await restoreEventActivity();
         eventDataReady = true;
         syncEventData();
       }

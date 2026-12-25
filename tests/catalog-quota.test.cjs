@@ -116,5 +116,19 @@ function watchers({ admin = false, rows = [{id:'a'}, {id:'b'}], deferred } = {})
   publicWindow.OC_CATALOG_ADMIN_WORKSPACE = false;
   publicWindow.OPED_DB.listCatalogUpdates = async () => { throw Error('Quota exhausted'); };
   assert.equal((await publicStore.read({refresh:true})).rows[0].image,'old.jpg');
+  let finishUpdates;
+  publicWindow.OPED_DB.listCatalogUpdates = () => new Promise(resolve => { finishUpdates = resolve; });
+  const stages = [];
+  const refreshed = publicStore.read({ refresh: true });
+  const progressive = publicStore.readProgressively(snapshot => stages.push(snapshot.rows));
+  const stoppedReader = publicStore.readProgressively(() => {});
+  stoppedReader.stop();
+  await tick();
+  assert.equal(stages.length, 1, 'warm rows paint before Firestore replies');
+  finishUpdates([{ id:'a', title:'New title' }]);
+  await Promise.all([refreshed, progressive.done, stoppedReader.done]);
+  assert.equal(stages.length, 2);
+  assert.equal(stages[1][0].title, 'New title');
+
   console.log('Passed: scoped catalog updates, missing-ID reads, admin live edits, cancellation, revalidation, offline cache, scoped ratings and profiles.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -1,23 +1,23 @@
 (() => {
   const primaryVersion = '20260804-quality-inline-editor1';
-  const primaryScriptVersion = '20261219-catalog-position1';
+  const primaryScriptVersion = '20261225-navigation';
   const discoveryVersion = '20261128-duel-text-color1';
   const tasteComparisonVersion = '20260930-profile-scope1';
   const imageUploadSecretVersion = '20260731-image-secret-memory1';
   const catalogAdminWorkspace = window.OC_CATALOG_ADMIN_WORKSPACE === true;
   const seasonFillVersion = '20260730-natural-sort1';
   const sharedSeasonVersion = '20260819-invite-login1';
-  const seasonCommunityVersion = '20260805-tournament-delete1';
+  const seasonCommunityVersion = '20261225-events';
   const manualTopInsertVersion = '20261001-catalog-search-tab1';
   const manualTopInsertFixVersion = '20260725-manual-top-insert-fix4';
   const top100SuiteVersion = '20261030-backup-png1';
-  const top100EditorVersion = '20261225-rank-dock1';
+  const top100EditorVersion = '20261225-rank-grid';
   const top100DragVersion = '20260726-top100-drag2';
   const top100ExportVersion = '20261225-cover1';
   const top100CandidatesVersion = '20261128-op-ed-tens-unlimited1';
   const ratingWorkbenchVersion = '20261014-conditional-modifiers1';
   const trackAddPanelVersion = '20260804-list-suggestions1';
-  const profileVersion = '20261219-profile-design1';
+  const profileVersion = '20261225-profile-resume';
   const adminVersion = '20260805-same-song-groups1';
   const helpTourVersion = '20260805-guided-help-backtop1';
   const loadedStyles = new Map();
@@ -108,7 +108,7 @@
     addStyle('manual-top-insert-fix.css', manualTopInsertFixVersion);
     addStyle('top100-suite.css', top100SuiteVersion);
     addStyle('top100-drag.css', top100DragVersion);
-    addStyle('top100-rank-readability.css', '20261219-global-top1');
+    addStyle('top100-rank-readability.css', top100EditorVersion);
     top100Promise = addScriptsOrdered([
       ['catalog-cache.js', '20261104-quota1'],
       ['top100-rank-readability.js', top100ExportVersion],

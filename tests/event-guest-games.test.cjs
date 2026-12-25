@@ -15,7 +15,8 @@ const ctx = {
   registeredSeasonProfile: () => registered ? { nickname:'Tester' } : null,
   isGuest: () => role === 'guest', isAdmin: () => role === 'admin', hasAccess: () => Boolean(role),
   activeMode:'guess', activeStage:'first', eventDataReady:false, INITIAL_EVENT_ROOM_INVITE:null,
-  saveEventUiPreferences(){}, syncEventData(){}, updateAccessUi(){},
+  saveEventUiPreferences(){}, syncEventData(){}, updateAccessUi(){}, updateRoomActivity(){},
+  tournamentsMounted:false, personalEventUid:()=>registered ? 'real-uid' : '',
   document:{querySelectorAll:()=>[]}, stageTabs:{classList:{toggle(){}}},
   eventRoomId:()=> 'existing-room', addEventRoomMenuButton(){},
   appEl:{innerHTML:''}
@@ -23,7 +24,7 @@ const ctx = {
 vm.createContext(ctx);
 vm.runInContext(['canAccessMode','defaultAccessibleMode','render'].map(n=>extract(source,n)).join('\n'),ctx);
 let rendered='';
-for (const [name,mode] of Object.entries({renderGuessBuilder:'guess',renderBestWorstEvent:'bestworst',renderCodenamesEvent:'codenames',renderBlindTier:'blindtier',renderWhoAmI:'whoami',renderGuestStage:'rating',renderEndingYearEvent:'endingrating'})) {
+for (const [name,mode] of Object.entries({renderGuessBuilder:'guess',renderBestWorstEvent:'bestworst',renderCodenamesEvent:'codenames',renderBlindTier:'blindtier',renderWhoAmI:'whoami',renderTournamentsEvent:'tournaments',renderGuestStage:'rating',renderEndingYearEvent:'endingrating'})) {
   ctx[name] = () => { rendered=mode; };
 }
 for (registered of [false,true]) {
@@ -32,6 +33,8 @@ for (registered of [false,true]) {
     assert.equal(ctx.canAccessMode(mode),true,mode);
     ctx.activeMode=mode; ctx.render(); assert.equal(rendered,mode,'guest route must stay in '+mode);
   }
+  assert.equal(ctx.canAccessMode('tournaments'),registered);
+  if (registered) { ctx.activeMode='tournaments'; ctx.render(); assert.equal(rendered,'tournaments'); }
   assert.equal(ctx.canAccessMode('predictions'),false,'admin section stays restricted');
 }
 registered=false; role='user';
