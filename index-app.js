@@ -7857,25 +7857,30 @@
               <div class="oc-detail-grid">${detailRows}</div>
               ${entry.notes ? `<div class="oc-notes">${escapeHtml(entry.notes)}</div>` : ''}
             </div>
-            <div class="oc-opening-score-strip"><div class="oc-detail-grid">${scoreRows}</div></div>
           </div>
-          <div class="oc-opening-rate-panel">
-            <div class="oc-opening-rate-heading">
-              <label for="oc-card-score">Твоя оценка</label>
-              <input id="oc-card-score" type="number" min="${bounds.min}" max="${bounds.max}" step="${bounds.step}" value="${savedScore}" />
+          <div class="oc-opening-sidebar">
+            <div class="oc-opening-rate-panel">
+              <div class="oc-opening-rate-heading">
+                <label for="oc-card-score">Твоя оценка</label>
+                <input id="oc-card-score" type="number" min="${bounds.min}" max="${bounds.max}" step="${bounds.step}" value="${savedScore}" />
+              </div>
+              <div class="oc-eval-grid">
+                <input id="oc-card-range" aria-label="Шкала оценки" type="range" min="${bounds.min}" max="${bounds.max}" step="${bounds.step}" value="${savedScore}" />
+                ${detailedRatingMarkup(entry, 'oc-card', mySongScore, myVisualScore)}
+                <div class="oc-card-comment-field">${ratingCommentFields('oc-card', myComment, 2)}</div>
+              </div>
+              <div class="oc-opening-rate-actions">
+                <button type="button" class="oc-addbtn" data-card-action="save-rating">Сохранить оценку</button>
+                <button type="button" class="oc-secondary-btn oc-top-candidate-btn${candidateActive ? ' active' : ''}" data-card-action="toggle-candidate" aria-pressed="${candidateActive}">${candidateActive ? 'Кандидат в топ‑100 ✓' : 'Кандидат в топ‑100'}</button>
+                <button type="button" class="oc-secondary-btn${queuedForLater ? ' active' : ''}" data-card-action="toggle-rate-later" aria-pressed="${queuedForLater}">${queuedForLater ? 'Оценить позже ✓' : 'Оценить позже'}</button>
+                ${hasAnyMyRating ? `<button type="button" class="oc-secondary-btn oc-rerate-flag${rerateActive ? ' active' : ''}" data-card-action="toggle-rerate" aria-pressed="${rerateActive}">${rerateActive ? '⚑ На переоценке ✓' : '⚐ На переоценку'}</button>` : ''}
+                ${hasAnyMyRating ? '<button type="button" class="oc-secondary-btn" data-card-action="delete-rating">Удалить оценку</button>' : ''}
+              </div>
             </div>
-            <div class="oc-eval-grid">
-              <input id="oc-card-range" aria-label="Шкала оценки" type="range" min="${bounds.min}" max="${bounds.max}" step="${bounds.step}" value="${savedScore}" />
-              ${detailedRatingMarkup(entry, 'oc-card', mySongScore, myVisualScore)}
-              <div class="oc-card-comment-field">${ratingCommentFields('oc-card', myComment, 2)}</div>
-            </div>
-            <div class="oc-opening-rate-actions">
-              <button type="button" class="oc-addbtn" data-card-action="save-rating">Сохранить оценку</button>
-              <button type="button" class="oc-secondary-btn oc-top-candidate-btn${candidateActive ? ' active' : ''}" data-card-action="toggle-candidate" aria-pressed="${candidateActive}">${candidateActive ? 'Кандидат в топ‑100 ✓' : 'Кандидат в топ‑100'}</button>
-              <button type="button" class="oc-secondary-btn${queuedForLater ? ' active' : ''}" data-card-action="toggle-rate-later" aria-pressed="${queuedForLater}">${queuedForLater ? 'Оценить позже ✓' : 'Оценить позже'}</button>
-              ${hasAnyMyRating ? `<button type="button" class="oc-secondary-btn oc-rerate-flag${rerateActive ? ' active' : ''}" data-card-action="toggle-rerate" aria-pressed="${rerateActive}">${rerateActive ? '⚑ На переоценке ✓' : '⚐ На переоценку'}</button>` : ''}
-              ${hasAnyMyRating ? '<button type="button" class="oc-secondary-btn" data-card-action="delete-rating">Удалить оценку</button>' : ''}
-            </div>
+            <section class="oc-opening-score-strip" aria-labelledby="oc-card-averages-title">
+              <h3 id="oc-card-averages-title">Средние оценки</h3>
+              <div class="oc-detail-grid">${scoreRows}</div>
+            </section>
           </div>
         </div>
         <div class="oc-opening-feedback">

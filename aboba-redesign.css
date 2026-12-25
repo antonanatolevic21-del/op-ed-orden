@@ -121,7 +121,8 @@
   align-content: start; align-items: start; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain;
 }
 #oc-opening-modal .oc-opening-feedback { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-#oc-opening-modal .oc-opening-content { display: grid; gap: 12px; min-width: 0; }
+#oc-opening-modal .oc-opening-content { display: grid; grid-template-rows: auto auto 1fr; align-self: stretch; gap: 12px; min-width: 0; }
+#oc-opening-modal .oc-opening-sidebar { position: sticky; top: 0; display: grid; align-content: start; gap: 12px; min-width: 0; }
 #oc-opening-modal .oc-opening-content > * { margin: 0; }
 #oc-opening-modal .oc-eval-top { display: flex; flex-direction: row; align-items: start; }
 #oc-opening-modal .oc-eval-title { margin: 0; overflow-wrap: anywhere; font-size: clamp(19px, 2vw, 26px); }
@@ -130,12 +131,15 @@
 #oc-opening-modal .oc-opening-rate-panel,
 #oc-opening-modal .oc-opening-comments,
 #oc-opening-modal .oc-opening-score-strip .oc-detail-box { background: #191525; border: 1px solid #2e273e; border-radius: 10px; }
-#oc-opening-modal .oc-opening-content .oc-detail-grid { margin: 0; }
+#oc-opening-modal :is(.oc-opening-info-panel, .oc-opening-score-strip) .oc-detail-grid { margin: 0; }
+#oc-opening-modal .oc-opening-info-panel:not(.hidden) { display: grid; align-content: center; }
 #oc-opening-modal .oc-opening-info-panel .oc-detail-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 #oc-opening-modal .oc-opening-info-panel .oc-detail-box { padding: 1px 3px; border: 0; background: none; }
 #oc-opening-modal .oc-opening-info-panel .oc-detail-value { font-size: 13px; font-weight: 400; overflow-wrap: anywhere; }
-#oc-opening-modal .oc-opening-content .oc-detail-label { color: #b6adc0; font: inherit; font-size: 11px; text-transform: none; letter-spacing: normal; }
-#oc-opening-modal .oc-opening-score-strip .oc-detail-grid { grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr)); gap: 9px; }
+#oc-opening-modal :is(.oc-opening-info-panel, .oc-opening-score-strip) .oc-detail-label { color: #b6adc0; font: inherit; font-size: 11px; text-transform: none; letter-spacing: normal; }
+#oc-opening-modal .oc-opening-score-strip h3 { margin: 0 2px 8px; font-size: 14px; }
+#oc-opening-modal .oc-opening-score-strip .oc-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+#oc-opening-modal .oc-opening-score-strip .oc-detail-box:last-child:nth-child(odd) { grid-column: 1 / -1; }
 #oc-opening-modal .oc-opening-score-strip .oc-detail-value { font-size: 19px; margin-bottom: 5px; }
 #oc-opening-modal .oc-opening-user-votes { margin: 0; max-height: min(112px, 21dvh); overflow: auto; overscroll-behavior: contain; }
 #oc-opening-modal .oc-opening-user-votes .oc-votes { margin: 0; }
@@ -159,7 +163,7 @@
 #oc-opening-modal .oc-opening-comment-list > p { margin: 0 2px; }
 #oc-opening-modal .oc-opening-comment-pages:not([hidden]) { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 12px; padding: 0 12px 12px; font-size: 12px; }
 #oc-opening-modal .oc-vote-avatar { display: grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; border-radius: 50%; object-fit: cover; background: #2a223a; }
-#oc-opening-modal .oc-opening-rate-panel { position: sticky; top: 0; margin: 0; padding: 15px; }
+#oc-opening-modal .oc-opening-rate-panel { margin: 0; padding: 15px; }
 #oc-opening-modal .oc-opening-rate-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 750; }
 #oc-opening-modal #oc-card-score {
   width: 82px; min-width: 0; padding: 0; border: 1px solid transparent; border-radius: 7px; background: transparent;
@@ -221,10 +225,10 @@
 @media (max-width: 800px) {
   #opedchart-root .oc-home-collection-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
   #oc-opening-modal .oc-opening-body { grid-template-columns: minmax(0, 1fr); }
-  #oc-opening-modal .oc-opening-rate-panel { position: static; grid-row: 3; }
-  #oc-opening-modal .oc-opening-content { display: contents; }
+  #oc-opening-modal .oc-opening-rate-panel { grid-row: 3; }
+  #oc-opening-modal :is(.oc-opening-content, .oc-opening-sidebar) { display: contents; }
   #oc-opening-modal .oc-opening-content .oc-opening-info-panel { grid-row: 4; }
-  #oc-opening-modal .oc-opening-content .oc-opening-score-strip { grid-row: 5; }
+  #oc-opening-modal .oc-opening-score-strip { grid-row: 5; }
 }
 @media (max-width: 620px) {
   #oc-opening-modal .oc-opening-info-panel .oc-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
