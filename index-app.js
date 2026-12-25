@@ -2122,12 +2122,17 @@
       return '';
     }
 
-    function renderOpeningVideoBlock(entry) {
+    function renderOpeningVideoBlock(entry, { showBackdrop = false } = {}) {
       const source = entry.image || entry.fallbackImage;
+      const imageSource = escapeHtml(normalizeUrl(source || ''));
+      const fallbackSource = escapeHtml(normalizeUrl(entry.fallbackImage || ''));
+      const backdrop = source && showBackdrop
+        ? `<img class="oc-opening-preview-backdrop" alt="" aria-hidden="true" loading="lazy" decoding="async" src="${imageSource}" data-fallback="${fallbackSource}">`
+        : '';
       const imageInner = source
-        ? `<img class="oc-track-image"${coverPositionAttribute(entry)} loading="lazy" decoding="async" src="${escapeHtml(normalizeUrl(source))}" data-fallback="${escapeHtml(normalizeUrl(entry.fallbackImage || ''))}" alt="${escapeHtml(entry.title)}">`
+        ? `<img class="oc-track-image"${coverPositionAttribute(entry)} loading="lazy" decoding="async" src="${imageSource}" data-fallback="${fallbackSource}" alt="${escapeHtml(entry.title)}">`
         : escapeHtml(entry.type || 'OP');
-      const imageBlock = `<div class="oc-eval-image oc-opening-plain-image">${imageInner}</div>`;
+      const imageBlock = `<div class="oc-eval-image oc-opening-plain-image">${backdrop}${imageInner}</div>`;
       const href = safeExternalUrl(entry.link);
       if (!href) return imageBlock;
       const directType = getDirectVideoType(href);
@@ -7824,7 +7829,7 @@
         <div class="oc-detail-box"><div class="oc-detail-label">альт. названия</div><div class="oc-detail-value">${escapeHtml((entry.alternativeTitles || []).filter(Boolean).join(', ') || '—')}</div></div>
         <div class="oc-detail-box"><div class="oc-detail-label">Общих оценок</div><div class="oc-detail-value" data-opening-rating-count>${ratingCount(entry.scores)}</div></div>
       `;
-      const imageHtml = renderOpeningVideoBlock(entry);
+      const imageHtml = renderOpeningVideoBlock(entry, { showBackdrop: true });
       const progressText = [entry.type, [SEASON_LABEL[entry.season]?.toLowerCase(), entry.year].filter(Boolean).join(' ')].filter(Boolean).join(', ');
       const bounds = openingModalInputBounds();
       const myPublicScore = scoreFor(entry, myName);
