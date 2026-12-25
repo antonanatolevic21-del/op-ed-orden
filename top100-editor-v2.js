@@ -261,7 +261,8 @@
       score: state.scoresLoaded
         ? (state.scores.has(String(id)) ? displayScore(state.scores.get(String(id))) : '—')
         : (cached.score || scoreFromAllRatings(id) || '—'),
-      image: cached.image || clean(entry.fallbackImage || entry.image), fallback: cached.fallback || clean(entry.fallbackImage)
+      image: cached.image || clean(entry.fallbackImage || entry.image), fallback: cached.fallback || clean(entry.fallbackImage),
+      coverPositionY: window.OC_APP_BRIDGE?.coverPosition?.(entry.coverPositionY) ?? 50
     };
   }
 
@@ -277,7 +278,7 @@
       ? `<button type="button" class="oc-rank-jump-btn" data-top100-action="set-rank" data-type="${type}" data-id="${esc(id)}" title="Изменить место">${index + 1}</button>`
       : `<div class="oc-profile-rank ${rankClass}">${index + 1}</div>`;
     const image = meta.image
-      ? `<span class="oc-image-link"><div class="oc-profile-thumb"><img class="oc-track-image" src="${esc(meta.image)}" data-fallback="${esc(meta.fallback)}" alt="" loading="lazy" decoding="async"></div></span>`
+      ? `<span class="oc-image-link"><div class="oc-profile-thumb"><img class="oc-track-image" style="--oc-cover-y:${meta.coverPositionY}%" src="${esc(meta.image)}" data-fallback="${esc(meta.fallback)}" alt="" loading="lazy" decoding="async"></div></span>`
       : `<span class="oc-image-link"><div class="oc-profile-thumb">${type}</div></span>`;
     const controls = editable
       ? `<div class="oc-move-btns"><button type="button" class="oc-move-btn" data-top100-action="up" data-type="${type}" data-id="${esc(id)}" ${index === 0 ? 'disabled' : ''}>▲</button><button type="button" class="oc-move-btn" data-top100-action="down" data-type="${type}" data-id="${esc(id)}">▼</button></div><div class="oc-manual-row-actions"><button type="button" class="oc-ar-top-btn" data-top100-action="remove" data-type="${type}" data-id="${esc(id)}">Удалить из топа</button></div><button type="button" class="oc-top100-drag-handle" data-type="${type}" data-id="${esc(id)}" aria-label="Перетащить">⋮⋮</button>`
@@ -466,6 +467,31 @@
     const target = cleanGap - (from >= 0 && from < cleanGap ? 1 : 0);
     if (from === target) return;
     place(type, id, target + 1);
+    return true;
+  }
+
+  function insertWorkspaceAtPlace(type, id, rank) {
+    const order = state.draft[type];
+    if (!order || !Number.isInteger(rank)) return false;
+    const from = order.indexOf(String(id));
+    const max = Math.min(100, order.length + Number(from < 0));
+    if (rank < 1 || rank > max) return false;
+    return insertDraftGap(type, id, rank - 1 + Number(from >= 0 && from < rank - 1));
+  }
+
+  function updateWorkspaceRankForm(panel = document.querySelector('.oc-workspace-candidates')) {
+    if (!panel) return;
+    const form = panel.querySelector('.oc-workspace-rank');
+    const type = activeType();
+    const picked = state.selected?.type === type ? state.selected.id : '';
+    const order = state.draft[type];
+    const input = form.elements.namedItem('rank');
+    const maximum = Math.min(100, order.length + Number(!picked || !order.includes(picked)));
+    input.max = Math.max(1, maximum);
+    if (!input.value || Number(input.value) > maximum) input.value = input.max;
+    input.disabled = !picked;
+    form.querySelector('button').disabled = !picked;
+    form.querySelector('output').textContent = picked ? metaFor(type, picked).title : '';
   }
 
   function ensureWorkspace() {
@@ -479,8 +505,35 @@
     if (!columns) return null;
     workspace = document.createElement('div'); workspace.className = 'oc-top100-workspace';
     const panel = document.createElement('aside'); panel.className = 'oc-workspace-candidates';
-    panel.innerHTML = `<header><div><h2>Кандидаты</h2><p>Перетаскивай песни на нужное место</p></div><span data-workspace-count></span></header><div class="oc-workspace-filters" aria-label="Источник песен"><button type="button" data-workspace-filter="available" aria-pressed="true">Кандидаты</button><button type="button" data-workspace-filter="all" aria-pressed="false">Поиск песен</button></div><input class="oc-workspace-search" type="search" placeholder="Песня, аниме, исполнитель…" aria-label="Поиск кандидатов" autocomplete="off"><div class="oc-workspace-candidate-list"></div><footer>Нажатие — выбрать · двойное — добавить в конец.<br>На телефоне перетаскивай за ⋮⋮ или выбери песню и нажми место вставки.</footer>`;
+    panel.innerHTML = `<header><h2>Кандидаты</h2><span data-workspace-count></span></header>
+      <div class="oc-workspace-filters" aria-label="Источник песен"><button type="button" data-workspace-filter="available" aria-pressed="true">Кандидаты</button><button type="button" data-workspace-filter="all" aria-pressed="false">Поиск песен</button></div>
+      <input class="oc-workspace-search" type="search" placeholder="Песня, аниме, исполнитель…" aria-label="Поиск кандидатов" autocomplete="off">
+      <div class="oc-workspace-candidate-list"></div>
+      <form class="oc-workspace-rank">
+        <label for="oc-workspace-target-rank">Место</label>
+        <input id="oc-workspace-target-rank" name="rank" type="number" min="1" max="100" step="1" inputmode="numeric" required disabled>
+        <button type="submit" class="oc-soft-btn" disabled>Поставить</button>
+        <output></output>
+      </form>`;
     columns.before(workspace); workspace.append(panel, columns);
+    const topbar = document.querySelector('.oc-topbar');
+    if (topbar && typeof ResizeObserver === 'function') {
+      new ResizeObserver(() => {
+        workspace.style.setProperty('--oc-top100-dock-top', `${Math.ceil(topbar.getBoundingClientRect().height + 5)}px`);
+      }).observe(topbar);
+    }
+    panel.querySelector('.oc-workspace-rank').addEventListener('submit', event => {
+      event.preventDefault();
+      const type = activeType();
+      const selection = state.selected;
+      if (selection?.type !== type) return;
+      const rank = event.currentTarget.elements.namedItem('rank').valueAsNumber;
+      if (!insertWorkspaceAtPlace(type, selection.id, rank)) return;
+      const card = [...(containerFor(type)?.querySelectorAll('[data-top100-id]') || [])]
+        .find(node => node.dataset.top100Id === selection.id);
+      card?.scrollIntoView({ block: 'nearest' });
+      card?.focus({ preventScroll: true });
+    });
     panel.querySelector('.oc-workspace-search').addEventListener('input', event => {
       state.candidateQuery = event.target.value; state.candidateLimit = 40;
       state.candidateRequest += 1; clearTimeout(state.searchTimer);
@@ -516,6 +569,7 @@
       card.classList.toggle('oc-workspace-selected', selected);
       if (card.hasAttribute('data-workspace-candidate')) card.setAttribute('aria-pressed', String(selected));
     });
+    updateWorkspaceRankForm();
   }
 
   function candidateTerms(entry) {
@@ -536,6 +590,7 @@
   function renderCandidates() {
     const panel = document.querySelector('.oc-workspace-candidates'); if (!panel) return;
     const list = panel.querySelector('.oc-workspace-candidate-list'), scroll = list.scrollTop;
+    updateWorkspaceRankForm(panel);
     panel.querySelectorAll('[data-workspace-filter]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.workspaceFilter === state.candidateFilter)));
     const searchMode = state.candidateFilter === 'all';
     panel.querySelector('h2').textContent = searchMode ? 'Поиск песен' : 'Кандидаты';
@@ -548,7 +603,7 @@
     if (state.candidateError) { list.innerHTML = '<div class="oc-empty">Не удалось загрузить кандидатов.<br><button type="button" data-workspace-retry>Повторить</button></div>'; return; }
     list.innerHTML = rows.slice(0,state.candidateLimit).map(entry => {
       const id = String(entry.id), meta = metaFor(type,id), selected = state.selected?.type === type && state.selected?.id === id;
-      return `<article class="oc-workspace-candidate${selected?' oc-workspace-selected':''}" data-workspace-candidate="${esc(id)}" data-type="${type}" role="button" tabindex="0" aria-pressed="${selected}">${meta.image?`<img src="${esc(meta.image)}" alt="" loading="lazy" decoding="async">`:`<span class="oc-workspace-noimage">${type}</span>`}<div><strong>${esc(meta.title)}</strong><small>${esc([entry.anime,meta.meta,...(entry.performers || [])].filter(Boolean).join(' · '))}</small><button type="button" class="oc-top100-play" data-top100-video="${esc(id)}" aria-label="Смотреть ${esc(meta.title)}">▶</button></div><button type="button" data-workspace-add aria-label="Добавить ${esc(meta.title)}">+</button><button type="button" class="oc-top100-drag-handle" aria-label="Перетащить ${esc(meta.title)}">⋮⋮</button></article>`;
+      return `<article class="oc-workspace-candidate${selected?' oc-workspace-selected':''}" data-workspace-candidate="${esc(id)}" data-type="${type}" role="button" tabindex="0" aria-pressed="${selected}">${meta.image?`<img class="oc-track-image" style="--oc-cover-y:${meta.coverPositionY}%" src="${esc(meta.image)}" alt="" loading="lazy" decoding="async">`:`<span class="oc-workspace-noimage">${type}</span>`}<div><strong>${esc(meta.title)}</strong><small>${esc([entry.anime,meta.meta,...(entry.performers || [])].filter(Boolean).join(' · '))}</small><button type="button" class="oc-top100-play" data-top100-video="${esc(id)}" aria-label="Смотреть ${esc(meta.title)}">▶</button></div><button type="button" data-workspace-add aria-label="Добавить ${esc(meta.title)}">+</button><button type="button" class="oc-top100-drag-handle" aria-label="Перетащить ${esc(meta.title)}">⋮⋮</button></article>`;
     }).join('') || `<div class="oc-empty">${searchMode ? (clean(state.candidateQuery) ? 'В каталоге ничего не найдено.' : 'Введи название песни, аниме или исполнителя для поиска по каталогу.') : (clean(state.candidateQuery) ? 'Среди кандидатов ничего не найдено.' : 'Доступных кандидатов пока нет. Пометь песни кандидатами в их карточках.')}</div>`;
     if (rows.length > state.candidateLimit) list.insertAdjacentHTML('beforeend','<button type="button" data-workspace-more>Показать ещё 40</button>');
     list.scrollTop = scroll;
@@ -596,7 +651,7 @@
     if (gap) {
       event.preventDefault();
       if (state.selected?.type === gap.dataset.type) insertDraftGap(gap.dataset.type,state.selected.id,Number(gap.dataset.workspaceGap));
-      else toast('Сначала выбери песню слева или в топе.');
+      else toast('Сначала выбери кандидата или песню в топе.');
       return;
     }
     const card = event.target.closest?.('.oc-top100-editor-card');

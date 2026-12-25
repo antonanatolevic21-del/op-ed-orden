@@ -1,6 +1,7 @@
   import { adminUids } from './firebase-config.js';
   import { renderProfileAppearance } from './profile-appearance.js?v=20261225-redesign1';
-  import { downloadTierImage } from './tier-image-export.js?v=1';
+  import { downloadTierImage } from './tier-image-export.js?v=2';
+  import { normalizeCoverPosition, coverPositionAttribute } from './track-cover-position.js?v=1';
 
   (function() {
     if (!window.storage) {
@@ -358,6 +359,7 @@
 
     window.OC_APP_BRIDGE = {
       snapshot: appDataSnapshot,
+      coverPosition: normalizeCoverPosition,
       async listManagedProfiles() {
         if (!isCatalogAdmin()) throw new Error('Открой админ-панель под личным аккаунтом администратора.');
         const db = await waitForFirebaseDb();
@@ -1269,6 +1271,7 @@
         franchises: cleanFranchiseList(row.franchises || row.franchise || []),
         image: row.image || '',
         fallbackImage: row.fallbackImage || row.imageFallback || '',
+        coverPositionY: normalizeCoverPosition(row.coverPositionY),
         uncertainPerformer: Boolean(row.uncertainPerformer),
         uncertainDirector: Boolean(row.uncertainDirector),
         uncertainImage: Boolean(row.uncertainImage),
@@ -1961,7 +1964,7 @@
 
     document.addEventListener('error', event => {
       const image = event.target;
-      if (!(image instanceof HTMLImageElement)) return;
+      if (!(image instanceof HTMLImageElement) || image.matches('[data-crop-source], [data-crop-preview]')) return;
       if (image.dataset.removeOnError === '1') image.remove();
       else window.ocUseFallbackImage(image);
     }, true);
@@ -2062,8 +2065,9 @@
     }
 
     function renderOpeningVideoBlock(entry) {
-      const imageInner = entry.image
-        ? `<img class="oc-track-image" loading="lazy" decoding="async" src="${escapeHtml(normalizeUrl(entry.image))}" data-fallback="${escapeHtml(normalizeUrl(entry.fallbackImage || ''))}" alt="${escapeHtml(entry.title)}">`
+      const source = entry.image || entry.fallbackImage;
+      const imageInner = source
+        ? `<img class="oc-track-image"${coverPositionAttribute(entry)} loading="lazy" decoding="async" src="${escapeHtml(normalizeUrl(source))}" data-fallback="${escapeHtml(normalizeUrl(entry.fallbackImage || ''))}" alt="${escapeHtml(entry.title)}">`
         : escapeHtml(entry.type || 'OP');
       const imageBlock = `<div class="oc-eval-image oc-opening-plain-image">${imageInner}</div>`;
       const href = safeExternalUrl(entry.link);
@@ -4644,8 +4648,9 @@
     function imgHtml(entry, className) {
       const fallback = entry && entry.type ? escapeHtml(entry.type) : 'OP';
       const title = escapeHtml(entry && entry.title ? entry.title : 'видео');
-      const imageBlock = entry.image
-        ? `<div class="${className} oc-image-loading"><img class="oc-track-image" loading="lazy" decoding="async" src="${escapeHtml(normalizeUrl(entry.image))}" data-fallback="${escapeHtml(normalizeUrl(entry.fallbackImage || ''))}" alt="${title}"></div>`
+      const source = entry.image || entry.fallbackImage;
+      const imageBlock = source
+        ? `<div class="${className} oc-image-loading"><img class="oc-track-image"${coverPositionAttribute(entry)} loading="lazy" decoding="async" src="${escapeHtml(normalizeUrl(source))}" data-fallback="${escapeHtml(normalizeUrl(entry.fallbackImage || ''))}" alt="${title}"></div>`
         : `<div class="${className}">${fallback}</div>`;
       if (!entry.link) return imageBlock;
       return `<a class="oc-image-link" href="${escapeHtml(normalizeUrl(entry.link))}" target="_blank" rel="noopener noreferrer" title="Открыть видео: ${title}">${imageBlock}</a>`;
@@ -4948,7 +4953,7 @@
         const myScore = isPersonalScale() ? personalScoreFor(entry, myName) : scoreFor(entry, myName);
         const myScoreText = myScore !== null ? (isPersonalScale() ? formatFiveScore(myScore) : formatScore(myScore)) : '';
         const scoreText = visibleAverageMarkup(entry, score);
-        const extraHtml = myScore !== null ? `<div class="oc-rated-mark">твоя оценка: ${escapeHtml(myScoreText)}</div>` : '';
+        const extraHtml = myScore !== null ? `<div class="oc-rated-mark">Твоя оценка: ${escapeHtml(myScoreText)}</div>` : '';
         const basketButton = eventBasketCanAdd() && ['OP', 'ED'].includes(entry.type)
           ? `<button type="button" class="oc-season-re-rate oc-basket-add-btn" data-basket-add="${entry.id}">${eventBasketHas(entry) ? 'В корзине ✓' : 'Добавить в корзину'}</button>`
           : '';
@@ -4960,6 +4965,7 @@
         return renderUnifiedEntryCard(entry, {
           rankLabel: idx + 1,
           scoreText,
+          scoreSub: 'средняя',
           fields: ['performers'],
           extraHtml,
           controlsHtml,
@@ -5870,6 +5876,21 @@
             <input class="oc-e-link" type="text" value="${escapeHtml(entry.link || '')}" placeholder="Ссылка (anisongdb.com и т.п.)" />
             <input class="oc-e-notes" type="text" value="${escapeHtml(entry.notes || '')}" placeholder="Заметка (необязательно)" />
           </div>
+          <details class="oc-track-crop">
+            <summary>Кадрирование обложки · 16:9</summary>
+            <div class="oc-track-crop-grid" hidden>
+              <figure><figcaption>Исходник</figcaption><div class="oc-track-crop-source">
+                <img alt="" data-crop-source /><span class="oc-track-crop-frame" aria-hidden="true"></span>
+              </div></figure>
+              <figure><figcaption>На сайте · 16:9</figcaption><div class="oc-track-crop-preview">
+                <img alt="Предпросмотр кадра" data-crop-preview />
+              </div></figure>
+            </div>
+            <label class="oc-track-crop-controls">Положение по вертикали
+              <input class="oc-e-cover-y" type="range" min="0" max="100" step="1" value="${normalizeCoverPosition(entry.coverPositionY)}" />
+              <output data-crop-status></output>
+            </label>
+          </details>
           <div class="oc-editgrid3">
             <textarea class="oc-e-alt-titles" placeholder="Альтернативные названия — каждое с новой строки или через ;. Можно оставить пустым">${escapeHtml((entry.alternativeTitles || []).join('\n'))}</textarea>
           </div>
@@ -5884,6 +5905,61 @@
           </div>
         </div>`;
     }
+
+    function updateTrackCropPreview(editor) {
+      if (!editor.open) return;
+      const card = editor.closest('.oc-editcard');
+      const original = editor.querySelector('[data-crop-source]');
+      const preview = editor.querySelector('[data-crop-preview]');
+      const grid = editor.querySelector('.oc-track-crop-grid');
+      const output = editor.querySelector('[data-crop-status]');
+      const range = editor.querySelector('.oc-e-cover-y');
+      const source = normalizeUrl(card.querySelector('.oc-e-image').value);
+      const fallback = normalizeUrl(card.querySelector('.oc-e-fallback-image').value);
+      const firstChoice = source || fallback;
+      if (editor.dataset.cropAsset !== JSON.stringify([source, fallback])) {
+        editor.dataset.cropAsset = JSON.stringify([source, fallback]);
+        delete original.dataset.cropFallback;
+        delete preview.dataset.cropFallback;
+        if (firstChoice) { original.src = firstChoice; preview.src = firstChoice; }
+        else { original.removeAttribute('src'); preview.removeAttribute('src'); }
+      }
+      const position = normalizeCoverPosition(range.value);
+      const ratio = original.complete && original.naturalWidth ? original.naturalWidth / original.naturalHeight : 0;
+      const frameHeight = Math.min(100, (ratio / (16 / 9)) * 100);
+      grid.hidden = !ratio;
+      original.parentElement.style.aspectRatio = ratio ? String(ratio) : '';
+      original.parentElement.style.setProperty('--oc-frame-height', `${frameHeight}%`);
+      original.parentElement.style.setProperty('--oc-frame-top', `${(100 - frameHeight) * position / 100}%`);
+      preview.parentElement.style.setProperty('--oc-cover-y', `${position}%`);
+      output.textContent = !ratio
+        ? (firstChoice ? (original.complete ? 'Изображение недоступно' : 'Загружаю изображение…') : 'Укажи ссылку на изображение')
+        : frameHeight >= 99.95 ? 'Вертикальная обрезка не нужна'
+        : position === 50 ? 'По центру' : `${position}% от верхнего края`;
+    }
+
+    document.addEventListener('toggle', event => {
+      if (event.target.matches?.('.oc-track-crop')) updateTrackCropPreview(event.target);
+    }, true);
+    document.addEventListener('input', event => {
+      if (!event.target.matches?.('.oc-e-image, .oc-e-fallback-image, .oc-e-cover-y')) return;
+      const editor = event.target.closest('.oc-editcard')?.querySelector('.oc-track-crop[open]');
+      if (editor) updateTrackCropPreview(editor);
+    });
+    document.addEventListener('load', event => {
+      if (event.target.matches?.('[data-crop-source]')) updateTrackCropPreview(event.target.closest('.oc-track-crop'));
+    }, true);
+    document.addEventListener('error', event => {
+      const image = event.target;
+      if (!image.matches?.('[data-crop-source], [data-crop-preview]')) return;
+      const card = image.closest('.oc-editcard');
+      const fallback = normalizeUrl(card.querySelector('.oc-e-fallback-image').value);
+      if (fallback && fallback !== image.getAttribute('src') && !image.dataset.cropFallback) {
+        image.dataset.cropFallback = '1';
+        image.src = fallback;
+      }
+      if (image.matches('[data-crop-source]')) updateTrackCropPreview(image.closest('.oc-track-crop'));
+    }, true);
 
     async function saveExternalTrackEditor(id, card) {
       if (!ensureCatalogAdmin()) return false;
@@ -5907,6 +5983,7 @@
         ...sameSongFields(value('.oc-e-same-song')),
         image: value('.oc-e-image'),
         fallbackImage: value('.oc-e-fallback-image'),
+        coverPositionY: normalizeCoverPosition(value('.oc-e-cover-y')),
         link: value('.oc-e-link'),
         notes: value('.oc-e-notes'),
         alternativeTitles: alternativeTitlesForSave(title, value('.oc-e-alt-titles')),
@@ -7048,7 +7125,7 @@
           const title = escapeHtml(e.title);
           const source = escapeHtml(normalizeUrl(e.image || ''));
           const fallback = escapeHtml(normalizeUrl(e.fallbackImage || ''));
-          const bg = source || fallback ? `<img class="oc-track-image" src="${source || fallback}" data-fallback="${fallback}" alt="" referrerpolicy="no-referrer">` : `<span>${escapeHtml(e.type)}</span>`;
+          const bg = source || fallback ? `<img class="oc-track-image"${coverPositionAttribute(e)} src="${source || fallback}" data-fallback="${fallback}" alt="" referrerpolicy="no-referrer">` : `<span>${escapeHtml(e.type)}</span>`;
           return `<div class="oc-tier-card" draggable="true" tabindex="0" aria-label="${title}. Перемещение: влево и вправо" data-tier-card="1" data-id="${escapeHtml(e.id)}" data-score="${score}" data-tier-priority="${tierItemPriority(e, myName)}" title="${title}">
             ${bg}<div class="oc-tier-card-controls"><button type="button" class="oc-tier-shift-btn" data-tier-shift="-1" data-id="${escapeHtml(e.id)}" title="Раньше" aria-label="Переместить раньше">−</button><button type="button" class="oc-tier-shift-btn" data-tier-shift="1" data-id="${escapeHtml(e.id)}" title="Позже" aria-label="Переместить позже">+</button></div><div class="oc-tier-card-title">${title}</div>
           </div>`;
@@ -7746,6 +7823,7 @@
             ...sameSongFields(card.querySelector('.oc-e-same-song')?.value),
             image: nextImage,
             fallbackImage: card.querySelector('.oc-e-fallback-image').value.trim(),
+            coverPositionY: normalizeCoverPosition(card.querySelector('.oc-e-cover-y')?.value),
             link: card.querySelector('.oc-e-link').value.trim(),
             notes: card.querySelector('.oc-e-notes').value.trim(),
             alternativeTitles: alternativeTitlesForSave(title, card.querySelector('.oc-e-alt-titles') ? card.querySelector('.oc-e-alt-titles').value : ''),
@@ -9063,6 +9141,7 @@
             const entry = entriesById.get(id);
             return {
               type: entry?.type,
+              coverPositionY: entry?.coverPositionY,
               sources: [normalizeUrl(entry?.fallbackImage), normalizeUrl(entry?.image)]
             };
           }

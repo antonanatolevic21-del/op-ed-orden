@@ -16,6 +16,7 @@
     import { getAuth, signInAnonymously, signInWithEmailAndPassword, setPersistence, browserLocalPersistence, browserSessionPersistence } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-auth.js";
     import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app-check.js";
     import { firebaseConfig, adminUids, appCheckSiteKey } from './firebase-config.js';
+    import { normalizeCoverPosition, coverPositionAttribute } from './track-cover-position.js?v=1';
 
     const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
     if (appCheckSiteKey) {
@@ -1187,6 +1188,7 @@
         alternativeTitles: normalizeOpeningAlternativeTitles(row.alternativeTitles || row.altTitles || row.aliases || row.alternativeNames || row.altNames),
         image: String(row.image || ''),
         fallbackImage: String(row.fallbackImage || row.imageFallback || ''),
+        coverPositionY: normalizeCoverPosition(row.coverPositionY),
         sameSongGroupId: String(row.sameSongGroupId || row.songGroupId || '').trim(),
         sameSongTitle: String(row.sameSongTitle || row.songGroupTitle || '').trim(),
         link: String(row.link || ''),
@@ -1211,6 +1213,8 @@
         opening.franchises,
         opening.alternativeTitles,
         opening.image,
+        opening.fallbackImage,
+        opening.coverPositionY,
         opening.sameSongGroupId,
         opening.sameSongTitle,
         opening.link,
@@ -1401,7 +1405,7 @@
     }
 
     function renderVideoBlock(opening) {
-      const img = opening.image ? `<img class="oc-track-image" src="${escapeHtml(opening.image)}" alt="" referrerpolicy="no-referrer" />` : 'Нет картинки';
+      const img = opening.image ? `<img class="oc-track-image"${coverPositionAttribute(opening)} src="${escapeHtml(opening.image)}" alt="" referrerpolicy="no-referrer" />` : 'Нет картинки';
       const href = safeUrl(opening.link);
       const directType = getDirectVideoType(href);
       const embed = directType ? '' : getVideoEmbedUrl(href);
@@ -2544,7 +2548,7 @@
       const source = getGuessPlaybackSource(opening);
       if (source?.kind === 'direct') return `<div class="ev-bw-media"><video controls preload="metadata" playsinline src="${escapeHtml(source.url)}"></video></div>`;
       if (source?.kind === 'youtube') return `<div class="ev-bw-media"><iframe loading="lazy" src="https://www.youtube.com/embed/${escapeHtml(source.videoId)}?rel=0" title="${escapeHtml(getOpeningTitle(opening))}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>`;
-      if (opening.image) return `<div class="ev-bw-media"><img class="oc-track-image" src="${escapeHtml(opening.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" /></div>`;
+      if (opening.image) return `<div class="ev-bw-media"><img class="oc-track-image"${coverPositionAttribute(opening)} src="${escapeHtml(opening.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" /></div>`;
       return '<div class="ev-bw-media">Видео недоступно</div>';
     }
 
@@ -3169,81 +3173,72 @@
             </div>
             ${concreteGroup ? `<div class="ev-bw-group-banner"><span class="ev-bw-group-kind">${escapeHtml(concreteGroup.kind)}</span><span class="ev-bw-group-value">${escapeHtml(concreteGroup.value)}</span></div>` : ''}
             ${!phaseResults ? `<div class="ev-bw-active-target"><div><div class="ev-guess-label">Флажки принадлежат</div><div class="ev-bw-answer-name" style="margin-top:7px;">${me ? `${escapeHtml(me.name)} · это ты` : 'Ты не участвуешь в этом раунде'}</div></div><div class="ev-hint">Поставить флажки за другого игрока нельзя. Один элемент не может одновременно быть твоим лучшим и худшим.</div></div>` : ''}
+            ${phaseResults ? bwRenderRoundResults(room, players, settings) : ''}
             <div class="ev-bw-opening-grid">${round.openingIds.map((id, index) => { const opening = openingsById.get(String(id)); if (!opening) return ''; const isBest = String(ownAnswer.best || '') === String(id); const isWorst = String(ownAnswer.worst || '') === String(id); const season = SEASON_LABEL[opening.season] || opening.season || '—'; return `<article class="ev-bw-opening ${isBest ? 'active-best' : ''} ${isWorst ? 'active-worst' : ''}" data-bw-opening-card="1" data-opening-id="${escapeHtml(id)}">${bwRenderMedia(opening)}<div class="ev-bw-opening-body">${phaseResults && (isBest || isWorst) ? `<div class="ev-bw-own-pick ${isBest ? 'best' : 'worst'}">${isBest ? 'Твоё лучшее' : 'Твоё худшее'}</div>` : ''}<div class="ev-bw-opening-title">${index + 1}. ${escapeHtml(getMixedOpeningTitle(opening, settings.typeFilter === 'both'))}</div><div class="ev-bw-opening-meta">${escapeHtml(opening.type || '—')} · ${escapeHtml(opening.year ?? '—')} · ${escapeHtml(season)} · ${escapeHtml((opening.studios || []).join(', ') || 'студия не указана')}</div>${!phaseResults ? `<div class="ev-bw-flags">${bwModeUses(settings,'best') ? `<button type="button" class="ev-bw-flag best ${isBest ? 'active' : ''}" data-bw-flag="best" data-opening-id="${escapeHtml(id)}" ${canAnswer ? '' : 'disabled'}>★ Моё лучшее</button>` : ''}${bwModeUses(settings,'worst') ? `<button type="button" class="ev-bw-flag worst ${isWorst ? 'active' : ''}" data-bw-flag="worst" data-opening-id="${escapeHtml(id)}" ${canAnswer ? '' : 'disabled'}>▼ Моё худшее</button>` : ''}</div>` : ''}</div></article>`; }).join('')}</div>
-            ${phaseResults ? bwRenderRoundResults(room, round, players, settings) : `<div class="ev-bw-answer-card"><div class="ev-guess-card-head"><div><h3>Твои догадки о других игроках</h3><div class="ev-hint">В списке нет тебя самого: угадывать собственные флажки не нужно.</div></div></div><div class="ev-bw-answer-list">${guessTargets.length ? guessTargets.map(player => { const answer = bestWorstDraft[player.key] || {}; return `<div class="ev-bw-answer-row"><div class="ev-bw-answer-name">${escapeHtml(player.name)}</div>${bwModeUses(settings,'best') ? `<label><span class="ev-guess-label">Его/её лучшее</span><select data-bw-answer="best" data-target-key="${escapeHtml(player.key)}" ${canAnswer ? '' : 'disabled'}>${bwAnswerOptions(round, answer.best, settings.mode === 'both' ? answer.worst : '')}</select></label>` : ''}${bwModeUses(settings,'worst') ? `<label><span class="ev-guess-label">Его/её худшее</span><select data-bw-answer="worst" data-target-key="${escapeHtml(player.key)}" ${canAnswer ? '' : 'disabled'}>${bwAnswerOptions(round, answer.worst, settings.mode === 'both' ? answer.best : '')}</select></label>` : ''}</div>`; }).join('') : '<div class="ev-guess-empty">Других игроков для угадывания нет.</div>'}</div><div class="ev-actions" style="margin-top:12px;justify-content:flex-start;"><button type="button" class="ev-btn-main" id="ev-bw-submit" ${canAnswer ? '' : 'disabled'}>${ownSubmitted ? 'Обновить ответ' : 'Готово'}</button></div><div class="ev-bw-progress-list">${players.map(player => `<span class="ev-bw-progress-user ${submittedKeys.has(player.key) ? 'done' : ''}" data-bw-progress-key="${escapeHtml(player.key)}" data-bw-progress-name="${escapeHtml(player.name)}">${submittedKeys.has(player.key) ? '✓' : '…'} ${escapeHtml(player.name)}</span>`).join('')}</div></div>`}
+            ${phaseResults ? '' : `<div class="ev-bw-answer-card"><div class="ev-guess-card-head"><div><h3>Твои догадки о других игроках</h3><div class="ev-hint">В списке нет тебя самого: угадывать собственные флажки не нужно.</div></div></div><div class="ev-bw-answer-list">${guessTargets.length ? guessTargets.map(player => { const answer = bestWorstDraft[player.key] || {}; return `<div class="ev-bw-answer-row"><div class="ev-bw-answer-name">${escapeHtml(player.name)}</div>${bwModeUses(settings,'best') ? `<label><span class="ev-guess-label">Его/её лучшее</span><select data-bw-answer="best" data-target-key="${escapeHtml(player.key)}" ${canAnswer ? '' : 'disabled'}>${bwAnswerOptions(round, answer.best, settings.mode === 'both' ? answer.worst : '')}</select></label>` : ''}${bwModeUses(settings,'worst') ? `<label><span class="ev-guess-label">Его/её худшее</span><select data-bw-answer="worst" data-target-key="${escapeHtml(player.key)}" ${canAnswer ? '' : 'disabled'}>${bwAnswerOptions(round, answer.worst, settings.mode === 'both' ? answer.best : '')}</select></label>` : ''}</div>`; }).join('') : '<div class="ev-guess-empty">Других игроков для угадывания нет.</div>'}</div><div class="ev-actions" style="margin-top:12px;justify-content:flex-start;"><button type="button" class="ev-btn-main" id="ev-bw-submit" ${canAnswer ? '' : 'disabled'}>${ownSubmitted ? 'Обновить ответ' : 'Готово'}</button></div><div class="ev-bw-progress-list">${players.map(player => `<span class="ev-bw-progress-user ${submittedKeys.has(player.key) ? 'done' : ''}" data-bw-progress-key="${escapeHtml(player.key)}" data-bw-progress-name="${escapeHtml(player.name)}">${submittedKeys.has(player.key) ? '✓' : '…'} ${escapeHtml(player.name)}</span>`).join('')}</div></div>`}
           </section>
           <div id="ev-bw-status" class="ev-status-line ${/не удалось|нужно|сначала|не выбрано|не может|поставь/i.test(bestWorstStatus) ? 'bad' : 'ok'}" ${bestWorstStatus ? '' : 'hidden'}>${escapeHtml(bestWorstStatus)}</div>
         </div>`;
       bindBestWorstRoundControls();
     }
 
-    function bwRenderRoundResults(room, round, players, settings) {
+    function bwRenderRoundResults(room, players, settings) {
       const roundIndex = Number(room.currentRound || 0);
       const truth = bwRoundTruth(room, roundIndex);
       const viewerKey = bwCurrentUserKey();
       const submissions = bwRoundSubmissions(room, roundIndex);
-      const viewerSubmission = submissions
-        .find(row => normalizeNickname(row.guesserKey || row.guesserName) === viewerKey);
-
-      const renderOtherGuesses = (player, kind) => {
-        const guessKind = kind === 'best' ? 'лучшее' : 'худшее';
-        const rows = submissions
-          .filter(row => {
-            const guesserKey = normalizeNickname(row.guesserKey || row.guesserName);
-            return guesserKey && guesserKey !== player.key && guesserKey !== viewerKey;
-          })
-          .map(row => {
-            const guessedId = String(row.answers?.[player.key]?.[kind] || '');
-            if (!guessedId) return '';
-            const guesserName = String(row.guesserName || row.guesserKey || 'Игрок').trim() || 'Игрок';
-            return `<div class="ev-bw-other-guess">${escapeHtml(guesserName)} считает, что ${guessKind} — «${escapeHtml(bwOpeningName(guessedId))}».</div>`;
-          })
-          .filter(Boolean);
-        if (!rows.length) return '';
-        return `<div class="ev-bw-other-guesses"><div class="ev-bw-other-guesses-title">Что выбрали остальные игроки</div>${rows.join('')}</div>`;
+      const keyFor = submission => normalizeNickname(submission.guesserKey || submission.guesserName);
+      const own = submissions.find(row => keyFor(row) === viewerKey);
+      const kinds = ['best', 'worst'].filter(kind => bwModeUses(settings, kind));
+      const targetRows = Object.entries(truth).flatMap(([key, choice]) => kinds.map(kind => ({
+        key,
+        label: kind === 'best' ? 'Лучшее' : 'Худшее',
+        kind,
+        name: choice.name || players.find(player => player.key === key)?.name || key,
+        actualIds: kind === 'best' ? choice.bestIds || [] : choice.worstIds || []
+      })));
+      const titleFor = id => id ? bwOpeningName(id) : '—';
+      const targetLabel = row => `${row.name} · ${row.label.toLocaleLowerCase('ru')}`;
+      const actualFor = row => row.actualIds.map(titleFor).join(' / ') || '—';
+      const answeredRows = targetRows.filter(row => row.key !== viewerKey);
+      const verdict = (answer, row) => {
+        if (!answer) return '<span class="ev-bw-recap-no-answer">Без ответа</span>';
+        return row.actualIds.includes(answer)
+          ? '<span class="ev-bw-verdict correct">✓ Угадано</span>'
+          : '<span class="ev-bw-verdict wrong">× Мимо</span>';
       };
-
-      const renderChoice = (player, own, kind, label) => {
-        const actualIds = kind === 'best' ? (own.bestIds || []) : (own.worstIds || []);
-        const actual = actualIds.map(bwOpeningName).join(' / ') || '—';
-        const otherGuesses = renderOtherGuesses(player, kind);
-        const isSelf = player.key === viewerKey;
-        if (isSelf) {
-          return `<div class="ev-bw-truth-line ${kind}"><strong>${label}:</strong> ${escapeHtml(actual)}${otherGuesses}</div>`;
-        }
-        if (!viewerSubmission) {
-          return `<div class="ev-bw-truth-line ${kind}"><strong>${label}:</strong> ${escapeHtml(actual)}<div class="ev-bw-your-choice">Ты не отвечал(а) в этом раунде.</div>${otherGuesses}</div>`;
-        }
-        const guessedId = String(viewerSubmission.answers?.[player.key]?.[kind] || '');
-        const correct = actualIds.includes(guessedId);
-        const guessed = guessedId ? bwOpeningName(guessedId) : 'вариант не выбран';
-        const wrongChoice = correct ? '' : `<div class="ev-bw-your-choice">Ты выбрал(а): «${escapeHtml(guessed)}».</div>`;
-        return `<div class="ev-bw-truth-line ${kind}"><strong>${label}:</strong> ${escapeHtml(actual)} <span class="ev-bw-verdict ${correct ? 'correct' : 'wrong'}" title="${correct ? 'Угадано правильно' : 'Угадано неправильно'}">${correct ? '✓' : '×'}</span>${wrongChoice}${otherGuesses}</div>`;
-      };
-
-      const truthHtml = players.map(player => {
-        const own = truth[player.key] || {};
-        const isSelf = player.key === viewerKey;
-        let targetScore = 0;
-        let targetMax = 0;
-        if (!isSelf) {
-          const answer = viewerSubmission?.answers?.[player.key] || {};
-          if (bwModeUses(settings, 'best')) { targetMax += 1; if ((own.bestIds || []).includes(String(answer.best || ''))) targetScore += 1; }
-          if (bwModeUses(settings, 'worst')) { targetMax += 1; if ((own.worstIds || []).includes(String(answer.worst || ''))) targetScore += 1; }
-        }
-        const scoreClass = targetScore === targetMax && targetMax ? 'perfect' : targetScore > 0 ? 'partial' : 'wrong';
-        const badge = isSelf
-          ? '<span class="ev-bw-target-score">твои флажки</span>'
-          : viewerSubmission
-            ? `<span class="ev-bw-target-score ${scoreClass}">твой результат: ${targetScore}/${targetMax}</span>`
-            : '<span class="ev-bw-target-score">без ответа</span>';
-        return `<article class="ev-bw-truth"><div class="ev-bw-truth-head"><h4>${escapeHtml(player.name)}</h4>${badge}</div>${bwModeUses(settings,'best') ? renderChoice(player, own, 'best', 'Поставил(а) как лучшее') : ''}${bwModeUses(settings,'worst') ? renderChoice(player, own, 'worst', 'Поставил(а) как худшее') : ''}</article>`;
+      const personalRows = answeredRows.map(row => {
+        const answer = String(own?.answers?.[row.key]?.[row.kind] || '');
+        return `<tr><th scope="row">${escapeHtml(targetLabel(row))}</th>
+          <td data-label="Твой ответ">${escapeHtml(titleFor(answer))}</td>
+          <td data-label="Правильный ответ">${escapeHtml(actualFor(row))}</td>
+          <td data-label="Результат">${verdict(answer, row)}</td></tr>`;
       }).join('');
-      return `<div class="ev-bw-answer-card"><div class="ev-guess-card-head"><h3>Ответы игроков</h3></div>
-        <div class="ev-bw-truth-grid">${truthHtml}</div>
-        <h3>Очки за этот раунд</h3>${bwRenderScoreboard(room, true)}
-        ${isAdmin() ? '' : '<p class="ev-hint">Ждём начала следующего раунда.</p>'}
-      </div>`;
+      const choices = targetRows.filter(row => row.key === viewerKey);
+      const personalChoices = choices.length
+        ? `<div class="ev-bw-recap-picks">${choices.map(row => `<span><strong>${row.label}:</strong> ${escapeHtml(actualFor(row))}</span>`).join('')}</div>`
+        : '';
+
+      const otherResults = submissions.filter(submission => keyFor(submission) !== viewerKey).map(submission => {
+        const key = keyFor(submission);
+        const rows = targetRows.filter(row => row.key !== key).map(row => {
+          const answer = String(submission.answers?.[row.key]?.[row.kind] || '');
+          if (!answer) return '';
+          return `<li>${escapeHtml(targetLabel(row))} · ${escapeHtml(titleFor(answer))} ${verdict(answer, row)}${row.actualIds.includes(answer) ? '' : `<span class="ev-bw-recap-no-answer">Правильно: ${escapeHtml(actualFor(row))}</span>`}</li>`;
+        }).filter(Boolean).join('');
+        if (!rows) return '';
+        return `<div><h4>${escapeHtml(submission.guesserName || key)}</h4><ul>${rows}</ul></div>`;
+      }).filter(Boolean).join('');
+
+      const score = own ? bwSubmissionScore(room, roundIndex, own, settings) : null;
+      const scoreText = score?.max ? `Угадано ${score.score} из ${score.max}` : 'В этом раунде у тебя нет результата';
+      return `<section class="ev-bw-answer-card ev-bw-round-recap" aria-label="Итоги раунда">
+        <h3>${scoreText}</h3>
+        ${personalChoices}
+        ${personalRows ? `<table class="ev-bw-recap-table"><thead><tr><th scope="col">Игрок и выбор</th><th scope="col">Твой ответ</th><th scope="col">Правильный ответ</th><th scope="col">Результат</th></tr></thead><tbody>${personalRows}</tbody></table>` : ''}
+        ${otherResults ? `<details class="ev-bw-recap-others"><summary>Ответы остальных игроков</summary>${otherResults}</details>` : ''}
+        <details class="ev-bw-recap-others"><summary>Очки всех игроков</summary>${bwRenderScoreboard(room, true)}</details>
+      </section>`;
     }
 
     function bindBestWorstRoundControls() {
@@ -4001,7 +3996,7 @@
       const fallback = safeUrl(opening?.fallbackImage);
       if (!primary && !fallback) return '<div class="ev-who-secret">♪</div>';
       const src = primary || fallback;
-      return `<img class="oc-track-image" src="${escapeHtml(src)}" data-fallback="${escapeHtml(fallback && fallback !== src ? fallback : '')}" alt="${escapeHtml(alt || getOpeningTitle(opening))}">`;
+      return `<img class="oc-track-image"${coverPositionAttribute(opening)} src="${escapeHtml(src)}" data-fallback="${escapeHtml(fallback && fallback !== src ? fallback : '')}" alt="${escapeHtml(alt || getOpeningTitle(opening))}">`;
     }
 
     document.addEventListener('error', event => {
@@ -5184,7 +5179,7 @@
 
     function renderGuessResultCard(opening, index) {
       const image = opening.image
-        ? `<img class="oc-track-image" src="${escapeHtml(opening.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`
+        ? `<img class="oc-track-image"${coverPositionAttribute(opening)} src="${escapeHtml(opening.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" />`
         : escapeHtml(opening.type || 'OP');
       const season = SEASON_LABEL[opening.season] || opening.season || 'сезон не указан';
       const studio = (opening.studios || []).slice(0, 2).join(', ') || 'студия не указана';
@@ -7147,7 +7142,7 @@
         const opening = openingsById.get(String(row.id));
         const active = selectedSet.has(String(row.id));
         const selectedIndex = selected.indexOf(String(row.id));
-        const img = opening?.image ? `<img class="oc-track-image" src="${escapeHtml(opening.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : 'OP';
+        const img = opening?.image ? `<img class="oc-track-image"${coverPositionAttribute(opening)} src="${escapeHtml(opening.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : 'OP';
         const countText = Number(row.count) ? `${row.count} оценок` : 'оценок нет';
         return `
           <button type="button" class="ev-egortos-card ${active ? 'active' : ''}" data-egortos-card="${escapeHtml(row.id)}" title="Выбрать ${escapeHtml(row.title)}">
@@ -7470,7 +7465,7 @@
 
     function renderEventTrackIdentity(opening, idx, detail = '') {
       const rankClass = idx === 0 ? 'gold' : idx === 1 ? 'silver' : idx === 2 ? 'bronze' : '';
-      const img = opening.image ? `<img class="oc-track-image" src="${escapeHtml(opening.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : escapeHtml(opening.type || 'OP');
+      const img = opening.image ? `<img class="oc-track-image"${coverPositionAttribute(opening)} src="${escapeHtml(opening.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : escapeHtml(opening.type || 'OP');
       const thumb = opening.link
         ? `<a class="ev-thumb-link" href="${escapeHtml(opening.link)}" target="_blank" rel="noopener noreferrer" title="Открыть видео"><div class="oc-season-thumb">${img}</div></a>`
         : `<div class="oc-season-thumb">${img}</div>`;

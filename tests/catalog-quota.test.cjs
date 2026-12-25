@@ -84,7 +84,8 @@ function watchers({ admin = false, rows = [{id:'a'}, {id:'b'}], deferred } = {})
   const db={watchManualRanks:()=>{profileReads.push('all');},watchManualRanksForUsers:names=>{profileReads.push(plain(names));}};
   profileCtx.ensureProfileWatcher('manualRanks',db,()=>{}); assert.deepEqual(profileReads[0],['Tester']);
   profileCtx.activeTab='profile'; profileCtx.ensureProfileWatcher('manualRanks',db,()=>{}); assert.deepEqual(profileReads[1],['Viewed']);
-  profileCtx.activeTab='top100'; profileCtx.ensureProfileWatcher('manualRanks',db,()=>{}); assert.equal(profileReads[2],'all');
+  profileCtx.activeTab='top100'; profileCtx.ensureProfileWatcher('manualRanks',db,()=>{}); assert.deepEqual(profileReads[2],['Tester']);
+  profileCtx.activeTab='discovery'; profileCtx.ensureProfileWatcher('manualRanks',db,()=>{}); assert.equal(profileReads[3],'all');
   // The shared catalog source overlays recent edits once per page.
   const updates = [];
   const publicWindow = {

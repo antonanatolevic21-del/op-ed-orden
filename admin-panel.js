@@ -40,6 +40,7 @@
     sameSongTitle: 'Общее название песни',
     image: 'Основная картинка',
     fallbackImage: 'Запасная картинка',
+    coverPositionY: 'Высота кадрирования',
     link: 'Видео',
     notes: 'Заметки',
     isChinese: 'Китайский OP/ED',

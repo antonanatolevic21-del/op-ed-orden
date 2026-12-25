@@ -1,3 +1,5 @@
+import { normalizeCoverPosition } from './track-cover-position.js?v=1';
+
 const tileWidth = 144;
 const tileHeight = 81;
 const gap = 6;
@@ -33,11 +35,11 @@ async function loadTile(sources) {
   return null;
 }
 
-function drawCover(context, image, x, y) {
+function drawCover(context, image, x, y, coverPositionY) {
   const scale = Math.max(tileWidth / image.naturalWidth, tileHeight / image.naturalHeight);
   const width = tileWidth / scale;
   const height = tileHeight / scale;
-  context.drawImage(image, (image.naturalWidth - width) / 2, (image.naturalHeight - height) / 2,
+  context.drawImage(image, (image.naturalWidth - width) / 2, (image.naturalHeight - height) * coverPositionY / 100,
     width, height, x, y, tileWidth, tileHeight);
 }
 
@@ -49,7 +51,7 @@ export async function downloadTierImage(board, { title, author, filename, entryF
       const entry = entryFor(card.dataset.id);
       const thumb = card.querySelector('img');
       const sources = [...new Set([thumb?.dataset.fallback, thumb?.currentSrc, thumb?.getAttribute('src'), ...(entry?.sources || [])].filter(Boolean))];
-      return { title: card.title, type: entry?.type || '', sources, image: null };
+      return { title: card.title, type: entry?.type || '', coverPositionY: normalizeCoverPosition(entry?.coverPositionY), sources, image: null };
     });
     return {
       label: label.firstElementChild.textContent.trim(),
@@ -102,7 +104,7 @@ export async function downloadTierImage(board, { title, author, filename, entryF
       const tileX = start + gap + index % columns * (tileWidth + gap);
       const tileY = y + gap + Math.floor(index / columns) * (tileHeight + gap);
       if (card.image) {
-        drawCover(context, card.image, tileX, tileY);
+        drawCover(context, card.image, tileX, tileY, card.coverPositionY);
       } else {
         context.fillStyle = '#2c2340';
         context.fillRect(tileX, tileY, tileWidth, tileHeight);

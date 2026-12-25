@@ -179,7 +179,8 @@
 				const sourceWidth = imageWidth / scale;
 				const sourceHeight = imageHeight / scale;
 				const sourceX = (image.width - sourceWidth) / 2;
-				const sourceY = (image.height - sourceHeight) / 2;
+				const position = window.OC_APP_BRIDGE?.coverPosition?.(item.coverPositionY) ?? 50;
+				const sourceY = (image.height - sourceHeight) * position / 100;
 				try { context.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, imageX, imageY, imageWidth, imageHeight); }
 				catch (_) {}
 			}
@@ -254,7 +255,7 @@
 				const item = sourceItems[index];
 				if (!item) return null;
 				const entry = catalog.get(item.id);
-				return { ...item, original: clean(entry?.image), fallback: clean(entry?.fallbackImage) || item.fallback };
+				return { ...item, original: clean(entry?.image), fallback: clean(entry?.fallbackImage) || item.fallback, coverPositionY: entry?.coverPositionY };
 			});
 			if (document.fonts) {
 				await Promise.allSettled([

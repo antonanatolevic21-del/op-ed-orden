@@ -1,3 +1,4 @@
+import { normalizeCoverPosition } from './track-cover-position.js?v=1';
     import { initializeApp, getApp, getApps } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js";
     import {
       getFirestore,
@@ -318,6 +319,7 @@
         isShortened: Boolean(opening.isShortened || opening.shortened || opening.isShort || opening.short || opening.shortOpening || opening.shortenedOpening),
         updatedAt: serverTimestamp()
       };
+      if (opening.coverPositionY !== undefined) payload.coverPositionY = normalizeCoverPosition(opening.coverPositionY);
       if (includeCreatedFields) {
         payload.createdBy = String(opening.createdBy || "").trim();
         payload.createdAt = serverTimestamp();
@@ -788,7 +790,7 @@
     const JOURNAL_FIELDS = [
       "title", "type", "year", "season", "studios", "directors", "performers",
       "franchises", "alternativeTitles", "sameSongGroupId", "sameSongTitle",
-      "image", "fallbackImage", "link", "notes", "isChinese", "isMovie", "isShortened",
+      "image", "fallbackImage", "coverPositionY", "link", "notes", "isChinese", "isMovie", "isShortened",
       "uncertainPerformer", "uncertainDirector", "uncertainImage"
     ];
 
