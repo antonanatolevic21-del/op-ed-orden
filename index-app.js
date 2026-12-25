@@ -6484,6 +6484,7 @@
       const groupRows = (getKeys, rows) => collectStatsGroups(entry => new Set(getKeys(entry)), rows);
 
       return {
+        studios: groupRows(e => e.studios || [], rated),
         opStudios: groupRows(e => e.studios || [], opRated),
         edStudios: groupRows(e => e.studios || [], edRated),
         topDirectors: groupRows(e => e.directors || [], rated),
@@ -6548,7 +6549,8 @@
     function renderProfileStats(stats, user) {
       renderCategoryStats($('#oc-profile-stats'), [
         ['Исполнители', stats.topPerformers], ['Исполнители по песне', stats.topSongPerformers],
-        ['Режиссёры', stats.topDirectors], ['Студии OP', stats.opStudios], ['Студии ED', stats.edStudios],
+        ['Режиссёры', stats.topDirectors], ['Студии OP и ED', stats.studios],
+        ['Студии OP', stats.opStudios], ['Студии ED', stats.edStudios],
         ['Франшизы OP', stats.opFranchises], ['Франшизы ED', stats.edFranchises],
         ['Сезоны', stats.topSeasonYears], ['Сезоны ED', stats.topEdSeasonYears]
       ], { scope: user });
@@ -7694,8 +7696,15 @@
         if (section.open) update();
         else stopTop();
       });
-      previous.addEventListener('click', () => { if (page > 0) { page -= 1; update(); } });
-      next.addEventListener('click', () => { if ((page + 1) * pageSize < (rows?.length || 0)) { page += 1; update(); } });
+      const changePage = step => {
+        const target = page + step;
+        if (target < 0 || target * pageSize >= (rows?.length || 0)) return;
+        page = target;
+        list.scrollTop = 0;
+        update();
+      };
+      previous.addEventListener('click', () => changePage(-1));
+      next.addEventListener('click', () => changePage(1));
       return {
         setRows(ratings) {
           rows = cardCommentRows(entry, ratings);
@@ -7829,51 +7838,55 @@
       const queuedForLater = rateLaterIdsFor().includes(String(entry.id));
       openingModal.classList.remove('hidden');
       openingModal.innerHTML = `<div class="oc-eval-modal oc-opening-detail-modal" data-entry-id="${escapeHtml(entry.id)}">
-        <div class="oc-opening-content">
-          ${imageHtml}
-          <div class="oc-eval-top">
-            <div class="oc-opening-title-block">
-              <h2 class="oc-eval-title" id="oc-card-title">${escapeHtml(entry.title)}</h2>
-              <div class="oc-eval-progress">${escapeHtml(progressText)}</div>
+        <div class="oc-opening-body">
+          <div class="oc-opening-content">
+            ${imageHtml}
+            <div class="oc-eval-top">
+              <div class="oc-opening-title-block">
+                <h2 class="oc-eval-title" id="oc-card-title">${escapeHtml(entry.title)}</h2>
+                <div class="oc-eval-progress">${escapeHtml(progressText)}</div>
+              </div>
+              <button type="button" class="oc-eval-close" data-modal-close="1">Закрыть</button>
             </div>
-            <button type="button" class="oc-eval-close" data-modal-close="1">Закрыть</button>
+            <div class="oc-opening-info-panel">
+              <div class="oc-detail-grid">${detailRows}</div>
+              ${entry.notes ? `<div class="oc-notes">${escapeHtml(entry.notes)}</div>` : ''}
+            </div>
+            <div class="oc-opening-score-strip"><div class="oc-detail-grid">${scoreRows}</div></div>
           </div>
-          <div class="oc-opening-info-panel">
-            <div class="oc-detail-grid">${detailRows}</div>
-            ${entry.notes ? `<div class="oc-notes">${escapeHtml(entry.notes)}</div>` : ''}
+          <div class="oc-opening-rate-panel">
+            <div class="oc-opening-rate-heading">
+              <label for="oc-card-score">Твоя оценка</label>
+              <input id="oc-card-score" type="number" min="${bounds.min}" max="${bounds.max}" step="${bounds.step}" value="${savedScore}" />
+            </div>
+            <div class="oc-eval-grid">
+              <input id="oc-card-range" aria-label="Шкала оценки" type="range" min="${bounds.min}" max="${bounds.max}" step="${bounds.step}" value="${savedScore}" />
+              ${detailedRatingMarkup(entry, 'oc-card', mySongScore, myVisualScore)}
+              <div class="oc-card-comment-field">${ratingCommentFields('oc-card', myComment, 2)}</div>
+            </div>
+            <div class="oc-opening-rate-actions">
+              <button type="button" class="oc-addbtn" data-card-action="save-rating">Сохранить оценку</button>
+              <button type="button" class="oc-secondary-btn oc-top-candidate-btn${candidateActive ? ' active' : ''}" data-card-action="toggle-candidate" aria-pressed="${candidateActive}">${candidateActive ? 'Кандидат в топ‑100 ✓' : 'Кандидат в топ‑100'}</button>
+              <button type="button" class="oc-secondary-btn${queuedForLater ? ' active' : ''}" data-card-action="toggle-rate-later" aria-pressed="${queuedForLater}">${queuedForLater ? 'Оценить позже ✓' : 'Оценить позже'}</button>
+              ${hasAnyMyRating ? `<button type="button" class="oc-secondary-btn oc-rerate-flag${rerateActive ? ' active' : ''}" data-card-action="toggle-rerate" aria-pressed="${rerateActive}">${rerateActive ? '⚑ На переоценке ✓' : '⚐ На переоценку'}</button>` : ''}
+              ${hasAnyMyRating ? '<button type="button" class="oc-secondary-btn" data-card-action="delete-rating">Удалить оценку</button>' : ''}
+            </div>
           </div>
-          <div class="oc-opening-score-strip"><div class="oc-detail-grid">${scoreRows}</div></div>
+        </div>
+        <div class="oc-opening-feedback">
           <div class="oc-opening-user-votes" aria-label="Оценки пользователей">
             <div class="oc-votes">${cardVotesMarkup(entry, detailSettings)}</div>
           </div>
+          <details class="oc-opening-comments">
+            <summary>Комментарии пользователей<small data-comment-count></small></summary>
+            <div class="oc-opening-comment-list" data-comment-list tabindex="0" role="region" aria-label="Список комментариев"></div>
+            <nav class="oc-opening-comment-pages" aria-label="Страницы комментариев" data-comment-pages hidden>
+              <button type="button" class="oc-secondary-btn" data-comment-prev>Новее</button>
+              <span data-comment-page-label aria-live="polite"></span>
+              <button type="button" class="oc-secondary-btn" data-comment-next>Старее</button>
+            </nav>
+          </details>
         </div>
-        <div class="oc-opening-rate-panel">
-          <div class="oc-opening-rate-heading">
-            <label for="oc-card-score">Твоя оценка</label>
-            <input id="oc-card-score" type="number" min="${bounds.min}" max="${bounds.max}" step="${bounds.step}" value="${savedScore}" />
-          </div>
-          <div class="oc-eval-grid">
-            <input id="oc-card-range" aria-label="Шкала оценки" type="range" min="${bounds.min}" max="${bounds.max}" step="${bounds.step}" value="${savedScore}" />
-            ${detailedRatingMarkup(entry, 'oc-card', mySongScore, myVisualScore)}
-            <div class="oc-card-comment-field">${ratingCommentFields('oc-card', myComment, 2)}</div>
-          </div>
-          <div class="oc-opening-rate-actions">
-            <button type="button" class="oc-addbtn" data-card-action="save-rating">Сохранить оценку</button>
-            <button type="button" class="oc-secondary-btn oc-top-candidate-btn${candidateActive ? ' active' : ''}" data-card-action="toggle-candidate" aria-pressed="${candidateActive}">${candidateActive ? 'Кандидат в топ‑100 ✓' : 'Кандидат в топ‑100'}</button>
-            <button type="button" class="oc-secondary-btn${queuedForLater ? ' active' : ''}" data-card-action="toggle-rate-later" aria-pressed="${queuedForLater}">${queuedForLater ? 'Оценить позже ✓' : 'Оценить позже'}</button>
-            ${hasAnyMyRating ? `<button type="button" class="oc-secondary-btn oc-rerate-flag${rerateActive ? ' active' : ''}" data-card-action="toggle-rerate" aria-pressed="${rerateActive}">${rerateActive ? '⚑ На переоценке ✓' : '⚐ На переоценку'}</button>` : ''}
-            ${hasAnyMyRating ? '<button type="button" class="oc-secondary-btn" data-card-action="delete-rating">Удалить оценку</button>' : ''}
-          </div>
-        </div>
-        <details class="oc-opening-comments">
-          <summary>Комментарии пользователей<small data-comment-count></small></summary>
-          <div class="oc-opening-comment-list" data-comment-list></div>
-          <nav class="oc-opening-comment-pages" aria-label="Страницы комментариев" data-comment-pages hidden>
-            <button type="button" class="oc-secondary-btn" data-comment-prev>Новее</button>
-            <span data-comment-page-label aria-live="polite"></span>
-            <button type="button" class="oc-secondary-btn" data-comment-next>Старее</button>
-          </nav>
-        </details>
       </div>`;
 
       startCardRatings(entry, detailSettings);

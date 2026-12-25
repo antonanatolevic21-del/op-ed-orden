@@ -110,12 +110,17 @@
 #oc-season-list .oc-season-op-list .season-card .oc-name { font-size: clamp(16px, 2vw, 23px); }
 #oc-season-list .oc-season-op-list .season-card :is(.oc-meta, .oc-season-score-sub) { color: #d3cada; }
 
-#oc-opening-modal { padding-inline: 0; }
+#oc-opening-modal { --oc-opening-gutter: clamp(4px, 2vh, 20px); padding: var(--oc-opening-gutter) 0; }
 #oc-opening-modal .oc-opening-detail-modal {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(265px, .37fr); gap: 16px;
+  display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 12px;
   box-sizing: border-box; width: 100%; min-width: 0; padding: clamp(12px, 1.65vw, 22px);
-  align-content: start; align-items: start; background: #110e18;
+  max-height: calc(100dvh - 2 * var(--oc-opening-gutter)); overflow: hidden; background: #110e18;
 }
+#oc-opening-modal .oc-opening-body {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(265px, .37fr); gap: 16px;
+  align-content: start; align-items: start; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain;
+}
+#oc-opening-modal .oc-opening-feedback { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 #oc-opening-modal .oc-opening-content { display: grid; gap: 12px; min-width: 0; }
 #oc-opening-modal .oc-opening-content > * { margin: 0; }
 #oc-opening-modal .oc-eval-top { display: flex; flex-direction: row; align-items: start; }
@@ -132,11 +137,16 @@
 #oc-opening-modal .oc-opening-content .oc-detail-label { color: #b6adc0; font: inherit; font-size: 11px; text-transform: none; letter-spacing: normal; }
 #oc-opening-modal .oc-opening-score-strip .oc-detail-grid { grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr)); gap: 9px; }
 #oc-opening-modal .oc-opening-score-strip .oc-detail-value { font-size: 19px; margin-bottom: 5px; }
+#oc-opening-modal .oc-opening-user-votes { margin: 0; max-height: min(112px, 21dvh); overflow: auto; overscroll-behavior: contain; }
+#oc-opening-modal .oc-opening-user-votes .oc-votes { margin: 0; }
 #oc-opening-modal .oc-opening-user-votes .oc-chip { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; background: #191525; }
-#oc-opening-modal .oc-opening-comments { grid-column: 1 / -1; min-width: 0; }
+#oc-opening-modal .oc-opening-comments { min-width: 0; }
 #oc-opening-modal .oc-opening-comments > summary { cursor: pointer; padding: 12px 14px; font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
 #oc-opening-modal .oc-opening-comments > summary small { color: #b6adc0; font-size: inherit; font-weight: 400; }
-#oc-opening-modal .oc-opening-comment-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 0 12px 12px; }
+#oc-opening-modal .oc-opening-comment-list {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 0 12px 12px;
+  max-height: min(350px, 34dvh); overflow: auto; overscroll-behavior: contain;
+}
 #oc-opening-modal .oc-opening-comment { padding: 10px 12px; border: 1px solid #39304b; border-radius: 8px; background: #110e18; }
 #oc-opening-modal .oc-opening-comment-author,
 #oc-opening-modal .oc-opening-comment-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; overflow-wrap: anywhere; }
@@ -208,13 +218,11 @@
 
 @media (max-width: 800px) {
   #opedchart-root .oc-home-collection-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
-  #oc-opening-modal .oc-opening-detail-modal { grid-template-columns: minmax(0, 1fr); }
+  #oc-opening-modal .oc-opening-body { grid-template-columns: minmax(0, 1fr); }
   #oc-opening-modal .oc-opening-rate-panel { position: static; grid-row: 3; }
   #oc-opening-modal .oc-opening-content { display: contents; }
   #oc-opening-modal .oc-opening-content .oc-opening-info-panel { grid-row: 4; }
   #oc-opening-modal .oc-opening-content .oc-opening-score-strip { grid-row: 5; }
-  #oc-opening-modal .oc-opening-content .oc-opening-user-votes { grid-row: 6; }
-  #oc-opening-modal .oc-opening-comments { grid-row: 7; }
 }
 @media (max-width: 620px) {
   #oc-opening-modal .oc-opening-info-panel .oc-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -229,6 +237,9 @@
 #ev-guess-game img.oc-track-image { object-fit: cover; object-position: center var(--oc-cover-y, 50%); }
 #oc-opening-modal .oc-opening-content :is(.oc-video-cover, .oc-opening-plain-image) {
   width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; object-position: center var(--oc-cover-y, 50%);
+}
+#oc-opening-modal .oc-opening-content > :is(.oc-video-cover, .oc-opening-plain-image, .oc-video-frame) {
+  max-width: min(100%, 74dvh, 850px); justify-self: center;
 }
 #oc-season-list .oc-season-op-list .season-card > :is(.oc-image-link, .oc-season-thumb) {
   height: auto; aspect-ratio: 16 / 9; align-self: start;
