@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const source=fs.readFileSync(path.join(__dirname,'../catalog-store.js'),'utf8');
 async function load(average) {
  let calls=0;
- const ctx=vm.createContext({window:{},console,Date,fetch:async(url)=>{
+ const ctx=vm.createContext({window:{},console,Date,AbortController,setTimeout,clearTimeout,fetch:async(url)=>{
   calls++;
   return {ok:true,json:async()=>url.includes('rating-aggregates')?average:{generatedAt:1,rows:[{id:'rated'},{id:'none',ratingCount:99}]}};
  }});

@@ -58,8 +58,12 @@
     let authenticatedUid = '';
     let avatarsMap = {};
     let ratingScale = 'int'; // 'int', 'half' or personal 'five'
-    let accessLevel = sessionStorage.getItem(ACCESS_KEY) || '';
-    let catalogView = localStorage.getItem(CATALOG_VIEW_KEY) === 'compact' ? 'compact' : 'detailed';
+    let accessLevel = '';
+    let catalogView = 'detailed';
+    try {
+      accessLevel = sessionStorage.getItem(ACCESS_KEY) || '';
+      if (localStorage.getItem(CATALOG_VIEW_KEY) === 'compact') catalogView = 'compact';
+    } catch (_) {}
     const FILTER_DEFAULTS = { search: '', type: '', fromYear: '', fromSeason: 'winter', toYear: '', toSeason: 'fall', scoreCmp: '', scoreValue: '', missingOnly: false, hideChinese: true, hideMovie: true, hideShortened: true, studios: [], directors: [], performers: [], franchises: [] };
     const cloneFilterState = source => ({ ...source, studios: [...(source.studios || [])], directors: [...(source.directors || [])], performers: [...(source.performers || [])], franchises: [...(source.franchises || [])] });
     function loadFilterState(key) {
@@ -2866,7 +2870,7 @@
     }
 
     function avatarFor(name) {
-      return avatarsMap[name] || (name === 'Иван' ? '🐺' : '🙂');
+      return avatarsMap[name] || profileDirectoryAvatars.get(manualUserSafeKey(name)) || (name === 'Иван' ? '🐺' : '🙂');
     }
 
 
@@ -2912,14 +2916,20 @@
     let ratingsUserKey = '';
     let ratingsScopeGeneration = 0;
     let profileNicknameDirectory = [];
+    const profileDirectoryAvatars = new Map();
     let profileNicknameDirectoryLoading = null;
     let profileNicknameDirectoryReady = false;
     function loadProfileNicknameDirectory() {
-      if (profileNicknameDirectoryReady || profileNicknameDirectoryLoading || !firebaseDbInstance?.listProfileNicknames) return;
-      profileNicknameDirectoryLoading = firebaseDbInstance.listProfileNicknames().then(names => {
+      if (profileNicknameDirectoryReady || profileNicknameDirectoryLoading || !firebaseDbInstance?.listProfileDirectory) return;
+      profileNicknameDirectoryLoading = firebaseDbInstance.listProfileDirectory().then(profiles => {
+        const names = profiles.map(row => row.nickname);
+        profiles.forEach(row => {
+          if (row.avatar) profileDirectoryAvatars.set(manualUserSafeKey(row.nickname), row.avatar);
+        });
         profileNicknameDirectory = names;
         window.OC_PROFILE_NICKNAMES = names;
-        dispatchAppEvent('oped:profile-nicknames-updated', { names });
+        window.OC_PROFILE_DIRECTORY = profiles;
+        dispatchAppEvent('oped:profile-nicknames-updated', { names, profiles });
         profileNicknameDirectoryReady = true;
         populateProfileUsers(true);
         publishAppData('profile-nicknames-loaded');
@@ -3222,11 +3232,11 @@
         runWhenBrowserIsIdle(() => {
           void syncRouteDataSubscriptions(activeTab);
         });
-      } catch (e) {
-        console.error(e);
-        setStatus('Не удалось подключиться. Обновите страницу.', true);
-        entries = [];
-        populateFilterOptions();
+      } catch (error) {
+        console.error(error);
+        if (activeTab !== 'chart' || !entries.length) {
+          setStatus('Не удалось подключиться. Обновите страницу.', true);
+        }
         render();
       }
     }
@@ -3504,7 +3514,7 @@
       const currentOptionsKey = profileUserSelect.getAttribute('data-options-key') || '';
       const nextOptionsKey = key + '|' + names.join('¦');
       if (force || currentOptionsKey !== nextOptionsKey) {
-        profileUserSelect.innerHTML = names.map(n => `<option value="${escapeHtml(n)}">${avatarFor(n)} ${escapeHtml(n)}</option>`).join('');
+        profileUserSelect.innerHTML = names.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(avatarFor(n))} ${escapeHtml(n)}</option>`).join('');
         profileUserSelect.setAttribute('data-options-key', nextOptionsKey);
       }
       let next = prev && names.includes(prev) ? prev : (myName && names.includes(myName) ? myName : names[0]);
@@ -7486,12 +7496,15 @@
       ].join('');
     }
 
-    function cardVotesMarkup(entry, detailSettings) {
+    function cardVotesMarkup(entry, detailSettings, voterProfiles = new Map(), voterIdentities = new Map()) {
       const votes = Object.entries(entry.scores || {}).sort((a,b) => Number(b[1]) - Number(a[1]));
       const voteAvatar = voter => {
-        const image = profileImage(dailyProfileFor(voter)?.avatarImage);
-        return image ? `<img class="oc-vote-avatar" src="${escapeHtml(image)}" alt="" loading="lazy">`
-          : `<span class="oc-vote-avatar" aria-hidden="true">${escapeHtml(avatarFor(voter))}</span>`;
+        const identity = voterIdentities.get(voter);
+        const profile = voterProfiles.get(identity?.key || manualUserSafeKey(voter)) || dailyProfileFor(voter);
+        const image = profileImage(profile?.avatarImage);
+        const emoji = profile?.avatar || identity?.avatar || avatarFor(voter);
+        return image ? `<img class="oc-vote-avatar" src="${escapeHtml(image)}" alt="" loading="lazy" decoding="async">`
+          : `<span class="oc-vote-avatar" aria-hidden="true">${escapeHtml(emoji)}</span>`;
       };
       return votes.length ? votes.map(([voter, val]) => `<span class="oc-chip${voter === myName ? ' mine' : ''}">${voteAvatar(voter)} ${escapeHtml(voter)}: ${formatScore(val)}${detailSettings.enabled && songScoreFor(entry, voter) !== null ? ' · ' + escapeHtml(detailSettings.songLabel.toLowerCase()) + ' ' + formatScore(songScoreFor(entry, voter)) : ''}${detailSettings.enabled && visualScoreFor(entry, voter) !== null ? ' · ' + escapeHtml(detailSettings.visualLabel.toLowerCase()) + ' ' + formatScore(visualScoreFor(entry, voter)) : ''}</span>`).join('') : '<span class="oc-chip">оценок пока нет</span>';
     }
@@ -7507,16 +7520,26 @@
 
     function startCardRatings(entry, detailSettings) {
       stopCardRatings();
-      if (!window.OPED_DB?.watchRatingsForOpening) return;
+      const db = window.OPED_DB;
+      if (!db?.watchRatingsForOpening) return;
       const generation = cardRatingsGeneration;
       const current = () => generation === cardRatingsGeneration
         && !openingModal.classList.contains('hidden')
         && openingModal.querySelector('[data-entry-id]')?.dataset.entryId === String(entry.id);
       const votes = openingModal.querySelector('.oc-votes');
       if (votes) votes.innerHTML = '<span class="oc-chip">Загружаем оценки пользователей…</span>';
-      stopCardRatingsWatcher = window.OPED_DB.watchRatingsForOpening(entry.id, rows => {
+      let stopVoterProfiles = null;
+      let voterKeys = '';
+      let voterProfiles = new Map();
+      let voterIdentities = new Map();
+      let publicEntry = null;
+      const renderVotes = () => {
+        if (current() && votes && publicEntry) votes.innerHTML = cardVotesMarkup(publicEntry, detailSettings, voterProfiles, voterIdentities);
+      };
+      const stopRatings = db.watchRatingsForOpening(entry.id, rows => {
         if (!current()) return;
-        const publicEntry = { ...entry, scores: {}, songScores: {}, visualScores: {} };
+        publicEntry = { ...entry, scores: Object.create(null), songScores: Object.create(null), visualScores: Object.create(null) };
+        voterIdentities = new Map();
         rows.forEach(row => {
           const nickname = String(row.nickname || row.nicknameKey || '').trim();
           if (!nickname) return;
@@ -7524,19 +7547,44 @@
             const value = normalizeOptionalNumber(row[source]);
             if (Number.isFinite(value)) publicEntry[field][nickname] = value;
           }
+          if (Number.isFinite(normalizeOptionalNumber(row.score))) {
+            voterIdentities.set(nickname, {
+              key: manualUserSafeKey(row.nicknameKey || nickname),
+              avatar: String(row.avatar || '').trim()
+            });
+          }
         });
         const count = openingModal.querySelector('[data-opening-rating-count]');
         if (count) count.textContent = ratingCount(publicEntry.scores);
-        const list = openingModal.querySelector('.oc-votes');
-        if (list) list.innerHTML = cardVotesMarkup(publicEntry, detailSettings);
         const strip = openingModal.querySelector('.oc-opening-score-strip .oc-detail-grid');
         if (strip) strip.innerHTML = cardScoreRowsMarkup(publicEntry, detailSettings);
+
+        const keys = [...new Set([...voterIdentities.values()].map(voter => voter.key).filter(Boolean))].sort();
+        const signature = JSON.stringify(keys);
+        if (signature !== voterKeys) {
+          stopVoterProfiles?.();
+          voterKeys = signature;
+          voterProfiles = new Map(keys.filter(key => voterProfiles.has(key)).map(key => [key, voterProfiles.get(key)]));
+          stopVoterProfiles = keys.length ? db.watchUserProfilesForUsers?.(keys, profiles => {
+            if (!current() || signature !== voterKeys) return;
+            voterProfiles = new Map(profiles.map(profile => [manualUserSafeKey(profile.id || profile.nicknameKey || profile.nickname), profile]));
+            renderVotes();
+          }) : null;
+        }
+        renderVotes();
       }, error => {
         if (!current()) return;
+        publicEntry = null;
+        stopVoterProfiles?.();
+        stopVoterProfiles = null;
+        voterKeys = '';
         console.error('Track public ratings load failed', error);
-        const list = openingModal.querySelector('.oc-votes');
-        if (list) list.innerHTML = '<span class="oc-chip">Не удалось загрузить оценки пользователей. Попробуй открыть карточку ещё раз.</span>';
+        if (votes) votes.innerHTML = '<span class="oc-chip">Не удалось загрузить оценки пользователей. Попробуй открыть карточку ещё раз.</span>';
       });
+      stopCardRatingsWatcher = () => {
+        stopRatings();
+        stopVoterProfiles?.();
+      };
     }
 
     function openCardModal(id) {
@@ -7564,6 +7612,8 @@
       const savedScore = myPublicScore !== null ? clampOpeningModalScore(myPublicScore) : 5;
       const hasAnyMyRating = myPublicScore !== null || mySongScore !== null || myVisualScore !== null;
       const rerateActive = rerateIdsFor(myName).includes(String(entry.id));
+      const candidateActive = Boolean(window.OC_APP_BRIDGE?.isTopCandidate?.(entry.id, entry.type));
+      const queuedForLater = rateLaterIdsFor().includes(String(entry.id));
       openingModal.classList.remove('hidden');
       openingModal.innerHTML = `<div class="oc-eval-modal oc-opening-detail-modal" data-entry-id="${escapeHtml(entry.id)}">
         <div class="oc-opening-content">
@@ -7592,12 +7642,15 @@
           <div class="oc-eval-grid">
             <input id="oc-card-range" aria-label="Шкала оценки" type="range" min="${bounds.min}" max="${bounds.max}" step="${bounds.step}" value="${savedScore}" />
             ${detailedRatingMarkup(entry, 'oc-card', mySongScore, myVisualScore)}
-            <textarea id="oc-card-comment" class="oc-card-comment" aria-label="Комментарий к оценке" maxlength="1000" rows="1" placeholder="Добавить комментарий">${escapeHtml(myComment || '')}</textarea>
+            <label class="oc-card-comment-field">Комментарий
+              <textarea id="oc-card-comment" class="oc-card-comment" maxlength="1000" rows="2">${escapeHtml(myComment || '')}</textarea>
+            </label>
           </div>
           <div class="oc-opening-rate-actions">
             <button type="button" class="oc-addbtn" data-card-action="save-rating">Сохранить оценку</button>
+            <button type="button" class="oc-secondary-btn oc-top-candidate-btn${candidateActive ? ' active' : ''}" data-card-action="toggle-candidate" aria-pressed="${candidateActive}">${candidateActive ? 'Кандидат в топ‑100 ✓' : 'Кандидат в топ‑100'}</button>
+            <button type="button" class="oc-secondary-btn${queuedForLater ? ' active' : ''}" data-card-action="toggle-rate-later" aria-pressed="${queuedForLater}">${queuedForLater ? 'Оценить позже ✓' : 'Оценить позже'}</button>
             ${hasAnyMyRating ? `<button type="button" class="oc-secondary-btn oc-rerate-flag${rerateActive ? ' active' : ''}" data-card-action="toggle-rerate" aria-pressed="${rerateActive}">${rerateActive ? '⚑ На переоценке ✓' : '⚐ На переоценку'}</button>` : ''}
-            <button type="button" class="oc-secondary-btn oc-top-candidate-btn${window.OC_APP_BRIDGE?.isTopCandidate?.(entry.id, entry.type) ? ' active' : ''}" data-card-action="toggle-candidate">${window.OC_APP_BRIDGE?.isTopCandidate?.(entry.id, entry.type) ? 'Кандидат в топ‑100 ✓' : 'Кандидат в топ‑100'}</button>
             ${hasAnyMyRating ? '<button type="button" class="oc-secondary-btn" data-card-action="delete-rating">Удалить оценку</button>' : ''}
           </div>
         </div>
@@ -7617,7 +7670,18 @@
       });
       openingModal.querySelector('[data-modal-close]').focus({ preventScroll: true });
       const saveBtn = openingModal.querySelector('[data-card-action="save-rating"]');
-      if (saveBtn) saveBtn.addEventListener('click', () => saveCardModalRating(entry.id));
+      const rateLaterBtn = openingModal.querySelector('[data-card-action="toggle-rate-later"]');
+      async function whileUpdatingRating(action) {
+        saveBtn.disabled = true;
+        rateLaterBtn.disabled = true;
+        try {
+          await action();
+        } finally {
+          saveBtn.disabled = false;
+          rateLaterBtn.disabled = false;
+        }
+      }
+      saveBtn.addEventListener('click', () => whileUpdatingRating(() => saveCardModalRating(entry.id)));
       const rerateBtn = openingModal.querySelector('[data-card-action="toggle-rerate"]');
       if (rerateBtn) rerateBtn.addEventListener('click', async () => {
         rerateBtn.disabled = true;
@@ -7642,6 +7706,7 @@
         try {
           const active = await window.OC_APP_BRIDGE?.toggleTopCandidate?.(entry.id, entry.type);
           candidateBtn.classList.toggle('active', Boolean(active));
+          candidateBtn.setAttribute('aria-pressed', String(Boolean(active)));
           candidateBtn.textContent = active ? 'Кандидат в топ‑100 ✓' : 'Кандидат в топ‑100';
         } catch (error) {
           setStatus(error?.message || 'Не удалось изменить кандидата.', true);
@@ -7649,6 +7714,17 @@
           candidateBtn.disabled = false;
         }
       });
+      rateLaterBtn.addEventListener('click', () => whileUpdatingRating(async () => {
+        try {
+          const active = await toggleRateLaterEntry(entry.id);
+          rateLaterBtn.classList.toggle('active', active);
+          rateLaterBtn.setAttribute('aria-pressed', String(active));
+          rateLaterBtn.textContent = active ? 'Оценить позже ✓' : 'Оценить позже';
+          setStatus(active ? 'Трек добавлен в очередь «Оценить позже»' : 'Трек убран из очереди «Оценить позже»');
+        } catch (error) {
+          setStatus(error?.message || 'Не удалось изменить очередь.', true);
+        }
+      }));
       const deleteBtn = openingModal.querySelector('[data-card-action="delete-rating"]');
       if (deleteBtn) deleteBtn.addEventListener('click', async () => {
         if (!ensureNickname()) return;
@@ -7695,14 +7771,35 @@
     }
 
     let catalogPreviewRows = [];
-    let catalogPreviewIsCached = false;
+    let publicCatalogFailed = false;
+    const catalogRetryMarkup = '<button type="button" class="oc-soft-btn" data-catalog-retry>Повторить загрузку</button>';
 
-    function useCatalogPreview(rows, cached = false) {
-      if (entries.length || activeTab !== 'chart' || !rows?.length || (catalogPreviewIsCached && !cached)) return;
+    function useCatalogPreview(rows) {
+      if (entries.length || activeTab !== 'chart' || !rows?.length) return;
       catalogPreviewRows = rows.map(normalizeEntryFromFirebase);
-      catalogPreviewIsCached = cached;
       renderCatalogPreview();
     }
+
+    function startPublicCatalog() {
+      const store = window.OC_CATALOG_STORE;
+      if (!store?.readPublished) return;
+      const show = snapshot => {
+        if (!snapshot?.rows?.length || activeTab !== 'chart' || remoteDataState.openings.started) return;
+        openingsScopeKey = 'all';
+        firebaseOpenings = snapshot.rows;
+        rebuildEntriesFromFirebase();
+      };
+      void store.readPreview().then(useCatalogPreview);
+      void store.readCached().then(snapshot => { if (!entries.length) show(snapshot); });
+      void store.readPublished().then(show, () => {
+        publicCatalogFailed = true;
+        if (activeTab === 'chart' && !entries.length) render();
+      });
+    }
+
+    listContainer?.addEventListener('click', event => {
+      if (event.target.closest('[data-catalog-retry]')) location.reload();
+    });
 
     function renderCatalogPreview() {
       if (!catalogPreviewRows.length || chartPage !== 1 || sortMode !== 'added_desc'
@@ -7710,8 +7807,10 @@
         || filters.studios.length || filters.directors.length || filters.performers.length || filters.franchises.length) return false;
       const cards = applySort(applyFilters(catalogPreviewRows)).slice(0, PAGE_SIZE);
       if (!cards.length) return false;
-      resultCountEl.textContent = 'Загружаю весь каталог…';
-      listContainer.innerHTML = `<div class="oc-list oc-catalog-preview ${catalogView === 'compact' ? 'oc-list-compact' : ''}" aria-busy="true">${cards.map((entry, index) =>
+      const failed = publicCatalogFailed || coverageCatalogError;
+      resultCountEl.textContent = failed ? 'Последние добавленные треки' : 'Загружаю весь каталог…';
+      listContainer.innerHTML = `${failed ? `<div class="oc-empty">Весь каталог пока недоступен. ${catalogRetryMarkup}</div>` : ''}
+        <div class="oc-list oc-catalog-preview ${catalogView === 'compact' ? 'oc-list-compact' : ''}" aria-busy="${!failed}">${cards.map((entry, index) =>
         renderUnifiedEntryCard({ ...entry, link: '' }, {
           rankLabel: index + 1,
           scoreSub: 'средняя',
@@ -7738,12 +7837,16 @@
       topPager.innerHTML = '';
       if (!entries.length || openingsScopeKey !== 'all') {
         if (renderCatalogPreview()) return;
+        if (publicCatalogFailed || coverageCatalogError) {
+          resultCountEl.textContent = 'Каталог недоступен';
+          listContainer.innerHTML = `<div class="oc-empty">Не удалось загрузить каталог. ${catalogRetryMarkup}</div>`;
+          return;
+        }
         listContainer.innerHTML = '<div class="oc-inline-loader" role="status" aria-label="Загрузка данных"><img src="https://www.image2url.com/r2/default/gifs/1785398081496-70cb3d2d-c6f9-49e7-9840-d635f8c2157e.gif" alt="Загрузка данных" referrerpolicy="no-referrer" /></div>';
         return;
       }
 
       catalogPreviewRows = [];
-      catalogPreviewIsCached = false;
       const filtered = applyFilters(entries);
       const sorted = applySort(filtered);
       chartPage = clampPage(chartPage, sorted.length);
@@ -7767,7 +7870,7 @@
         const rankLabel = showRank ? (absoluteIdx < 3 ? ['①','②','③'][absoluteIdx] : (absoluteIdx + 1)) : (absoluteIdx + 1);
         const chips = Object.entries(entry.scores || {}).map(([voter, val]) => {
           const mine = voter === myName ? ' mine' : '';
-          return `<span class="oc-chip${mine}">${voteAvatar(voter)} ${escapeHtml(voter)}: ${formatScore(val)}</span>`;
+          return `<span class="oc-chip${mine}">${escapeHtml(avatarFor(voter))} ${escapeHtml(voter)}: ${formatScore(val)}</span>`;
         }).join('');
         const myPublicScore = scoreFor(entry, myName);
         const myPersonalScore = personalScoreFor(entry, myName);
@@ -7856,7 +7959,7 @@
               if (votesNode) {
                 votesNode.innerHTML = Object.entries(entry.scores || {}).map(([voter, score]) => {
                   const mine = voter === myName ? ' mine' : '';
-                  return `<span class="oc-chip${mine}">${voteAvatar(voter)} ${escapeHtml(voter)}: ${formatScore(score)}</span>`;
+                  return `<span class="oc-chip${mine}">${escapeHtml(avatarFor(voter))} ${escapeHtml(voter)}: ${formatScore(score)}</span>`;
                 }).join('');
               }
             }
@@ -9309,13 +9412,8 @@
       if (event?.detail?.authenticated && !authenticatedUid) void restorePersonalSession(false);
     });
 
-    if (!CATALOG_ADMIN_WORKSPACE && !new URLSearchParams(location.search).has('view')) {
-      const store = window.OC_CATALOG_STORE;
-      void store?.readPreview?.().then(rows => useCatalogPreview(rows));
-      void store?.readCached?.().then(snapshot => {
-        if (snapshot && !snapshot.stale) useCatalogPreview(snapshot.rows, true);
-      });
-    }
+    const initialView = new URLSearchParams(location.search).get('view');
+    if (!CATALOG_ADMIN_WORKSPACE && (!initialView || initialView === 'chart')) startPublicCatalog();
 
     (async function init() {
       updateAccessUi();

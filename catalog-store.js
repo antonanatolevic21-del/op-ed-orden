@@ -12,6 +12,7 @@
   let storedPromise = null;
   let previewPromise = null;
   let publishedSnapshot = null;
+  let publishedPromise = null;
   const publishedListeners = new Set();
 
   function openDatabase() {
@@ -19,32 +20,45 @@
     if (databasePromise) return databasePromise;
     databasePromise = new Promise(resolve => {
       const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
+      const timeout = setTimeout(() => resolve(null), 3000);
+      const finish = database => {
+        clearTimeout(timeout);
+        resolve(database);
+      };
       request.onupgradeneeded = () => {
         const database = request.result;
         if (!database.objectStoreNames.contains(STORE_NAME)) database.createObjectStore(STORE_NAME);
       };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => resolve(null);
-      request.onblocked = () => resolve(null);
-    });
+      request.onsuccess = () => finish(request.result);
+      request.onerror = () => finish(null);
+      request.onblocked = () => finish(null);
+    }).catch(() => null);
     return databasePromise;
   }
 
   async function read({ refresh = false } = {}) {
     if (readPromise) return readPromise;
     if (memoryRows && !refresh) return { rows: memoryRows, stale: false };
-    readPromise = readSnapshot();
+    readPromise = readSnapshot(refresh);
     try { return await readPromise; }
     finally { readPromise = null; publishedSnapshot = null; }
   }
 
-  async function loadSharedAverages() {
+  async function fetchSnapshot(path, timeoutMs) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const response = await fetch('./rating-aggregates.snapshot.json', { cache: 'no-cache' });
-      return response.ok ? await response.json() : null;
-    } catch (_) {
-      return null;
+      const response = await fetch(path, { cache: 'no-cache', signal: controller.signal });
+      if (!response.ok) throw new Error(`Snapshot HTTP ${response.status}`);
+      return await response.json();
+    } finally {
+      clearTimeout(timeout);
     }
+  }
+
+  async function loadSharedAverages() {
+    try { return await fetchSnapshot('./rating-aggregates.snapshot.json', 9000); }
+    catch (_) { return null; }
   }
 
   function mergeSharedAverages(rows, snapshot) {
@@ -105,6 +119,7 @@
         const request = transaction.objectStore(STORE_NAME).get(CATALOG_KEY);
         request.onsuccess = () => resolve(request.result || null);
         request.onerror = () => resolve(null);
+        transaction.onabort = () => resolve(null);
       }) : null).catch(() => null).finally(() => { storedPromise = null; });
     }
     const stored = await storedPromise;
@@ -115,9 +130,7 @@
 
   function readPreview() {
     if (!previewPromise) {
-      previewPromise = fetch('./catalog-preview.snapshot.json', { cache: 'no-cache' }).then(async response => {
-        if (!response.ok) return null;
-        const preview = await response.json();
+      previewPromise = fetchSnapshot('./catalog-preview.snapshot.json', 12000).then(preview => {
         if (preview.version !== 1 || !Array.isArray(preview.rows) || !preview.rows.length) return null;
         return preview.rows;
       }).catch(() => null);
@@ -148,19 +161,30 @@
     };
   }
 
-  async function readSnapshot() {
-    // Revalidate the published file once per page; a cache is only a head start.
+  function readPublished({ refresh = false } = {}) {
+    if (!publishedPromise || refresh) {
+      const pending = fetchSnapshot('./catalog.snapshot.json', 30000).then(snapshot => {
+        const rows = Array.isArray(snapshot) ? snapshot : snapshot.rows;
+        if (!Array.isArray(rows) || !rows.length) throw new Error('Empty catalog snapshot');
+        const savedAt = Number(snapshot.generatedAt || 0);
+        return { rows, stale: false, static: true, savedAt, since: Number(snapshot.catalogReadStartedAt || savedAt) };
+      }).catch(error => {
+        if (publishedPromise === pending) publishedPromise = null;
+        throw error;
+      });
+      publishedPromise = pending;
+    }
+    return publishedPromise;
+  }
+
+  async function readSnapshot(refresh) {
     try {
-      const response = await fetch('./catalog.snapshot.json', { cache: 'no-cache' });
-      if (!response.ok) throw new Error('Catalog snapshot HTTP ' + response.status);
-      const snapshot = await response.json();
-      const rows = Array.isArray(snapshot) ? snapshot : snapshot.rows;
-      if (!Array.isArray(rows) || !rows.length) throw new Error('Empty catalog snapshot');
-      const savedAt = Number(snapshot.generatedAt || 0);
-      publishedSnapshot = { rows, stale: false, static: true, savedAt };
+      const snapshot = await readPublished({ refresh });
+      const { rows, savedAt, since } = snapshot;
+      publishedSnapshot = snapshot;
       publishedListeners.forEach(listener => listener(publishedSnapshot));
       const [updated, shared] = await Promise.all([
-        mergeCatalogUpdates(rows, Number(snapshot.catalogReadStartedAt || savedAt)),
+        mergeCatalogUpdates(rows, since),
         loadSharedAverages()
       ]);
       memoryRows = mergeSharedAverages(updated, shared);
@@ -204,6 +228,6 @@
     });
   }
 
-  window.OC_CATALOG_STORE = { read, readPreview, readCached, readProgressively, write, peek, clear };
+  window.OC_CATALOG_STORE = { read, readPublished, readPreview, readCached, readProgressively, write, peek, clear };
 })();
 

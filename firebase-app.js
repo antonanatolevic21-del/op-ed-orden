@@ -525,21 +525,34 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
     }
 
     let profileNicknameDirectoryPromise = null;
+    let profileDirectoryPromise = null;
+
     function listProfileNicknames() {
-      if (profileNicknameDirectoryPromise) return profileNicknameDirectoryPromise;
-      profileNicknameDirectoryPromise = (async () => {
-        // Nicknames are public under the userProfiles read rules. Do not make
+      if (!profileNicknameDirectoryPromise) {
+        profileNicknameDirectoryPromise = listProfileDirectory().then(rows => rows.map(row => row.nickname))
+          .catch(error => {
+            profileNicknameDirectoryPromise = null;
+            throw error;
+          });
+      }
+      return profileNicknameDirectoryPromise;
+    }
+
+    function listProfileDirectory() {
+      if (profileDirectoryPromise) return profileDirectoryPromise;
+      profileDirectoryPromise = (async () => {
+        // Public nicknames and emoji are available under the userProfiles read rules. Do not make
         // this lightweight directory depend on account restoration or token refresh.
         const headers = {};
         if (appCheckInstance) headers['X-Firebase-AppCheck'] = (await getAppCheckToken(appCheckInstance)).token;
-        const names = new Map();
+        const profiles = new Map();
         let pageToken = '';
         do {
           const url = new URL(`https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/userProfiles`);
           url.searchParams.set('pageSize', '1000');
           // A server-side field mask keeps ratings, tops, queues and settings out
           // of the response, rather than downloading full profiles and discarding them.
-          ['nickname', 'displayName', 'name'].forEach(field => url.searchParams.append('mask.fieldPaths', field));
+          ['nickname', 'displayName', 'name', 'avatar'].forEach(field => url.searchParams.append('mask.fieldPaths', field));
           if (pageToken) url.searchParams.set('pageToken', pageToken);
           const controller = new AbortController();
           const timeout = setTimeout(() => controller.abort(), 5000);
@@ -552,11 +565,15 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
           (body.documents || []).forEach(document => {
             const fields = document.fields || {};
             const name = String(fields.nickname?.stringValue || fields.displayName?.stringValue || fields.name?.stringValue || '').trim();
-            if (name) names.set(normalizeNickname(name), name);
+            if (name) {
+              const key = normalizeNickname(name);
+              const avatar = String(fields.avatar?.stringValue || '').trim() || profiles.get(key)?.avatar || '';
+              profiles.set(key, { nickname: name, avatar });
+            }
           });
           pageToken = body.nextPageToken || '';
         } while (pageToken);
-        return [...names.values()].sort((a, b) => a.localeCompare(b, 'ru', { numeric: true, sensitivity: 'base' }));
+        return [...profiles.values()].sort((a, b) => a.nickname.localeCompare(b.nickname, 'ru', { numeric: true, sensitivity: 'base' }));
       })().catch(async error => {
         console.warn('Live nickname directory unavailable; using public names snapshot', error);
         try {
@@ -564,13 +581,13 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
           if (!response.ok) throw error;
           const names = await response.json();
           if (!Array.isArray(names) || !names.every(name => typeof name === 'string')) throw error;
-          return names;
+          return names.map(nickname => ({ nickname, avatar: '' }));
         } catch (fallbackError) {
-          profileNicknameDirectoryPromise = null;
+          profileDirectoryPromise = null;
           throw fallbackError;
         }
       });
-      return profileNicknameDirectoryPromise;
+      return profileDirectoryPromise;
     }
 
     // Only subscribe to documents belonging to the profiles being viewed.
@@ -963,6 +980,7 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
       watchRatingsForOpening,
       watchRatingsForUsers,
       listProfileNicknames,
+      listProfileDirectory,
       watchManualRanksForUsers,
       watchUserProfilesForUsers,
       watchManualRanks,

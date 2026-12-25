@@ -585,7 +585,7 @@
   const EVENT_DATALIST_ID = 'ev-known-participants';
   const ADMIN_ORDER = ['пес_кошачий', 'пёс_кошачий', 'toxexex', 'egortos', 'кофа'];
   let knownByKey = new Map();
-  let directoryNames = window.OC_PROFILE_NICKNAMES || [];
+  let directoryProfiles = window.OC_PROFILE_DIRECTORY || (window.OC_PROFILE_NICKNAMES || []).map(nickname => ({ nickname }));
   let selectedProfileRows = [];
   let profilesLoaded = false;
   let syncQueued = false;
@@ -633,7 +633,7 @@
 
   function setProfiles(rows) {
     selectedProfileRows = Array.isArray(rows) ? rows : [];
-    const profiles = knownRows([...directoryNames.map(nickname => ({ nickname })), ...selectedProfileRows]);
+    const profiles = knownRows([...selectedProfileRows, ...directoryProfiles]);
     knownByKey = new Map(profiles.map(row => [normalize(row.nicknameKey || profileName(row)), row]));
     profilesLoaded = true;
     scheduleSync();
@@ -741,7 +741,7 @@
 
   new MutationObserver(scheduleSync).observe(document.documentElement, { childList: true, subtree: true });
   window.addEventListener('oped:profile-nicknames-updated', event => {
-    directoryNames = event.detail?.names || [];
+    directoryProfiles = event.detail?.profiles || (event.detail?.names || []).map(nickname => ({ nickname }));
     setProfiles(selectedProfileRows);
   });
   window.addEventListener('oped:user-profiles-updated', event => setProfiles(event?.detail?.rows));
@@ -749,7 +749,7 @@
     if (event?.detail?.tab === 'profile') scheduleSync();
   });
   const initialRows = window.OC_APP_DATA?.userProfiles;
-  if (Array.isArray(initialRows)) setProfiles(initialRows);
+  if (Array.isArray(initialRows) || directoryProfiles.length) setProfiles(initialRows);
   else scheduleSync();
 })();
 

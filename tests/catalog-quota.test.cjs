@@ -54,7 +54,7 @@ function watchers({ admin = false, rows = [{id:'a'}, {id:'b'}], deferred } = {})
 
   // A page revalidates the static file once, even when several routes request it.
   let fetches=0, available=true;
-  const storeCtx=vm.createContext({window:{}, console, Date,
+  const storeCtx=vm.createContext({window:{}, console, Date, AbortController, setTimeout, clearTimeout,
     fetch: async (url,options)=>{if(url.includes('rating-aggregates.snapshot.json')) return {ok:false}; fetches++; assert.equal(options.cache,'no-cache'); if(!available) throw Error('offline'); return {ok:true,json:async()=>({rows:[{id:'fresh'}],generatedAt:10})};}
   });
   vm.runInContext(source('catalog-store.js'),storeCtx);
@@ -95,7 +95,7 @@ function watchers({ admin = false, rows = [{id:'a'}, {id:'b'}], deferred } = {})
       return [{id:'a', image:'', fallbackImage:'images/new.webp'}, {id:'new', image:'new.jpg'}];
     }}
   };
-  const updateCtx = vm.createContext({window:publicWindow, console:{warn(){}}, Date,
+  const updateCtx = vm.createContext({window:publicWindow, console:{warn(){}}, Date, AbortController, setTimeout, clearTimeout,
     fetch: async url => url.includes('rating-aggregates.snapshot.json') ? {ok:false} : {
       ok:true, json:async()=>({catalogReadStartedAt:20, generatedAt:30,
         rows:[{id:'a', image:'old.jpg', ratingAverage:8}, {id:'b'}]})
@@ -103,6 +103,12 @@ function watchers({ admin = false, rows = [{id:'a'}, {id:'b'}], deferred } = {})
   });
   vm.runInContext(source('catalog-store.js'),updateCtx);
   const publicStore = publicWindow.OC_CATALOG_STORE;
+  const firebase = publicWindow.OPED_DB;
+  delete publicWindow.OPED_DB;
+  const raw = await publicStore.readPublished();
+  assert.equal(raw.rows[0].image,'old.jpg');
+  assert.equal(publicStore.peek(),null,'a guest bootstrap does not bypass later Firebase updates');
+  publicWindow.OPED_DB = firebase;
   const [first, second] = await Promise.all([publicStore.read(), publicStore.read()]);
   assert.deepEqual(updates,[20]);
   assert.deepEqual(plain(first.rows),[

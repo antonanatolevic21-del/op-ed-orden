@@ -129,12 +129,18 @@
 #oc-opening-modal #oc-card-range::-moz-range-track { height: 5px; border-radius: 8px; background: #d6ccd9; }
 #oc-opening-modal #oc-card-range::-moz-range-progress { height: 5px; border-radius: 8px; background: #ff5485; }
 #oc-opening-modal #oc-card-range::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; border: 2px solid #fff; background: #4a4155; }
-#oc-opening-modal .oc-card-comment { resize: vertical; width: 100%; min-height: 36px; box-sizing: border-box; }
+#oc-opening-modal .oc-opening-rate-panel .oc-eval-grid :is(input[type="number"], .oc-card-comment) {
+  box-sizing: border-box; width: 100%; min-height: 38px; padding: 8px 10px;
+  border: 1px solid #39304b; border-radius: 8px; background: #100d18;
+  color: #f7f1ff; font: 14px/1.35 Inter, sans-serif;
+}
+#oc-opening-modal .oc-card-comment { display: block; min-height: 56px; resize: vertical; }
+#oc-opening-modal .oc-card-comment:focus-visible { outline: 2px solid var(--pink); outline-offset: 1px; }
 #oc-opening-modal .oc-opening-rate-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
 #oc-opening-modal .oc-opening-rate-actions button { min-height: 38px; padding: 5px 7px; white-space: normal; }
-#oc-opening-modal .oc-opening-rate-actions > :is(.oc-addbtn, [data-card-action="delete-rating"]) { grid-column: 1 / -1; }
+#oc-opening-modal .oc-opening-rate-actions > :is(.oc-addbtn, [data-card-action="toggle-rerate"], [data-card-action="delete-rating"]) { grid-column: 1 / -1; }
 #oc-opening-modal .oc-opening-rate-actions > [data-card-action="delete-rating"] { color: #c2b6cb; background: none; border-color: transparent; }
-#oc-opening-modal .oc-opening-rate-actions > [data-card-action="toggle-candidate"]:nth-child(2) { grid-column: 1 / -1; }
+#oc-opening-modal .oc-opening-rate-actions > [aria-pressed="true"] { border-color: #ff76a0; color: #ff9ab9; }
 #oc-opening-modal .oc-opening-content .oc-video-cover::after { width: 48px; height: 48px; }
 
 #oc-stats-panel .oc-stats-head { background: var(--profile-panel); border-color: var(--profile-edge); }
