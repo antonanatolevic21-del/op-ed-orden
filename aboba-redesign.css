@@ -69,6 +69,15 @@
 #opedchart-root .oc-home-collection-card strong { font-size: clamp(15px, 2.2vw, 24px); overflow-wrap: anywhere; }
 #opedchart-root .oc-home-collection-card small { line-height: 1.35; }
 
+#oc-main-panel #oc-list-container .oc-list:not(.oc-list-compact) {
+  grid-template-columns: minmax(0, 1fr);
+}
+#oc-main-panel .oc-catalog-toolbar:has(#oc-catalog-page-top .oc-pagination) #oc-resultcount {
+  display: none;
+}
+#oc-main-panel #oc-list-container .oc-list:not(.oc-list-compact) .main-card > .oc-season-thumb:not(:has(img)) {
+  display: none;
+}
 #oc-main-panel #oc-list-container .oc-list:not(.oc-list-compact) .main-card {
   position: relative; isolation: isolate; overflow: hidden;
   grid-template-columns: minmax(32px, 5%) minmax(0, 1fr) max-content;
