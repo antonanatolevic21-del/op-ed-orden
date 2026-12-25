@@ -10,15 +10,7 @@
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js" crossorigin />
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.15.0/firebase-auth.js" crossorigin />
   <title>АБОБА</title>
-  <script>
-    const legacyTournamentUrl = new URL(location.href);
-    if (legacyTournamentUrl.searchParams.get('view') === 'tournaments' || legacyTournamentUrl.searchParams.has('tournament')) {
-      const eventsUrl = new URL('events.html?mode=tournaments', legacyTournamentUrl);
-      const code = legacyTournamentUrl.searchParams.get('tournament');
-      if (code) eventsUrl.searchParams.set('tournament', code);
-      location.replace(eventsUrl);
-    }
-  </script>
+  <script src="tournament-route.js?v=1" defer></script>
   <link rel="shortcut icon" type="image/x-icon" href="favicon.ico">
   <meta name="description" content="АБОБА — общий чарт OP/ED, ручные топ-100, тир-листы сезонов и статистика по опенингам/эндингам." />
   <meta property="og:title" content="АБОБА — OP/ED chart" />
