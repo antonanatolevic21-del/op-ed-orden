@@ -11,7 +11,7 @@
   const manualTopInsertVersion = '20261001-catalog-search-tab1';
   const manualTopInsertFixVersion = '20260725-manual-top-insert-fix4';
   const top100SuiteVersion = '20261030-backup-png1';
-  const top100EditorVersion = '20261225-rank-size';
+  const top100EditorVersion = '20261226-offline';
   const top100DragVersion = '20260726-top100-drag2';
   const top100ExportVersion = '20261225-cover1';
   const top100CandidatesVersion = '20261128-op-ed-tens-unlimited1';

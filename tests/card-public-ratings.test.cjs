@@ -19,6 +19,7 @@ callback({docs:[{id:'vote',data:()=>({nickname:'Other',score:9})}]}); assert.equ
 cancel(); callback({docs:[]}); errorCallback(Error('late')); assert.equal(received.length,1); assert.equal(errors,0); assert.equal(stopped,1);
 
 let hidden=false, id='track-1', listeners=[], profileListeners=[], cancelled=0, cancelledProfiles=0;
+const commentListeners = [];
 const list={innerHTML:''}, strip={innerHTML:''}, count={textContent:''}, input={value:'7.3'};
 const element = () => ({
   innerHTML: '', textContent: '', hidden: false, disabled: false, events: {},
@@ -33,7 +34,12 @@ const entry={id, scores:{Me:8},songScores:{Me:6},visualScores:{}};
 const average=scores=>{const values=Object.values(scores); return values.length?values.reduce((a,b)=>a+b,0)/values.length:null;};
 const context=vm.createContext({
   window:{OPED_DB:{
-    watchRatingsForOpening:(id,cb,error)=>{listeners.push({id,cb,error});return ()=>cancelled++;},
+    watchOpeningVotes:(id,cb,error)=>{listeners.push({id,cb,error});return ()=>cancelled++;},
+    watchRatingsForOpening:(id,cb,error)=>{
+      const subscription = { id, cb, error, stopped: false };
+      commentListeners.push(subscription);
+      return () => { subscription.stopped = true; };
+    },
     watchUserProfilesForUsers:(keys,cb)=>{profileListeners.push({keys:Array.from(keys),cb});return ()=>cancelledProfiles++;},
     watchManualRanksForUsers:(keys,cb)=>{const sub = {keys:Array.from(keys),cb,stopped:false}; topListeners.push(sub); return ()=>{sub.stopped=true;};}
   }},
@@ -67,16 +73,21 @@ assert.equal(input.value,'7.3'); assert.deepEqual(entry.scores,{Me:8});
 const older = Array.from({length:6}, (_, i) => ({
   nickname:`Reader${i}`, comment:`Review ${i}`, score:8, updatedAt:Date.UTC(2026, 11, 1 + i)
 }));
-listeners[0].cb([...votes, ...older, {
+const reviews = [...votes, ...older, {
   id:'reviewer__track-1', nickname:'<Reviewer>', nicknameKey:'reviewer', comment:'<script>Review\nTwo lines</script>',
   score:9, songScore:null, visualScore:8, customScores:{bonus:100},
   commentCreatedAt:Date.UTC(2026, 11, 10), wasRerated:true
-}, {id:'duplicate', nickname:'Reviewer', nicknameKey:'reviewer', comment:'Old duplicate', updatedAt:Date.UTC(2026, 11, 11)}]);
+}, {id:'duplicate', nickname:'Reviewer', nicknameKey:'reviewer', comment:'Old duplicate', updatedAt:Date.UTC(2026, 11, 11)}];
 assert.equal(commentList.innerHTML,'', 'collapsed comments do not render review bodies');
 assert.equal(topListeners.length,0);
-assert.equal(commentFields['[data-comment-count]'].textContent,' · 7');
+assert.equal(commentListeners.length,0);
+assert.equal(commentFields['[data-comment-count]'].textContent,'');
 comments.open = true;
 comments.events.toggle();
+assert.equal(commentListeners.length,1);
+assert.equal(commentListeners[0].id,'track-1');
+commentListeners[0].cb(reviews);
+assert.equal(commentFields['[data-comment-count]'].textContent,' · 7');
 assert.equal((commentList.innerHTML.match(/<article/g) || []).length,5);
 assert(commentList.innerHTML.indexOf('&lt;Reviewer>') < commentList.innerHTML.indexOf('Reader5'));
 assert(!commentList.innerHTML.includes('Old duplicate'));
@@ -98,6 +109,9 @@ assert.equal(commentFields['[data-comment-next]'].disabled,true);
 assert(commentList.innerHTML.indexOf('Reader1') < commentList.innerHTML.indexOf('Reader0'));
 assert.equal(topListeners[0].stopped,true);
 assert.equal(topListeners[1].keys.length,2);
+comments.open = false;
+comments.events.toggle();
+assert.equal(commentListeners[0].stopped,true);
 const profilesBeforeSwitch = cancelledProfiles;
 context.startCardRatings({...entry,id:'track-2'},{enabled:false}); id='track-2'; assert.equal(cancelled,1); assert.equal(cancelledProfiles,profilesBeforeSwitch+1);
 const before=list.innerHTML; profileListeners[0].cb([{id:'other_account',avatar:'🌊'}]); assert.equal(list.innerHTML,before); listeners[0].cb([{nickname:'Stale',score:1}]); assert.equal(list.innerHTML,before);
@@ -115,6 +129,7 @@ const ratingContext = vm.createContext({
   normalizeOptionalNumber: value => value === undefined || value === null ? null : Number(value),
   normalizeCustomRatingScores:()=> ({}),
   firebaseRatings: [],
+  awaitWriteConfirmation: async promise => ({ pending: false, value: await promise }),
   console: { warn() {} },
   valueForUserMap:(values, name)=>values?.[name],
   getExtendedDb: async () => ({

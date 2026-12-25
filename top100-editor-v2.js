@@ -388,8 +388,9 @@
     try {
       captureMetaFromDom();
       const tools = await firebaseTools();
+      const ref = tools.doc(tools.db, 'manualRanks', key);
       const [snap] = await Promise.all([
-        tools.getDoc(tools.doc(tools.db, 'manualRanks', key)),
+        tools.getDoc(ref).catch(() => tools.getDocFromCache(ref)),
         loadUserScores(user, tools)
       ]);
       const row = snap.exists() ? snap.data() || {} : {};
@@ -397,7 +398,11 @@
         ? { OP: uniqueIds(row.OP || row.manualOP), ED: uniqueIds(row.ED || row.manualED) }
         : { OP: [], ED: [] };
       state.user = user; state.key = key; state.baseline = cloneOrder(saved);
-      const local = isOwnProfile() ? readLocalDraft(key) : null;
+      let local = isOwnProfile() ? readLocalDraft(key) : null;
+      if (local && fingerprint(local) === fingerprint(saved)) {
+        clearLocalDraft();
+        local = null;
+      }
       state.draft = local || cloneOrder(saved); state.undo = []; state.redo = []; state.loaded = true;
       await loadCatalog([...state.baseline.OP, ...state.baseline.ED, ...state.draft.OP, ...state.draft.ED]);
       state.editing = isEditing() && isOwnProfile(); renderAll();
@@ -419,22 +424,17 @@
       const db = window.OPED_DB;
       if (!db?.saveManualRanks) throw new Error('Firebase ещё не готов.');
       const payload = cloneOrder(state.draft);
-      const tools = await firebaseTools();
-      const manualRef = tools.doc(tools.db, 'manualRanks', state.key);
-      const previousSnap = await tools.getDoc(manualRef);
-      const previousRow = previousSnap.exists() ? previousSnap.data() || {} : {};
       if (options.clearType) {
         payload.manualCreated = Boolean(payload.OP.length || payload.ED.length);
         payload[`pins${options.clearType}`] = [];
-        for (const type of ['OP', 'ED']) {
-          if (Array.isArray(previousRow[`candidates${type}`])) payload[`candidates${type}`] = previousRow[`candidates${type}`].slice();
-        }
       }
-      await db.saveManualRanks(state.user, { ...payload, expectedOrder: cloneOrder(state.baseline) });
-      const snap = await tools.getDoc(manualRef);
-      const row = snap.exists() ? snap.data() || {} : {};
-      const verified = { OP: uniqueIds(row.OP || row.manualOP), ED: uniqueIds(row.ED || row.manualED) };
-      if (fingerprint(verified) !== fingerprint(payload)) throw new Error('Firebase сохранил другой порядок.');
+      const result = await db.saveManualRanks(state.user, { ...payload, expectedOrder: cloneOrder(state.baseline) });
+      if (result?.pending) {
+        persistDraft();
+        toast('Топ-100 сохранён в браузере и ждёт отправки.', 'success');
+        return true;
+      }
+      const verified = cloneOrder(payload);
       state.baseline = cloneOrder(verified); state.draft = cloneOrder(verified); state.undo = []; state.redo = []; clearLocalDraft(); renderAll();
       document.dispatchEvent(new CustomEvent('oc:top100-saved', { detail: { user: state.user, OP: verified.OP.slice(), ED: verified.ED.slice(), editorV2: true } }));
       toast(options.clearType ? 'Топ обнулён. Помеченные кандидаты остались в корзинах.' : 'Топ-100 сохранён и сразу применён ✓', 'success');

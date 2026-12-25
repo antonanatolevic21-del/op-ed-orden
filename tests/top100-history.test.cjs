@@ -3,11 +3,11 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '..', 'firebase-app.js'), 'utf8');
-const start = source.indexOf('    async function saveManualRanks(');
-const end = source.indexOf('    function watchUserProfiles(', start);
+const start = source.indexOf('    async function commitManualRanks(');
+const end = source.indexOf('    const topRankOutbox =', start);
 let documents = {}, clock = 100, fail = false, retries = 0;
 const context = vm.createContext({
-  db: {}, normalizeNickname: value => value.toLowerCase(), requirePersonalUid: () => 'owner',
+  db: {}, normalizeNickname: value => value.toLowerCase(), currentUserUid: () => 'owner',
   doc: (_, collection, id) => `${collection}/${id}`,
   serverTimestamp: () => ({ timestamp: ++clock }),
 });
@@ -30,13 +30,16 @@ context.runTransaction = async (_, callback) => {
     documents[key] = { ...documents[key], ...value };
   }
 };
-vm.runInContext(source.slice(start, end) + '\nthis.save = saveManualRanks;', context);
+vm.runInContext(source.slice(start, end) + '\nthis.save = commitManualRanks;', context);
 const top = () => documents['manualRanks/tester'];
 const order = OP => ({ OP, ED: ['ed'] });
-const save = ranks => context.save('Tester', ranks);
+let operation = 0;
+const save = (ranks, id = String(++operation)) => context.save({ nickname: 'Tester', ranks, uid: 'owner', id });
 const plain = value => JSON.parse(JSON.stringify(value));
 (async () => {
-  await save(order(['a','b'])); assert.equal(top().history.length, 0);
+  await save(order(['a','b']), 'first'); assert.equal(top().history.length, 0);
+  const firstVersion = top();
+  await save(order(['a','b']), 'first'); assert.equal(top(), firstVersion);
   const firstTime = top().topUpdatedAt.toMillis();
   await save(order(['a','b'])); assert.equal(top().history.length, 0); assert.equal(top().topUpdatedAt.toMillis(), firstTime);
   await save({ ...order(['stale']), metadataOnly: true, candidatesOP: ['candidate'], manualCreated: false });

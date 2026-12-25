@@ -1,13 +1,17 @@
 import { normalizeCoverPosition } from './track-cover-position.js?v=1';
+import { getSiteFirestore } from './firestore-local-cache.js?v=1';
+import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
     import { initializeApp, getApp, getApps } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js";
     import {
       getFirestore,
       initializeFirestore,
-      memoryLocalCache,
+      persistentLocalCache,
+      persistentMultipleTabManager,
       collection,
       doc,
       addDoc,
       getDoc,
+      getDocFromCache,
       runTransaction,
       getDocs,
       getDocsFromServer,
@@ -25,7 +29,7 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
       serverTimestamp,
       deleteField
     } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js";
-    import { getAuth, signInAnonymously, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, deleteUser, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence, updateProfile, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-auth.js";
+    import { getAuth, onAuthStateChanged, signInAnonymously, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, deleteUser, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence, updateProfile, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-auth.js";
     import { initializeAppCheck, ReCaptchaV3Provider, getToken as getAppCheckToken } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app-check.js";
     import { firebaseConfig, adminUids, appCheckSiteKey } from './firebase-config.js';
 
@@ -37,20 +41,7 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
         isTokenAutoRefreshEnabled: true
       });
     }
-    let db;
-    try {
-      db = initializeFirestore(app, {
-        // Каталог уже имеет отдельный компактный IndexedDB-снимок. Второй
-        // постоянный кэш Firestore только дублировал его и мог выбросить
-        // QuotaExceededError на устройствах с малым свободным хранилищем.
-        localCache: memoryLocalCache()
-      });
-    } catch (error) {
-      // Firestore мог быть инициализирован раньше другим модулем страницы.
-      // В таком случае используем уже существующий экземпляр.
-      console.warn("Persistent Firestore cache initialization fallback", error);
-      db = getFirestore(app);
-    }
+    const db = getSiteFirestore(app, { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, getFirestore });
     const auth = getAuth(app);
     const ACCOUNT_PROFILE_CACHE_KEY = 'op-ed-auth-profile-v1';
     let initPromise = null;
@@ -478,6 +469,42 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
       });
     }
 
+    function watchOpeningVotes(openingId, callback, onError = () => {}) {
+      const controller = new AbortController();
+      const fields = ['nickname', 'nicknameKey', 'avatar', 'score', 'songScore', 'visualScore'];
+      const load = async () => {
+        const headers = { 'Content-Type': 'application/json' };
+        if (auth.currentUser) headers.Authorization = `Bearer ${await auth.currentUser.getIdToken()}`;
+        if (appCheckInstance) headers['X-Firebase-AppCheck'] = (await getAppCheckToken(appCheckInstance)).token;
+        const response = await fetch(`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(firebaseConfig.projectId)}/databases/(default)/documents:runQuery`, {
+          method: 'POST',
+          signal: controller.signal,
+          headers,
+          body: JSON.stringify({ structuredQuery: {
+            from: [{ collectionId: 'ratings' }],
+            select: { fields: fields.map(fieldPath => ({ fieldPath })) },
+            where: { fieldFilter: {
+              field: { fieldPath: 'openingId' }, op: 'EQUAL', value: { stringValue: String(openingId) }
+            } }
+          } })
+        });
+        if (!response.ok) throw new Error(`Firestore ratings query: ${response.status}`);
+        const rows = await response.json();
+        if (controller.signal.aborted) return;
+        callback(rows.flatMap(({ document }) => {
+          if (!document) return [];
+          const row = { id: document.name.split('/').pop() };
+          for (const field of fields) {
+            const value = document.fields?.[field];
+            if (value) row[field] = value.stringValue ?? value.doubleValue ?? value.integerValue;
+          }
+          return [row];
+        }));
+      };
+      void load().catch(error => { if (!controller.signal.aborted) onError(error); });
+      return () => controller.abort();
+    }
+
     function watchRatingsForOpening(openingId, callback, onError = () => {}) {
       const id = String(openingId || '').trim();
       let active = true;
@@ -660,6 +687,11 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
     }
 
     async function saveManualRanks(nickname, ranks) {
+      return topRankOutbox.save(requirePersonalUid(), nickname, ranks);
+    }
+
+    async function commitManualRanks({ nickname, ranks, uid, id }) {
+      if (currentUserUid() !== uid) throw new Error('Аккаунт изменился.');
       const displayName = String(nickname || "").trim();
       const safeName = normalizeNickname(displayName);
       if (!safeName) throw new Error("Никнейм обязателен");
@@ -670,7 +702,7 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
       const payload = {
         nickname: displayName,
         nicknameKey: safeName,
-        ownerUid: requirePersonalUid(),
+        ownerUid: uid,
         // Metadata-only candidate saves must not publish a manual top.
         manualCreated: ranks?.manualCreated !== false,
         OP: cleanRanks.OP,
@@ -701,8 +733,10 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
       await runTransaction(db, async transaction => {
         const snapshot = await transaction.get(manualRef);
         const previous = snapshot.exists() ? snapshot.data() : {};
+        if (currentUserUid() !== uid) throw new Error('Аккаунт изменился.');
+        if (previous.lastTopOutboxId === id) return;
         const previousOrder = orderOf(previous);
-        const next = { ...payload };
+        const next = { ...payload, lastTopOutboxId: id };
         if (ranks?.metadataOnly) {
           next.OP = next.manualOP = previousOrder.OP;
           next.ED = next.manualED = previousOrder.ED;
@@ -725,10 +759,25 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
         // Keep the public mirror and the authoritative top in the same commit.
         const mirror = { ...next };
         delete mirror.history;
+        delete mirror.lastTopOutboxId;
         transaction.set(profileRef, mirror, { merge: true });
       });
       return true;
     }
+
+    const topRankOutbox = createTopRankOutbox({
+      storage: localStorage,
+      currentUid: currentUserUid,
+      submit: commitManualRanks,
+      online: () => navigator.onLine !== false,
+      locks: navigator.locks,
+      onBlocked: job => window.OC_TOAST?.show?.(job.blocked, { type: 'error' })
+    });
+    const resumeTopRankWrites = () => {
+      void topRankOutbox.flush(currentUserUid()).catch(error => console.warn('Could not resume top-100 uploads', error));
+    };
+    onAuthStateChanged(auth, resumeTopRankWrites);
+    window.addEventListener('online', resumeTopRankWrites);
 
     function watchUserProfiles(callback) {
       return onSnapshot(collection(db, "userProfiles"), snapshot => callback(snapshot.docs.map(d => ({ id: d.id, ...d.data() }))), error => {
@@ -827,9 +876,13 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
       const uid = requirePersonalUid();
       if (!safeName) throw new Error("Никнейм обязателен");
       const profileRef = doc(db, "userProfiles", safeName);
-      const profile = await getDoc(profileRef);
-      if (!profile.exists()) throw new Error("Профиль не найден");
-      if (String(profile.data()?.authUid || "") !== uid && !adminUids.includes(uid)) throw new Error("Нельзя менять подборки другого пользователя");
+      const cached = cachedAccountProfile(uid);
+      if (cached?.id !== safeName) {
+        const profile = await getDoc(profileRef).catch(() => getDocFromCache(profileRef));
+        if (!profile.exists()) throw new Error("Профиль не найден");
+        if (String(profile.data()?.authUid || "") !== uid && !adminUids.includes(uid)) throw new Error("Нельзя менять подборки другого пользователя");
+      }
+      if (currentUserUid() !== uid) throw new Error('Аккаунт изменился.');
       const rows = cleanUserCollections(collections);
       await setDoc(profileRef, {
         collections: rows,
@@ -908,6 +961,16 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
       });
     }
 
+    async function openingBeforeWrite(ref) {
+      try {
+        const cached = await getDocFromCache(ref);
+        if (cached.exists()) return cached.data();
+      } catch (_) {}
+      const catalog = window.OC_CATALOG_STORE;
+      const rows = catalog?.peek() || (await catalog?.readCached())?.rows;
+      return rows?.find(row => String(row.id) === ref.id) || (await getDoc(ref)).data() || {};
+    }
+
     async function addOpening(opening) {
       const payload = {
         ...cleanOpening(opening, true),
@@ -923,8 +986,7 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
       const safeOpeningId = String(openingId || "").trim();
       if (!safeOpeningId) throw new Error("Не найден id трека");
       const openingRef = doc(db, "openings", safeOpeningId);
-      const beforeSnapshot = await getDoc(openingRef);
-      const before = beforeSnapshot.exists() ? beforeSnapshot.data() : {};
+      const before = await openingBeforeWrite(openingRef);
       const payload = {
         ...cleanOpening(opening, false),
         updatedByUid: requirePersonalUid(),
@@ -939,8 +1001,7 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
       const safeOpeningId = String(openingId || "").trim();
       if (!safeOpeningId) throw new Error("Не найден id трека");
       const openingRef = doc(db, "openings", safeOpeningId);
-      const beforeSnapshot = await getDoc(openingRef);
-      const before = beforeSnapshot.exists() ? beforeSnapshot.data() : {};
+      const before = await openingBeforeWrite(openingRef);
       const payload = {
         fallbackImage: String(fallbackImage || "").trim(),
         updatedByUid: requirePersonalUid(),
@@ -956,8 +1017,7 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
       const safeOpeningId = String(openingId || "").trim();
       if (!safeOpeningId) throw new Error("Не найден id трека");
       const openingRef = doc(db, "openings", safeOpeningId);
-      const beforeSnapshot = await getDoc(openingRef);
-      const before = beforeSnapshot.exists() ? beforeSnapshot.data() : {};
+      const before = await openingBeforeWrite(openingRef);
       await deleteDoc(openingRef);
       await appendCatalogJournal("delete", safeOpeningId, before, null);
       return true;
@@ -997,6 +1057,7 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
       watchOpeningsByIds,
       watchRatings,
       watchRatingsForUser,
+      watchOpeningVotes,
       watchRatingsForOpening,
       watchRatingsForUsers,
       listProfileNicknames,

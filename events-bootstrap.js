@@ -1,8 +1,9 @@
 import { initializeApp, getApp, getApps } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-auth.js";
-import { getFirestore, collection, getDocs, query, where, limit } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, getDocs, query, where, limit } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js";
 import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app-check.js";
 import { firebaseConfig, adminUids, appCheckSiteKey } from './firebase-config.js';
+import { getSiteFirestore } from './firestore-local-cache.js?v=1';
 
 const CURRENT_EVENT_YEAR = 2026;
 const FULL_MARKER_KEY = 'oc-events-full-route-v1';
@@ -15,7 +16,7 @@ const PRIMARY_NAME_KEY = 'op-ed-primary-account-name';
 const ADMIN_UIDS = new Set((adminUids || []).map(String));
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = getFirestore(app);
+const db = getSiteFirestore(app, { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, getFirestore });
 let appCheckReady = false;
 
 function normalizeNickname(value) {

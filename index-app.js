@@ -3,6 +3,7 @@
   import { downloadTierImage } from './tier-image-export.js?v=4';
   import { readGameActivity, resumableGames } from './resume-activity.js?v=2';
   import { normalizeCoverPosition, coverPositionAttribute } from './track-cover-position.js?v=1';
+  import { getSiteFirestore, awaitWriteConfirmation } from './firestore-local-cache.js?v=1';
 
   (function() {
     if (!window.storage) {
@@ -523,21 +524,23 @@
         const entry = entriesById.get(String(id || ''));
         const score = clampScore(value);
         if (!entry || score === null) throw new Error('Некорректная оценка.');
+        let result;
         if (isPersonalScale()) {
           entry.personalScores = entry.personalScores || {};
           entry.personalScores[myName] = score;
-          await saveRatingExtras(entry.id, myName, { personalScore: score });
+          result = await saveRatingExtras(entry.id, myName, { personalScore: score });
           await removeRateLaterEntry(entry.id);
           touchEntryCache(entry);
           markRatingDataChanged();
         } else {
-          await persistCompleteRating(entry, {
+          result = await persistCompleteRating(entry, {
             score,
             songScore: songScoreFor(entry, myName),
             visualScore: visualScoreFor(entry, myName),
             customScores: customScoresFor(entry, myName)
           });
         }
+        if (result.pending) setStatus('Оценка ждёт отправки в Firebase.');
         publishAppData('shared-rating-saved');
         return score;
       },
@@ -696,7 +699,7 @@
       } catch (e) {
         console.warn('anonymous auth for event basket failed', e);
       }
-      extendedDbCache = { db: fsMod.getFirestore(app), ...fsMod };
+      extendedDbCache = { db: getSiteFirestore(app, fsMod), ...fsMod };
       return extendedDbCache;
     }
 
@@ -877,7 +880,14 @@
         if (normalizeOptionalNumber(previous.score) !== null && (extras.rerating || changedScore)) payload.wasRerated = true;
       }
       if (currentPersonalUid() !== ownerUid) throw new Error('Аккаунт изменился. Открой карточку ещё раз.');
-      await ext.setDoc(ref, payload, { merge: true });
+      const write = ext.setDoc(ref, payload, { merge: true });
+      const result = await awaitWriteConfirmation(write);
+      if (result.pending) {
+        void write.catch(error => {
+          if (currentPersonalUid() === ownerUid) setStatus(ratingSaveErrorMessage(error), true);
+        });
+      }
+      return result;
     }
 
     function ratingSaveErrorMessage(error) {
@@ -901,13 +911,14 @@
       const uid = requirePersonalUid();
       const publicComment = privateComment ? '' : comment;
       const extras = { score, songScore, visualScore, customScores, rerating: values.rerating === true };
+      let save;
       if (editsComment) extras.comment = publicComment;
       if (privateComment) {
         const key = privateRatingCommentKey(entry.id, uid);
         const previous = localStorage.getItem(key);
         localStorage.setItem(key, comment);
         try {
-          await saveRatingExtras(entry.id, owner, extras);
+          save = await saveRatingExtras(entry.id, owner, extras);
         } catch (error) {
           if (localStorage.getItem(key) === comment) {
             if (previous === null) localStorage.removeItem(key);
@@ -916,10 +927,11 @@
           throw error;
         }
       } else {
-        await saveRatingExtras(entry.id, owner, extras);
+        save = await saveRatingExtras(entry.id, owner, extras);
         if (editsComment) removePrivateRatingComment(entry.id, uid);
       }
-      if (currentPersonalUid() !== uid) return { score, songScore, visualScore, customScores };
+      const pending = Boolean(save?.pending);
+      if (currentPersonalUid() !== uid) return { score, songScore, visualScore, customScores, pending };
       entry.scores = entry.scores || {};
       entry.songScores = entry.songScores || {};
       entry.visualScores = entry.visualScores || {};
@@ -938,7 +950,7 @@
       touchEntryCache(entry);
       markRatingDataChanged();
       void removeRateLaterEntry(entry.id).catch(error => console.warn('Could not clear the rate-later entry after saving', error));
-      return { score, songScore, visualScore, customScores };
+      return { score, songScore, visualScore, customScores, pending };
     }
 
     async function deleteCurrentRating(openingId, nickname, forceMode) {
@@ -2895,7 +2907,7 @@
       };
       rememberManualRanksForUser(myName, cleanRanks);
       if (!window.OPED_DB?.saveManualRanks) throw new Error('Firebase ещё не готов.');
-      await window.OPED_DB.saveManualRanks(myName, { ...cleanRanks, metadataOnly: !explicitCreate });
+      return window.OPED_DB.saveManualRanks(myName, { ...cleanRanks, metadataOnly: !explicitCreate });
     }
 
     async function syncMyAvatarIntoMap(requireRemote = false) {
@@ -4515,23 +4527,33 @@
 
     async function saveDailyProfilePatch(patch) {
       if (!myName) return;
+      const owner = myName;
+      const uid = requirePersonalUid();
       const compactPatch = { ...patch };
       ['dailyAssignments', 'dailyProgress', 'dailyCompleted'].forEach(key => {
         if (compactPatch[key]) compactPatch[key] = trimDailyMap(compactPatch[key]);
       });
       patch = compactPatch;
       const ext = await getExtendedDb();
-      const safe = manualUserSafeKey(myName);
-      await ext.setDoc(ext.doc(ext.db, 'userProfiles', safe), {
-        nickname: myName,
+      if (currentPersonalUid() !== uid) throw new Error('Аккаунт изменился.');
+      const safe = manualUserSafeKey(owner);
+      const write = ext.setDoc(ext.doc(ext.db, 'userProfiles', safe), {
+        nickname: owner,
         nicknameKey: safe,
         avatar: myAvatar,
         ...patch,
         updatedAt: ext.serverTimestamp()
       }, { merge: true });
-      const existing = dailyProfileFor(myName);
+      const result = await awaitWriteConfirmation(write);
+      if (result.pending) void write.catch(error => {
+        if (currentPersonalUid() === uid) setStatus('Не удалось отправить изменения профиля.', true);
+        console.error(error);
+      });
+      if (currentPersonalUid() !== uid) return result;
+      const existing = dailyProfileFor(owner);
       if (existing) Object.assign(existing, patch);
-      else firebaseUserProfiles.push({ id: safe, nickname: myName, nicknameKey: safe, avatar: myAvatar, ...patch });
+      else firebaseUserProfiles.push({ id: safe, nickname: owner, nicknameKey: safe, avatar: myAvatar, ...patch });
+      return result;
     }
 
     function dailyCurrentState(name = myName) {
@@ -5950,20 +5972,21 @@
         return;
       }
       try {
+        let result;
         if (isPersonalScale()) {
           entry.personalScores = entry.personalScores || {};
           entry.personalScores[myName] = score;
-          await saveRatingExtras(entry.id, myName, { personalScore: score });
+          result = await saveRatingExtras(entry.id, myName, { personalScore: score });
           await removeRateLaterEntry(entry.id);
         } else {
-          await persistCompleteRating(entry, { score, songScore, visualScore, customScores, ...draft, rerating: ['rerate', 'season-rerate'].includes(evaluatorMode) });
+          result = await persistCompleteRating(entry, { score, songScore, visualScore, customScores, ...draft, rerating: ['rerate', 'season-rerate'].includes(evaluatorMode) });
         }
         if (rerateAfterSave !== null) await setRerateEntry(entry.id, rerateAfterSave);
         else if (['season-rerate', 'rerate'].includes(evaluatorMode)) await removeRerateEntry(entry.id);
         touchEntryCache(entry);
         markRatingDataChanged();
         if (evaluatorMode === 'daily') await markDailyEntryDone(entry.id);
-        setStatus('Оценка сохранена ✓');
+        setStatus(result.pending ? 'Оценка ждёт отправки в Firebase.' : 'Оценка сохранена ✓');
         render();
         renderSeasonViews();
         if (activeTab === 'profile') renderProfile();
@@ -6126,18 +6149,6 @@
         uncertainImage: Boolean(card.querySelector('.oc-e-uncertain-image')?.checked)
       };
       await window.OPED_DB.updateOpening(id, updatedEntry);
-      await saveOpeningExtras(id, {
-        franchises: updatedEntry.franchises,
-        alternativeTitles: updatedEntry.alternativeTitles,
-        isChinese: updatedEntry.isChinese,
-        isMovie: updatedEntry.isMovie,
-        isShortened: updatedEntry.isShortened,
-        sameSongGroupId: updatedEntry.sameSongGroupId,
-        sameSongTitle: updatedEntry.sameSongTitle,
-        uncertainPerformer: updatedEntry.uncertainPerformer,
-        uncertainDirector: updatedEntry.uncertainDirector,
-        uncertainImage: updatedEntry.uncertainImage
-      });
       Object.assign(entry, updatedEntry);
       touchEntryCache(entry);
       populateFilterOptions();
@@ -7665,6 +7676,7 @@
       let page = 0;
       let watchedKeys = '';
       let stopTopWatch = null;
+      let stopCommentWatch = null;
       let positions = new Map();
       const pageRows = () => rows?.slice(page * pageSize, (page + 1) * pageSize) || [];
       const stopTop = () => {
@@ -7709,8 +7721,34 @@
         render();
       };
       section.addEventListener('toggle', () => {
-        if (section.open) update();
-        else stopTop();
+        if (!current()) return;
+        if (!section.open) {
+          stopCommentWatch?.();
+          stopCommentWatch = null;
+          stopTop();
+          return;
+        }
+        failed = false;
+        update();
+        if (stopCommentWatch) return;
+        if (!db?.watchRatingsForOpening) {
+          failed = true;
+          render();
+          return;
+        }
+        stopCommentWatch = db.watchRatingsForOpening(entry.id, ratings => {
+          if (!current() || !section.open) return;
+          rows = cardCommentRows(entry, ratings);
+          page = Math.min(page, Math.max(0, Math.ceil(rows.length / pageSize) - 1));
+          count.textContent = ` · ${rows.length}`;
+          failed = false;
+          update();
+        }, error => {
+          if (!current() || !section.open) return;
+          console.error('Track comments load failed', error);
+          failed = true;
+          render();
+        });
       });
       const changePage = step => {
         const target = page + step;
@@ -7721,22 +7759,9 @@
       };
       previous.addEventListener('click', () => changePage(-1));
       next.addEventListener('click', () => changePage(1));
-      return {
-        setRows(ratings) {
-          rows = cardCommentRows(entry, ratings);
-          page = Math.min(page, Math.max(0, Math.ceil(rows.length / pageSize) - 1));
-          count.textContent = ` · ${rows.length}`;
-          failed = false;
-          update();
-        },
-        fail() {
-          failed = true;
-          rows = [];
-          page = 0;
-          count.textContent = '';
-          update();
-        },
-        stop: stopTop
+      return () => {
+        stopCommentWatch?.();
+        stopTop();
       };
     }
 
@@ -7756,9 +7781,9 @@
       const current = () => generation === cardRatingsGeneration
         && !openingModal.classList.contains('hidden')
         && openingModal.querySelector('[data-entry-id]')?.dataset.entryId === String(entry.id);
-      const comments = watchCardComments(entry, openingModal.querySelector('.oc-opening-comments'), db, current);
-      if (!db?.watchRatingsForOpening) {
-        comments?.fail();
+      const stopComments = watchCardComments(entry, openingModal.querySelector('.oc-opening-comments'), db, current);
+      if (!db?.watchOpeningVotes) {
+        stopCardRatingsWatcher = stopComments;
         return;
       }
       const votes = openingModal.querySelector('.oc-votes');
@@ -7771,9 +7796,8 @@
       const renderVotes = () => {
         if (current() && votes && publicEntry) votes.innerHTML = cardVotesMarkup(publicEntry, detailSettings, voterProfiles, voterIdentities);
       };
-      const stopRatings = db.watchRatingsForOpening(entry.id, rows => {
+      const stopRatings = db.watchOpeningVotes(entry.id, rows => {
         if (!current()) return;
-        comments?.setRows(rows);
         publicEntry = { ...entry, scores: Object.create(null), songScores: Object.create(null), visualScores: Object.create(null) };
         voterIdentities = new Map();
         rows.forEach(row => {
@@ -7810,7 +7834,6 @@
         renderVotes();
       }, error => {
         if (!current()) return;
-        comments?.fail();
         publicEntry = null;
         stopVoterProfiles?.();
         stopVoterProfiles = null;
@@ -7821,7 +7844,7 @@
       stopCardRatingsWatcher = () => {
         stopRatings();
         stopVoterProfiles?.();
-        comments?.stop();
+        stopComments?.();
       };
     }
 
@@ -8010,7 +8033,7 @@
       report('Сохраняем оценку…');
       const pendingTimer = setTimeout(() => report('Ждём подтверждения от базы. Оценка пока не подтверждена.'), 8000);
       try {
-        await persistCompleteRating(entry, { score, songScore, visualScore, customScores, ...draft });
+        const result = await persistCompleteRating(entry, { score, songScore, visualScore, customScores, ...draft });
         render();
         renderSeasonViews();
         if (activeTab === 'profile') renderProfile();
@@ -8018,7 +8041,7 @@
         if (activeTab === 'stats') renderStatsPage();
         if (activeTab === 'top100') renderGlobalTop100();
         if (card.isConnected) closeCardModal();
-        setStatus('Оценка сохранена ✓');
+        setStatus(result.pending ? 'Оценка ждёт отправки в Firebase.' : 'Оценка сохранена ✓');
       } catch (err) {
         console.error(err);
         report(ratingSaveErrorMessage(err));
@@ -8196,12 +8219,13 @@
           if (!entry || val === null) return;
           try {
             suppressChartRatingRefreshUntil = Date.now() + 3000;
+            let result;
             if (isPersonalScale()) {
-              await saveRatingExtras(entry.id, myName, { personalScore: val });
+              result = await saveRatingExtras(entry.id, myName, { personalScore: val });
               entry.personalScores = entry.personalScores || {};
               entry.personalScores[myName] = val;
             } else {
-              await saveRatingExtras(entry.id, myName, { score: val });
+              result = await saveRatingExtras(entry.id, myName, { score: val });
               entry.scores = entry.scores || {};
               entry.scores[myName] = val;
             }
@@ -8229,7 +8253,7 @@
             btn.textContent = 'Изменить оценку';
             btn.closest('.oc-card-actions')?.querySelector('[data-action="delete-rating"]')?.classList.remove('hidden');
             updateAccountDashboard();
-            setStatus('Оценка сохранена ✓');
+            setStatus(result.pending ? 'Оценка ждёт отправки в Firebase.' : 'Оценка сохранена ✓');
           } catch (err) {
             console.error(err);
             setStatus(ratingSaveErrorMessage(err), true);
@@ -8318,7 +8342,6 @@
 
           try {
             await window.OPED_DB.updateOpening(id, updatedEntry);
-            await saveOpeningExtras(id, { franchises: updatedEntry.franchises, alternativeTitles: updatedEntry.alternativeTitles, isChinese: updatedEntry.isChinese, isMovie: updatedEntry.isMovie, isShortened: updatedEntry.isShortened, sameSongGroupId: updatedEntry.sameSongGroupId, sameSongTitle: updatedEntry.sameSongTitle, uncertainPerformer: updatedEntry.uncertainPerformer, uncertainDirector: updatedEntry.uncertainDirector, uncertainImage: updatedEntry.uncertainImage });
 
             Object.assign(entry, updatedEntry);
             touchEntryCache(entry);
@@ -9174,7 +9197,6 @@
           notes: '',
           createdBy: myName
         });
-        if (createdRef && createdRef.id) await saveOpeningExtras(createdRef.id, { franchises, alternativeTitles, isChinese, isMovie, isShortened, uncertainPerformer, uncertainDirector, uncertainImage, ...sameSong });
         try { localStorage.setItem('op-ed-last-added-title-v1', title); } catch (_) {}
         window.OC_ADD_FIELD_HISTORY?.capture?.();
 
@@ -9405,11 +9427,11 @@
       try {
         ensureManualOrderForEditing(myName, 'OP');
         ensureManualOrderForEditing(myName, 'ED');
-        await saveManualRanks(true);
+        const result = await saveManualRanks(true);
         manualDirty = false;
         manualSaveBtn.classList.remove('active');
         renderProfile();
-        setStatus('Твой топ-100 сохранён и будет виден всем ✓');
+        setStatus(result?.pending ? 'Топ-100 сохранён в браузере и ждёт отправки.' : 'Твой топ-100 сохранён и будет виден всем ✓');
       } catch (e) {
         console.error(e);
         setStatus('Не удалось сохранить ручной топ-100.', true);
