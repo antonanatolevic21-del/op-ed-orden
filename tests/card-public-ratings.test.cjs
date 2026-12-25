@@ -106,7 +106,7 @@ context.stopCardRatings(); hidden=true; const errorText=list.innerHTML; listener
 assert.equal(topListeners[1].stopped,true);
 
 let storedRow = { score: 8, songScore: 7, comment: 'Public before hiding', updatedAt: 123 };
-let denyWrite = false;
+let denyWrite = false, missingCache = false, directWrites = 0, remoteReads = 0, rejectQueueCleanup = false;
 const deleted = Symbol('delete field');
 const privateStorage = new Map();
 const ratingContext = vm.createContext({
@@ -114,29 +114,39 @@ const ratingContext = vm.createContext({
   myName:'Me', myAvatar:'', currentPersonalUid:()=> 'account-1', requirePersonalUid:()=> 'account-1',
   normalizeOptionalNumber: value => value === undefined || value === null ? null : Number(value),
   normalizeCustomRatingScores:()=> ({}),
+  firebaseRatings: [],
+  console: { warn() {} },
   valueForUserMap:(values, name)=>values?.[name],
   getExtendedDb: async () => ({
     db:{}, doc:(_db, ...segments)=>segments,
     deleteField:()=>deleted, serverTimestamp:()=>456,
-    runTransaction:async (_db, update) => update({
-      get:async () => ({data:()=>storedRow}),
-      set(ref, payload) {
-        assert.deepEqual(ref, ['ratings','me__track-1']);
-        if (denyWrite) throw Error('write denied');
-        assert(!Object.values(payload).includes('My private note'));
-        for (const [field, value] of Object.entries(payload)) {
-          if (value === deleted) delete storedRow[field];
-          else storedRow[field] = value;
-        }
+    getDocFromCache: async () => {
+      if (missingCache) throw Error('not in cache');
+      return {data:()=>storedRow};
+    },
+    runTransaction:async () => {
+      remoteReads++;
+      throw Object.assign(Error('Quota exceeded'), { code:'resource-exhausted' });
+    },
+    async setDoc(ref, payload, options) {
+      assert.deepEqual(ref, ['ratings','me__track-1']);
+      assert.equal(options.merge,true);
+      if (denyWrite) throw Object.assign(Error('Quota exceeded'), {code:'resource-exhausted'});
+      assert(!Object.values(payload).includes('My private note'));
+      directWrites++;
+      for (const [field, value] of Object.entries(payload)) {
+        if (value === deleted) delete storedRow[field];
+        else storedRow[field] = value;
       }
-    })
+    }
   }),
   localStorage: {
     getItem:key=>privateStorage.get(key) ?? null,
     setItem:(key, value)=>privateStorage.set(key, value),
     removeItem:key=>privateStorage.delete(key)
   },
-  removeRateLaterEntry:async()=>{},touchEntryCache(){},markRatingDataChanged(){}
+  removeRateLaterEntry:async()=>{if (rejectQueueCleanup) throw Error('queue update denied');},
+  touchEntryCache(){},markRatingDataChanged(){}
 });
 vm.runInContext(app.slice(app.indexOf('    async function saveRatingExtras('),app.indexOf('    async function deleteCurrentRating(')),ratingContext);
 vm.runInContext(app.slice(app.indexOf('    function ratingCommentFor('),app.indexOf('    function ratingCommentFields(')),ratingContext);
@@ -144,7 +154,8 @@ vm.runInContext(app.slice(app.indexOf('    function ratingCommentFor('),app.inde
   const ratedEntry = {id:'track-1',comments:{Me:'Public before hiding'}};
   const privateDraft = {score:9,songScore:7,comment:'My private note',privateComment:true};
   denyWrite = true;
-  await assert.rejects(() => ratingContext.persistCompleteRating(ratedEntry, privateDraft), /write denied/);
+  await assert.rejects(() => ratingContext.persistCompleteRating(ratedEntry, privateDraft),
+    error => error.code === 'resource-exhausted' && ratingContext.ratingSaveErrorMessage(error).includes('лимит'));
   assert.equal(privateStorage.size,0);
   assert.equal(storedRow.comment,'Public before hiding');
   denyWrite = false;
@@ -162,5 +173,17 @@ vm.runInContext(app.slice(app.indexOf('    function ratingCommentFor('),app.inde
   assert.equal(privateStorage.size,0);
   await ratingContext.persistCompleteRating(ratedEntry,{score:9,songScore:7,comment:'Edited review'});
   assert.equal(storedRow.commentCreatedAt,456);
-  console.log('Passed: card votes, paginated public comments, comment metadata, escaped text, and private comment isolation.');
+  storedRow = {};
+  missingCache = true;
+  rejectQueueCleanup = true;
+  const firstRating = {id:'track-1'};
+  const since = directWrites;
+  await ratingContext.persistCompleteRating(firstRating,{score:7,comment:'First rating'});
+  assert.equal(directWrites,since+1);
+  assert.equal(remoteReads,0);
+  assert.equal(storedRow.score,7);
+  assert.equal(storedRow.commentCreatedAt,456);
+  assert(!Object.hasOwn(storedRow,'wasRerated'));
+  assert.equal(firstRating.scores.Me,7);
+  console.log('Passed: card ratings, private comments, and first save without a Firestore read or a cached rating.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -17,6 +17,7 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
       onSnapshot,
       query,
       where,
+      or,
       documentId,
       limit,
       orderBy,
@@ -491,37 +492,27 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
 
     function watchRatingsForUser(user, callback) {
       const uid = String(user?.uid || '').trim();
-      const nicknameKey = normalizeNickname(user?.nickname || '');
-      const rowsBySource = { uid: [], nickname: [], legacy: [] };
-      const ready = new Set();
-      const unsubs = [];
-      let active = true;
-      const expected = Number(Boolean(uid)) + Number(Boolean(nicknameKey)) + Number(Boolean(user?.nickname));
-      const emit = () => {
-        if (!active) return;
-        const merged = new Map();
-        [...rowsBySource.uid, ...rowsBySource.nickname, ...rowsBySource.legacy].forEach(row => merged.set(String(row.id || ''), row));
-        callback([...merged.values()]);
-      };
-      const subscribe = (source, constraint) => {
-        unsubs.push(onSnapshot(query(collection(db, "ratings"), constraint), snapshot => {
-          rowsBySource[source] = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-          ready.add(source);
-          if (ready.size === expected) emit();
-        }, error => {
-          console.error(`watchRatingsForUser ${source} error`, error);
-          ready.add(source);
-          if (ready.size === expected) emit();
-        }));
-      };
-      if (uid) subscribe('uid', where('ownerUid', '==', uid));
-      if (nicknameKey) subscribe('nickname', where('nicknameKey', '==', nicknameKey));
-      if (user?.nickname) subscribe('legacy', where('nickname', '==', String(user.nickname).trim()));
-      if (!unsubs.length) {
+      const nickname = String(user?.nickname || '').trim();
+      const nicknameKey = normalizeNickname(nickname);
+      const constraints = [];
+      if (uid) constraints.push(where('ownerUid', '==', uid));
+      if (nicknameKey) constraints.push(where('nicknameKey', '==', nicknameKey));
+      if (nickname) constraints.push(where('nickname', '==', nickname));
+      if (!constraints.length) {
         callback([]);
         return () => {};
       }
-      return () => { active = false; unsubs.forEach(unsubscribe => unsubscribe()); };
+      // One query reads a rating once even if it matches all three identifiers.
+      const constraint = constraints.length === 1 ? constraints[0] : or(...constraints);
+      let active = true;
+      const stop = onSnapshot(query(collection(db, 'ratings'), constraint), snapshot => {
+        if (active) callback(snapshot.docs.map(row => ({ id: row.id, ...row.data() })));
+      }, error => {
+        if (!active) return;
+        console.error('watchRatingsForUser error', error);
+        callback([]);
+      });
+      return () => { active = false; stop(); };
     }
 
     let profileNicknameDirectoryPromise = null;

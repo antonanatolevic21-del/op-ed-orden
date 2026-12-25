@@ -826,13 +826,12 @@
     }
 
     async function saveRatingExtras(openingId, nickname, extras) {
-      if (!window.OPED_DB || typeof window.OPED_DB.normalizeNickname !== 'function') return;
+      if (!window.OPED_DB?.normalizeNickname) throw new Error('База оценок пока недоступна.');
       const safeName = window.OPED_DB.normalizeNickname(nickname);
       const safeOpeningId = String(openingId || '').trim();
-      if (!safeName || !safeOpeningId || !extras) return;
+      if (!safeName || !safeOpeningId) throw new Error('Не найден пользователь или трек.');
       const ownerUid = requirePersonalUid();
       const ext = await getExtendedDb();
-      if (currentPersonalUid() !== ownerUid) throw new Error('Аккаунт изменился. Открой карточку ещё раз.');
       const payload = {
         openingId: safeOpeningId,
         nickname: String(nickname || '').trim(),
@@ -856,24 +855,36 @@
         const customScores = normalizeCustomRatingScores(extras.customScores);
         payload.customScores = Object.keys(customScores).length ? customScores : ext.deleteField();
       }
-      const ref = ext.doc(ext.db, 'ratings', `${safeName}__${safeOpeningId}`);
-      if (!Number.isFinite(extras.score)) {
-        await ext.setDoc(ref, payload, { merge: true });
-        return;
-      }
-      await ext.runTransaction(ext.db, async transaction => {
-        const previous = (await transaction.get(ref)).data() || {};
+      const ratingId = `${safeName}__${safeOpeningId}`;
+      const ref = ext.doc(ext.db, 'ratings', ratingId);
+      if (Number.isFinite(extras.score)) {
+        // Metadata comes from ratings already loaded by the UI. Saving must
+        // still work when Firestore's separate read quota is exhausted.
+        let previous;
+        try {
+          previous = (await ext.getDocFromCache(ref)).data({ serverTimestamps: 'estimate' });
+        } catch (_) {
+          previous = firebaseRatings.find(row => row.id === ratingId);
+        }
+        previous ||= {};
         const hadComment = Boolean(String(previous.comment || '').trim());
         const hasComment = editsComment ? Boolean(comment) : hadComment;
-        const update = { ...payload };
         if (hasComment && (!hadComment || !previous.commentCreatedAt)) {
-          update.commentCreatedAt = (hadComment && (previous.updatedAt || previous.createdAt)) || ext.serverTimestamp();
+          payload.commentCreatedAt = (hadComment && (previous.updatedAt || previous.createdAt)) || ext.serverTimestamp();
         }
         const changedScore = ['score', 'songScore', 'visualScore'].some(key => Object.hasOwn(extras, key)
           && normalizeOptionalNumber(previous[key]) !== normalizeOptionalNumber(extras[key]));
-        if (normalizeOptionalNumber(previous.score) !== null && (extras.rerating || changedScore)) update.wasRerated = true;
-        transaction.set(ref, update, { merge: true });
-      });
+        if (normalizeOptionalNumber(previous.score) !== null && (extras.rerating || changedScore)) payload.wasRerated = true;
+      }
+      if (currentPersonalUid() !== ownerUid) throw new Error('Аккаунт изменился. Открой карточку ещё раз.');
+      await ext.setDoc(ref, payload, { merge: true });
+    }
+
+    function ratingSaveErrorMessage(error) {
+      if (error?.code === 'resource-exhausted') return 'Исчерпан лимит базы данных. Оценка пока не сохранена.';
+      if (error?.code === 'permission-denied') return 'База не разрешила запись. Проверь вход в свой аккаунт.';
+      if (['unavailable', 'deadline-exceeded'].includes(error?.code)) return 'База не подтвердила сохранение оценки. Попробуй позже.';
+      return 'Не удалось сохранить оценку.';
     }
 
     async function persistCompleteRating(entry, values) {
@@ -924,9 +935,9 @@
         if (publicComment) entry.comments[owner] = publicComment;
         else delete entry.comments[owner];
       }
-      await removeRateLaterEntry(entry.id);
       touchEntryCache(entry);
       markRatingDataChanged();
+      void removeRateLaterEntry(entry.id).catch(error => console.warn('Could not clear the rate-later entry after saving', error));
       return { score, songScore, visualScore, customScores };
     }
 
@@ -5960,7 +5971,7 @@
         renderEvaluator();
       } catch (e) {
         console.error(e);
-        setStatus('Не удалось сохранить оценку.', true);
+        setStatus(ratingSaveErrorMessage(e), true);
       }
     }
 
@@ -7876,6 +7887,7 @@
                 ${hasAnyMyRating ? `<button type="button" class="oc-secondary-btn oc-rerate-flag${rerateActive ? ' active' : ''}" data-card-action="toggle-rerate" aria-pressed="${rerateActive}">${rerateActive ? '⚑ На переоценке ✓' : '⚐ На переоценку'}</button>` : ''}
                 ${hasAnyMyRating ? '<button type="button" class="oc-secondary-btn" data-card-action="delete-rating">Удалить оценку</button>' : ''}
               </div>
+              <p class="oc-eval-progress" data-card-rating-status role="status" hidden></p>
             </div>
             <section class="oc-opening-score-strip" aria-labelledby="oc-card-averages-title">
               <h3 id="oc-card-averages-title">Средние оценки</h3>
@@ -7981,14 +7993,22 @@
       const entry = entriesById.get(String(id));
       if (!entry || !openingModal) return;
       if (!ensureNickname()) return;
+      const card = openingModal.querySelector('.oc-opening-detail-modal');
+      const status = card.querySelector('[data-card-rating-status]');
+      const report = message => {
+        status.hidden = !message;
+        status.textContent = message;
+      };
       const scoreInput = $('#oc-card-score');
       const draft = readRatingCommentFields(openingModal, 'oc-card');
       const score = clampOpeningModalScore(scoreInput ? scoreInput.value : '');
       const detailed = readDetailedRating(openingModal, entry, 'oc-card');
       const { songScore, visualScore, customScores } = detailed;
       const bounds = openingModalInputBounds();
-      if (score === null) { setStatus(`Введите общую оценку от ${formatScore(bounds.min)} до ${formatScore(bounds.max)}.`, true); return; }
-      if (detailed.error) { setStatus(detailed.error, true); return; }
+      if (score === null) { report(`Введите общую оценку от ${formatScore(bounds.min)} до ${formatScore(bounds.max)}.`); return; }
+      if (detailed.error) { report(detailed.error); return; }
+      report('Сохраняем оценку…');
+      const pendingTimer = setTimeout(() => report('Ждём подтверждения от базы. Оценка пока не подтверждена.'), 8000);
       try {
         await persistCompleteRating(entry, { score, songScore, visualScore, customScores, ...draft });
         render();
@@ -7997,11 +8017,13 @@
         if (activeTab === 'tier') renderTierList();
         if (activeTab === 'stats') renderStatsPage();
         if (activeTab === 'top100') renderGlobalTop100();
-        closeCardModal();
+        if (card.isConnected) closeCardModal();
         setStatus('Оценка сохранена ✓');
       } catch (err) {
         console.error(err);
-        setStatus('Не удалось сохранить оценку.', true);
+        report(ratingSaveErrorMessage(err));
+      } finally {
+        clearTimeout(pendingTimer);
       }
     }
 
@@ -8175,13 +8197,13 @@
           try {
             suppressChartRatingRefreshUntil = Date.now() + 3000;
             if (isPersonalScale()) {
+              await saveRatingExtras(entry.id, myName, { personalScore: val });
               entry.personalScores = entry.personalScores || {};
               entry.personalScores[myName] = val;
-              await saveRatingExtras(entry.id, myName, { personalScore: val });
             } else {
+              await saveRatingExtras(entry.id, myName, { score: val });
               entry.scores = entry.scores || {};
               entry.scores[myName] = val;
-              await saveRatingExtras(entry.id, myName, { score: val });
             }
             touchEntryCache(entry);
             markRatingDataChanged();
@@ -8210,7 +8232,7 @@
             setStatus('Оценка сохранена ✓');
           } catch (err) {
             console.error(err);
-            setStatus('Не удалось сохранить оценку.', true);
+            setStatus(ratingSaveErrorMessage(err), true);
           }
         });
       });

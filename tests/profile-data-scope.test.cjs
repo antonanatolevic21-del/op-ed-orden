@@ -10,6 +10,7 @@ const ctx = {
   doc: (_, collection, id) => ({ collection, id }),
   collection: (_, collection) => ({ collection }),
   where: (field, op, value) => ({ field, op, value }),
+  or: (...clauses) => ({ clauses }),
   query: (target, constraint) => ({ ...target, constraint }),
   onSnapshot(target, receive, fail) {
     const subscription = { target, receive, fail, stopped: false };
@@ -21,10 +22,12 @@ vm.createContext(ctx);
 vm.runInContext(firebase.slice(firebase.indexOf('    function watchRatingsForUser('), firebase.indexOf('    function watchManualRanks(callback)')).replace('import.meta.url', '"https://example.test/firebase-app.js"'), ctx);
 let result;
 const stop = ctx.watchRatingsForUsers([{ nickname: 'Alice', uid: 'uid-a' }, { nickname: 'Bob' }], rows => { result = rows; });
-assert.equal(subscriptions.length, 5);
+assert.equal(subscriptions.length, 2, 'one filtered query per selected user');
 assert.ok(subscriptions.every(sub => sub.target.constraint), 'no unfiltered ratings collection');
-subscriptions.forEach((sub, i) => sub.receive({ docs: [{ id: 'same', data: () => ({ nickname: i < 3 ? 'Alice' : 'Bob' }) }] }));
-assert.equal(result.length, 1, 'overlapping uid/name queries are deduplicated');
+assert.deepEqual(Array.from(subscriptions[0].target.constraint.clauses, clause => clause.field), ['ownerUid', 'nicknameKey', 'nickname']);
+assert.deepEqual(Array.from(subscriptions[1].target.constraint.clauses, clause => clause.field), ['nicknameKey', 'nickname']);
+subscriptions.forEach((sub, i) => sub.receive({ docs: [{ id: 'same', data: () => ({ nickname: i === 0 ? 'Alice' : 'Bob' }) }] }));
+assert.equal(result.length, 1, 'overlap across selected users is deduplicated');
 stop(); result = null;
 subscriptions[0].receive({ docs: [] });
 assert.equal(result, null, 'callbacks from cancelled ratings cannot overwrite current data');
