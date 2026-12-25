@@ -29,8 +29,17 @@ export function renderProfileAppearance(name, profile, canEdit) {
   if (avatar.getAttribute('src') !== (source || defaultAvatar)) avatar.src = source || defaultAvatar;
 
   const banner = document.querySelector('#oc-profile-banner');
-  const background = profileImage(profile?.bannerImage);
-  banner.style.backgroundImage = background ? `url("${background}")` : '';
+  const artwork = banner.querySelector('.oc-profile-banner-image');
+  const image = profileImage(profile?.bannerImage);
+  banner.classList.toggle('has-custom-banner', Boolean(image));
+  artwork.hidden = !image;
+  if (image) {
+    if (artwork.getAttribute('src') !== image) artwork.src = image;
+    banner.style.setProperty('--oc-profile-banner-image', `url("${image}")`);
+  } else {
+    artwork.removeAttribute('src');
+    banner.style.removeProperty('--oc-profile-banner-image');
+  }
 }
 
 function preview(field, source) {

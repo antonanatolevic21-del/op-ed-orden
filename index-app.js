@@ -1,5 +1,5 @@
   import { adminUids } from './firebase-config.js';
-  import { renderProfileAppearance, profileImage } from './profile-appearance.js?v=20261225-card-tiers';
+  import { renderProfileAppearance, profileImage } from './profile-appearance.js?v=20261225-profile-banner';
   import { downloadTierImage } from './tier-image-export.js?v=4';
   import { readGameActivity, resumableGames } from './resume-activity.js?v=2';
   import { normalizeCoverPosition, coverPositionAttribute } from './track-cover-position.js?v=1';

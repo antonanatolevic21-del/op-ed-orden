@@ -29,7 +29,7 @@
   <link rel="stylesheet" href="site-background.css?v=2" />
   <link rel="stylesheet" href="track-covers.css?v=1" />
   <link rel="stylesheet" href="winter.css?v=6" />
-  <link rel="stylesheet" href="aboba-redesign.css?v=7" />
+  <link rel="stylesheet" href="aboba-redesign.css?v=8" />
   <script src="winter-music.js?v=4" defer></script>
   <script src="site-background.js?v=1" defer></script>
   <script src="catalog-admin-scope.js?v=20260730-admin-catalog1"></script>
@@ -372,7 +372,9 @@
 
     <div id="oc-profile-panel" class="oc-tab-panel hidden">
       <header class="oc-profile-hero">
-        <div class="oc-profile-banner" id="oc-profile-banner"></div>
+        <div class="oc-profile-banner" id="oc-profile-banner" aria-hidden="true">
+          <img class="oc-profile-banner-image" alt="" width="1500" height="520" hidden />
+        </div>
         <div class="oc-profile-identity">
           <img class="oc-profile-avatar" id="oc-profile-avatar" src="profile-avatar-default.webp" alt="" width="128" height="128" />
           <div class="oc-profile-identity-text">
@@ -722,7 +724,7 @@
           </div>
           <div>
             <label>Баннер <input type="file" name="bannerImage" accept="image/jpeg,image/png,image/webp" /></label>
-            <img data-preview="bannerImage" alt="Предпросмотр баннера" width="300" height="90" hidden />
+            <img data-preview="bannerImage" alt="Предпросмотр баннера" width="450" height="156" hidden />
             <fieldset class="oc-image-crop" data-crop="bannerImage" hidden>
               <legend>Кадрирование баннера</legend>
               <canvas width="450" height="156" aria-label="Предпросмотр кадрирования баннера"></canvas>
@@ -846,7 +848,7 @@
   </div>
 
   <script src="catalog-store.js?v=20261225-public-catalog" defer></script>
-  <script type="module" src="index-app.js?v=20261225-modifier-width"></script>
+  <script type="module" src="index-app.js?v=20261225-profile-banner"></script>
   <script type="module" src="firebase-app.js?v=20261225-profile-emoji"></script>
   <script src="sw-register.js?v=20261225-modifier-width" defer></script>
   <script type="module" src="season-entry-notice.js?v=20260929-season-entry2"></script>
