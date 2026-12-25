@@ -7846,15 +7846,6 @@
           <div class="oc-opening-user-votes" aria-label="Оценки пользователей">
             <div class="oc-votes">${cardVotesMarkup(entry, detailSettings)}</div>
           </div>
-          <details class="oc-opening-comments">
-            <summary>Комментарии пользователей<small data-comment-count></small></summary>
-            <div class="oc-opening-comment-list" data-comment-list></div>
-            <nav class="oc-opening-comment-pages" aria-label="Страницы комментариев" data-comment-pages hidden>
-              <button type="button" class="oc-secondary-btn" data-comment-prev>Новее</button>
-              <span data-comment-page-label aria-live="polite"></span>
-              <button type="button" class="oc-secondary-btn" data-comment-next>Старее</button>
-            </nav>
-          </details>
         </div>
         <div class="oc-opening-rate-panel">
           <div class="oc-opening-rate-heading">
@@ -7874,6 +7865,15 @@
             ${hasAnyMyRating ? '<button type="button" class="oc-secondary-btn" data-card-action="delete-rating">Удалить оценку</button>' : ''}
           </div>
         </div>
+        <details class="oc-opening-comments">
+          <summary>Комментарии пользователей<small data-comment-count></small></summary>
+          <div class="oc-opening-comment-list" data-comment-list></div>
+          <nav class="oc-opening-comment-pages" aria-label="Страницы комментариев" data-comment-pages hidden>
+            <button type="button" class="oc-secondary-btn" data-comment-prev>Новее</button>
+            <span data-comment-page-label aria-live="polite"></span>
+            <button type="button" class="oc-secondary-btn" data-comment-next>Старее</button>
+          </nav>
+        </details>
       </div>`;
 
       startCardRatings(entry, detailSettings);

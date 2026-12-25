@@ -110,9 +110,10 @@
 #oc-season-list .oc-season-op-list .season-card .oc-name { font-size: clamp(16px, 2vw, 23px); }
 #oc-season-list .oc-season-op-list .season-card :is(.oc-meta, .oc-season-score-sub) { color: #d3cada; }
 
+#oc-opening-modal { padding-inline: 0; }
 #oc-opening-modal .oc-opening-detail-modal {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(265px, .37fr); gap: 16px;
-  width: min(1280px, 100%); max-width: 1280px; padding: clamp(12px, 1.65vw, 22px);
+  box-sizing: border-box; width: 100%; min-width: 0; padding: clamp(12px, 1.65vw, 22px);
   align-content: start; align-items: start; background: #110e18;
 }
 #oc-opening-modal .oc-opening-content { display: grid; gap: 12px; min-width: 0; }
@@ -132,9 +133,10 @@
 #oc-opening-modal .oc-opening-score-strip .oc-detail-grid { grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr)); gap: 9px; }
 #oc-opening-modal .oc-opening-score-strip .oc-detail-value { font-size: 19px; margin-bottom: 5px; }
 #oc-opening-modal .oc-opening-user-votes .oc-chip { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; background: #191525; }
-#oc-opening-modal .oc-opening-comments > summary { cursor: pointer; padding: 12px 14px; font-size: 14px; font-weight: 650; }
+#oc-opening-modal .oc-opening-comments { grid-column: 1 / -1; min-width: 0; }
+#oc-opening-modal .oc-opening-comments > summary { cursor: pointer; padding: 12px 14px; font-size: 14px; font-weight: 650; overflow-wrap: anywhere; }
 #oc-opening-modal .oc-opening-comments > summary small { color: #b6adc0; font-size: inherit; font-weight: 400; }
-#oc-opening-modal .oc-opening-comment-list { display: grid; gap: 8px; padding: 0 12px 12px; }
+#oc-opening-modal .oc-opening-comment-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 0 12px 12px; }
 #oc-opening-modal .oc-opening-comment { padding: 10px 12px; border: 1px solid #39304b; border-radius: 8px; background: #110e18; }
 #oc-opening-modal .oc-opening-comment-author,
 #oc-opening-modal .oc-opening-comment-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; overflow-wrap: anywhere; }
@@ -212,7 +214,7 @@
   #oc-opening-modal .oc-opening-content .oc-opening-info-panel { grid-row: 4; }
   #oc-opening-modal .oc-opening-content .oc-opening-score-strip { grid-row: 5; }
   #oc-opening-modal .oc-opening-content .oc-opening-user-votes { grid-row: 6; }
-  #oc-opening-modal .oc-opening-content .oc-opening-comments { grid-row: 7; }
+  #oc-opening-modal .oc-opening-comments { grid-row: 7; }
 }
 @media (max-width: 620px) {
   #oc-opening-modal .oc-opening-info-panel .oc-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
