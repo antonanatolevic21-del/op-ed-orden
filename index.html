@@ -723,7 +723,8 @@
             <label class="oc-settings-check"><input type="checkbox" name="removeAvatar" /> Сбросить аватар</label>
           </div>
           <div>
-            <label>Баннер <input type="file" name="bannerImage" accept="image/jpeg,image/png,image/webp" /></label>
+            <label>Баннер <input type="file" name="bannerImage" accept="image/jpeg,image/png,image/webp" aria-describedby="oc-profile-banner-size" /></label>
+            <small id="oc-profile-banner-size">Рекомендуемый размер — 1500×520 пикселей</small>
             <img data-preview="bannerImage" alt="Предпросмотр баннера" width="450" height="156" hidden />
             <fieldset class="oc-image-crop" data-crop="bannerImage" hidden>
               <legend>Кадрирование баннера</legend>
