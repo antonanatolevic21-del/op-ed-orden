@@ -11,7 +11,7 @@
   const manualTopInsertVersion = '20261001-catalog-search-tab1';
   const manualTopInsertFixVersion = '20260725-manual-top-insert-fix4';
   const top100SuiteVersion = '20261030-backup-png1';
-  const top100EditorVersion = '20261225-rank-grid';
+  const top100EditorVersion = '20261225-rank-size';
   const top100DragVersion = '20260726-top100-drag2';
   const top100ExportVersion = '20261225-cover1';
   const top100CandidatesVersion = '20261128-op-ed-tens-unlimited1';
@@ -19,7 +19,7 @@
   const trackAddPanelVersion = '20260804-list-suggestions1';
   const profileVersion = '20261225-profile-resume';
   const adminVersion = '20260805-same-song-groups1';
-  const helpTourVersion = '20260805-guided-help-backtop1';
+  const helpTourVersion = '20261225-category-stats';
   const loadedStyles = new Map();
   const loadedScripts = new Map();
   const seasonOrder = ['winter', 'spring', 'summer', 'fall'];
@@ -140,8 +140,7 @@
 
   function loadStatsPackage() {
     if (statsPromise) return statsPromise;
-    addStyle('stats-lite.css', primaryVersion);
-    statsPromise = addScript('stats-lite.js', primaryVersion, true).catch(error => { console.error('Stats-lite package load failed', error); throw error; });
+    statsPromise = addScript('stats-lite.js', '20261225-category-stats', true).catch(error => { console.error('Stats-lite package load failed', error); throw error; });
     return statsPromise;
   }
 

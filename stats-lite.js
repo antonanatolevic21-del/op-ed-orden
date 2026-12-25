@@ -1,15 +1,6 @@
 (() => {
   if (window.__OC_STATS_LITE_READY__) return;
 
-  const TABLES = [
-    { id: 'oc-stats-performers', kind: 'performer' },
-    { id: 'oc-stats-song-performers', kind: 'performer' },
-    { id: 'oc-stats-studios', kind: 'studio' },
-    { id: 'oc-stats-directors', kind: 'director' },
-    { id: 'oc-stats-seasons', kind: 'season' },
-    { id: 'oc-stats-franchises', kind: 'franchise' }
-  ];
-
   const SEASONS = {
     'зима': 'winter',
     'весна': 'spring',
@@ -41,22 +32,6 @@
       if (option.selected) found = true;
     });
     fireChange(select);
-  }
-
-  function cleanOldLiteUi(root) {
-    document.querySelectorAll('#oc-stats-lite-min, #oc-stats-lite-limit, #oc-stats-lite-status').forEach(element => element.remove());
-    root.querySelectorAll('.oc-stats-lite-hidden').forEach(element => element.classList.remove('oc-stats-lite-hidden'));
-    root.querySelectorAll('.oc-stats-lite-empty').forEach(element => element.classList.remove('oc-stats-lite-empty'));
-
-    const hint = root.querySelector('.oc-stats-head .oc-tier-hint');
-    if (hint) hint.textContent = 'В расчёт попадают только треки, у которых есть минимум 3 оценки. В таблице показываются группы с минимум 3 такими треками.';
-
-    if (!document.querySelector('#oc-stats-lite-cleanup-style')) {
-      const style = document.createElement('style');
-      style.id = 'oc-stats-lite-cleanup-style';
-      style.textContent = '#oc-stats-lite-min,#oc-stats-lite-limit,#oc-stats-lite-status{display:none!important}';
-      document.head.append(style);
-    }
   }
 
   function openCatalog(kind, value) {
@@ -93,16 +68,9 @@
     const root = document.querySelector('#oc-stats-panel');
     if (!root) return;
 
-    cleanOldLiteUi(root);
-    root.classList.add('oc-stats-lite-ready');
     root.addEventListener('click', event => {
-      const row = event.target.closest('.oc-stats-row');
-      if (!row) return;
-      const container = row.parentElement;
-      const config = TABLES.find(table => table.id === container?.id);
-      if (!config) return;
-      const name = String(row.querySelector('.oc-stats-name')?.textContent || '').trim();
-      if (name) openCatalog(config.kind, name);
+      const link = event.target.closest('[data-stats-catalog-kind]');
+      if (link) openCatalog(link.dataset.statsCatalogKind, link.dataset.statsCatalogValue);
     });
 
     window.__OC_STATS_LITE_READY__ = true;

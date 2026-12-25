@@ -1,6 +1,6 @@
   import { adminUids } from './firebase-config.js';
   import { renderProfileAppearance, profileImage } from './profile-appearance.js?v=20261225-card-tiers';
-  import { downloadTierImage } from './tier-image-export.js?v=3';
+  import { downloadTierImage } from './tier-image-export.js?v=4';
   import { readGameActivity, resumableGames } from './resume-activity.js?v=2';
   import { normalizeCoverPosition, coverPositionAttribute } from './track-cover-position.js?v=1';
 
@@ -6361,31 +6361,33 @@
         .filter(r => r.score !== null);
     }
 
+    function collectStatsGroups(getKeys, tracks) {
+      const groups = new Map();
+      for (const row of tracks) {
+        for (const key of getKeys(row.entry)) {
+          if (!key) continue;
+          if (!groups.has(key)) groups.set(key, { key, total: 0, count: 0, covers: [] });
+          const group = groups.get(key);
+          group.count += 1;
+          group.total += row.score;
+          if (row.entry.image || row.entry.fallbackImage) {
+            group.covers.push(row);
+            group.covers.sort((a, b) => b.score - a.score || compareNatural(a.entry.title, b.entry.title));
+            if (group.covers.length > 4) group.covers.pop();
+          }
+        }
+      }
+      return [...groups.values()].filter(row => row.count >= MIN_PUBLIC_VOTES)
+        .map(row => ({ ...row, mean: row.total / row.count }));
+    }
+
     function computeProfileStats(user, list) {
       const rated = ratedListFor(user, list);
       const opRated = rated.filter(row => row.entry.type === 'OP');
       const edRated = rated.filter(row => row.entry.type === 'ED');
       const songRated = ratedListForMetric(user, list, 'song');
 
-      function groupRows(getKeys, sourceList) {
-        const groups = new Map();
-        sourceList.forEach(row => {
-          new Set(getKeys(row.entry)).forEach(key => {
-            if (!key) return;
-            if (!groups.has(key)) groups.set(key, { key, total: 0, count: 0, covers: [] });
-            const group = groups.get(key);
-            group.count++;
-            group.total += row.score;
-            if (row.entry.image || row.entry.fallbackImage) {
-              group.covers.push(row);
-              group.covers.sort((a, b) => b.score - a.score || compareNatural(a.entry.title, b.entry.title));
-              if (group.covers.length > 4) group.covers.pop();
-            }
-          });
-        });
-        return [...groups.values()].filter(row => row.count >= MIN_PUBLIC_VOTES)
-          .map(row => ({ ...row, mean: row.total / row.count }));
-      }
+      const groupRows = (getKeys, rows) => collectStatsGroups(entry => new Set(getKeys(entry)), rows);
 
       return {
         opStudios: groupRows(e => e.studios || [], opRated),
@@ -6450,38 +6452,42 @@
     }
 
     function renderProfileStats(stats, user) {
-      const root = $('#oc-profile-stats');
-      const groups = [
+      renderCategoryStats($('#oc-profile-stats'), [
         ['Исполнители', stats.topPerformers], ['Исполнители по песне', stats.topSongPerformers],
         ['Режиссёры', stats.topDirectors], ['Студии OP', stats.opStudios], ['Студии ED', stats.edStudios],
         ['Франшизы OP', stats.opFranchises], ['Франшизы ED', stats.edFranchises],
         ['Сезоны', stats.topSeasonYears], ['Сезоны ED', stats.topEdSeasonYears]
-      ];
+      ], { scope: user });
+    }
+
+    function renderCategoryStats(root, groups, { scope, defaultSort = 'count', empty }) {
+      if (!root) return;
       const initialLimit = 12;
-      let expanded = root.dataset.statsUser === user
-        && root.querySelector('#oc-profile-category-toggle')?.getAttribute('aria-expanded') === 'true';
-      root.dataset.statsUser = user;
-      const activeGroup = Number(root.querySelector('#oc-profile-category')?.value || 0);
-      const activeSort = root.querySelector('#oc-profile-stat-sort')?.value || 'count';
+      const id = root.id;
+      let expanded = root.dataset.statsScope === scope
+        && root.querySelector('[data-stats-toggle]')?.getAttribute('aria-expanded') === 'true';
+      root.dataset.statsScope = scope;
+      const activeGroup = Number(root.querySelector('[data-stats-category]')?.value || 0);
+      const activeSort = root.querySelector('[data-stats-sort]')?.value || defaultSort;
       root.innerHTML = `<div class="oc-profile-stats-layout">
-        <aside><label for="oc-profile-category">Категория</label><select id="oc-profile-category">
+        <aside><label for="${id}-category">Категория</label><select id="${id}-category" data-stats-category>
           ${groups.map(([label], index) => `<option value="${index}">${label}</option>`).join('')}
         </select></aside>
-        <section><header><h3 id="oc-profile-category-title"></h3>
-        <label>Сортировка <select id="oc-profile-stat-sort"><option value="count">По количеству</option><option value="mean">По средней оценке</option></select></label></header>
-        <div class="oc-profile-category-grid" id="oc-profile-category-grid"></div>
-        <button type="button" class="oc-soft-btn" id="oc-profile-category-toggle"
-          aria-controls="oc-profile-category-grid" aria-expanded="false" hidden></button></section>
+        <section><header><h3 data-stats-title></h3>
+        <label>Сортировка <select data-stats-sort><option value="count">По количеству</option><option value="mean">По средней оценке</option></select></label></header>
+        <div class="oc-profile-category-grid" id="${id}-grid" data-stats-grid></div>
+        <button type="button" class="oc-soft-btn oc-stats-category-toggle" data-stats-toggle
+          aria-controls="${id}-grid" aria-expanded="false" hidden></button></section>
       </div>`;
-      const category = $('#oc-profile-category');
-      const sort = $('#oc-profile-stat-sort');
-      const grid = $('#oc-profile-category-grid');
-      const toggle = $('#oc-profile-category-toggle');
+      const category = root.querySelector('[data-stats-category]');
+      const sort = root.querySelector('[data-stats-sort]');
+      const grid = root.querySelector('[data-stats-grid]');
+      const toggle = root.querySelector('[data-stats-toggle]');
       category.value = String(activeGroup);
       sort.value = activeSort;
       function draw() {
-        const [title, rows] = groups[Number(category.value)];
-        $('#oc-profile-category-title').textContent = title;
+        const [title, rows, kind] = groups[Number(category.value)] || groups[0];
+        root.querySelector('[data-stats-title]').textContent = title;
         const ordering = sort.value === 'mean' ? ['mean', 'count'] : ['count', 'mean'];
         const ordered = [...rows].sort((a, b) => b[ordering[0]] - a[ordering[0]]
           || b[ordering[1]] - a[ordering[1]] || compareNatural(a.key, b.key));
@@ -6489,10 +6495,12 @@
         expanded = canExpand && expanded;
         const visibleRows = expanded ? ordered : ordered.slice(0, initialLimit);
         grid.innerHTML = visibleRows.length
-          ? visibleRows.map((row, i) => `<article class="oc-profile-category-card"><header><h4>${escapeHtml(row.key)}</h4><small>${i + 1}</small></header>
+          ? visibleRows.map((row, i) => `<article class="oc-profile-category-card"><header><h4>${kind
+              ? `<button type="button" class="oc-stats-catalog-link" data-stats-catalog-kind="${kind}" data-stats-catalog-value="${escapeHtml(row.key)}" title="Открыть в каталоге">${escapeHtml(row.key)}</button>`
+              : escapeHtml(row.key)}</h4><small>${i + 1}</small></header>
               <dl><div><dt>Оценено</dt><dd>${row.count}</dd></div><div><dt>Средняя</dt><dd>${formatScore(row.mean)}</dd></div></dl>
               ${row.covers.length ? `<div class="oc-profile-category-covers">${row.covers.map(({ entry }) => profileCover(entry)).join('')}</div>` : ''}</article>`).join('')
-          : '<p class="oc-empty">Для категории нужно минимум три оценённых трека.</p>';
+          : `<p class="oc-empty">${escapeHtml(empty || 'Для категории нужно минимум три оценённых трека.')}</p>`;
         toggle.hidden = !canExpand;
         toggle.setAttribute('aria-expanded', String(expanded));
         toggle.textContent = canExpand ? (expanded ? 'Свернуть' : `Показать ещё ${ordered.length - initialLimit}`) : '';
@@ -6510,10 +6518,12 @@
       draw();
     }
 
-    profilePanel?.addEventListener('click', event => {
-      const track = event.target.closest('[data-profile-track]');
-      if (track) openCardModal(track.dataset.profileTrack);
-    });
+    for (const panel of [profilePanel, statsPanel]) {
+      panel?.addEventListener('click', event => {
+        const track = event.target.closest('[data-profile-track]');
+        if (track) openCardModal(track.dataset.profileTrack);
+      });
+    }
 
     function populateArScoreOptions(user, list) {
       const sel = $('#oc-ar-score');
@@ -7149,17 +7159,19 @@
       return custom !== null && allowed.includes(custom) ? custom : allowed[0];
     }
 
-    function normalizedTierScoreRatio(score) {
-      const n = Number(score);
-      if (!Number.isFinite(n)) return 0;
-      if (isPersonalScale()) return Math.max(0, Math.min(1, (n - 1) / 4));
-      return normalizedPublicScoreRatio(n);
-    }
+    const tierPalette = ['#fa7077', '#ff887d', '#f4a278', '#f6bc72', '#f1cc6e', '#e7dc72', '#d2e675', '#a8dd79', '#8dd57d', '#7ed382'];
 
     function tierRowStyle(score) {
-      const ratio = normalizedTierScoreRatio(score);
-      const hue = Math.round(ratio * 120); // low = red, high = green
-      return `--tier-label-bg: hsla(${hue}, 55%, 22%, 0.72); --tier-zone-bg: hsla(${hue}, 55%, 30%, 0.09); --tier-border: hsla(${hue}, 70%, 55%, 0.42); --tier-text: hsl(${hue}, 80%, 72%);`;
+      const index = isPersonalScale() ? Math.round((score - 1) * 9 / 4) : score - 1;
+      return `--tier-accent: ${tierPalette[index]};`;
+    }
+
+    function tierBoardTitle(type) {
+      return `АБОБА: тир-лист ${type === 'ED' ? 'эндингов' : 'опенингов'}`;
+    }
+
+    function tierBoardCaption(season, year, count) {
+      return `${SEASON_LABEL[season]} ${year}, ${myName}. Оценено: ${count}`;
     }
 
     function tierOrderForContext(user, type, year, season, score) {
@@ -7235,15 +7247,16 @@
         const label = tierLabelFor(myName, tierSelection.type, tierSelection.year, tierSelection.season, score);
         const labelIsCustom = label !== tierDefaultLabel(score);
         return `<div class="oc-tier-row" data-tier-score="${score}" style="${tierRowStyle(score)}">
-          <div class="oc-tier-label" data-tier-label="1" data-score="${score}" title="Клик — переименовать тир. Пустое название сбросит его обратно.">
-            <span class="${labelIsCustom ? 'oc-tier-label-custom' : ''}">${escapeHtml(label)}</span>
-            <span class="oc-tier-label-edit">✎</span>
-          </div>
+          <button type="button" class="oc-tier-label" data-tier-label="1" data-score="${score}" title="Переименовать тир">
+            <span class="${labelIsCustom ? 'oc-tier-label-custom' : 'oc-tier-label-score'}">${escapeHtml(label)}</span>
+            <span class="oc-tier-label-count" data-tier-count>${items.length} шт.</span>
+          </button>
           <div class="oc-tier-dropzone" data-tier-drop="1" data-score="${score}">${cards}</div>
         </div>`;
       }).join('');
-      const subtitle = `${SEASON_LABEL[tierSelection.season]} ${tierSelection.year} · ${myName} · ${ratedCount} из ${seasonItems.length}`;
-      container.innerHTML = `<div class="oc-tier-board"><header class="oc-tier-board-head"><strong>Тир-лист ${tierSelection.type === 'ED' ? 'эндингов' : 'опенингов'}</strong><span>${escapeHtml(subtitle)}</span></header>${rows}</div>`;
+      const { season, year, type } = tierSelection;
+      const subtitle = tierBoardCaption(season, year, ratedCount);
+      container.innerHTML = `<div class="oc-tier-board"><header class="oc-tier-board-head"><strong>${tierBoardTitle(type)}</strong><span>${escapeHtml(subtitle)}</span></header>${rows}</div>`;
       bindTierDnD();
       bindTierLabels();
     }
@@ -7385,10 +7398,11 @@
           card.dataset.score = String(dropScore);
           const user = myName;
           const { type, year, season } = tierSelection;
-          const orders = [...new Set([drag.zone, zone])].map(row => ({
-            score: Number(row.dataset.score),
-            ids: [...row.querySelectorAll('[data-tier-card]')].map(item => item.dataset.id)
-          }));
+          const orders = [...new Set([drag.zone, zone])].map(row => {
+            const ids = [...row.querySelectorAll('[data-tier-card]')].map(item => item.dataset.id);
+            row.closest('[data-tier-score]').querySelector('[data-tier-count]').textContent = `${ids.length} шт.`;
+            return { score: Number(row.dataset.score), ids };
+          });
           try {
             if (oldScore !== dropScore) {
               await saveTierPlacement(user, type, year, season, card.dataset.id, dropScore);
@@ -7420,65 +7434,24 @@
       return avg(entry.scores, MIN_PUBLIC_VOTES);
     }
 
-    function songStatsGroupRows(list, getKeys) {
-      const groups = {};
-      list.forEach(e => {
-        const score = avgAny(e.songScores || {});
-        if (score === null) return;
-        getKeys(e).forEach(key => {
-          if (!key) return;
-          if (!groups[key]) groups[key] = [];
-          groups[key].push(score);
-        });
-      });
-      return Object.entries(groups)
-        .map(([key, vals]) => ({ key, count: vals.length, mean: vals.reduce((a, b) => a + b, 0) / vals.length }))
-        .filter(row => row.count >= MIN_PUBLIC_VOTES)
-        .sort((a, b) => b.mean - a.mean || b.count - a.count || compareNatural(a.key, b.key))
-        .slice(0, 50);
-    }
-
-    function statsGroupRows(list, getKeys) {
-      const groups = {};
-      list.forEach(e => {
-        const score = publicEntryAvg(e);
-        if (score === null) return;
-        getKeys(e).forEach(key => {
-          if (!key) return;
-          if (!groups[key]) groups[key] = [];
-          groups[key].push(score);
-        });
-      });
-      return Object.entries(groups)
-        .map(([key, vals]) => ({ key, count: vals.length, mean: vals.reduce((a, b) => a + b, 0) / vals.length }))
-        .filter(row => row.count >= MIN_PUBLIC_VOTES)
-        .sort((a, b) => b.mean - a.mean || b.count - a.count || compareNatural(a.key, b.key))
-        .slice(0, 50);
-    }
-
-    function renderStatsTable(selector, rows) {
-      const el = $(selector);
-      if (!el) return;
-      if (!rows.length) {
-        el.innerHTML = '<div class="oc-empty">Пока нет данных: нужно минимум 3 трека с публичной средней оценкой.</div>';
-        return;
-      }
-      el.innerHTML = rows.map((row, idx) => `<div class="oc-stats-row">
-        <div class="oc-stats-rank">${idx + 1}</div>
-        <div class="oc-stats-name" title="${escapeHtml(row.key)}">${escapeHtml(row.key)}</div>
-        <div class="oc-stats-score">${formatScore(row.mean)}</div>
-        <div class="oc-stats-count">${row.count} трек.</div>
-      </div>`).join('');
-    }
-
+    let generalStatsRenderKey = '';
     function renderStatsPage() {
-      const base = entries.filter(e => !statsTypeFilter || e.type === statsTypeFilter);
-      renderStatsTable('#oc-stats-performers', statsGroupRows(base, e => e.performers || []));
-      renderStatsTable('#oc-stats-song-performers', songStatsGroupRows(base, e => e.performers || []));
-      renderStatsTable('#oc-stats-studios', statsGroupRows(base, e => e.studios || []));
-      renderStatsTable('#oc-stats-directors', statsGroupRows(base, e => e.directors || []));
-      renderStatsTable('#oc-stats-seasons', statsGroupRows(base, e => (e.year && e.season) ? [`${SEASON_LABEL[e.season]} ${e.year}`] : []));
-      renderStatsTable('#oc-stats-franchises', statsGroupRows(base, e => e.franchises || []));
+      const key = `${dataVersion}|${statsTypeFilter}`;
+      if (generalStatsRenderKey === key) return;
+      generalStatsRenderKey = key;
+      const base = entries.filter(entry => !statsTypeFilter || entry.type === statsTypeFilter);
+      const rated = base.map(entry => ({ entry, score: publicEntryAvg(entry) })).filter(row => row.score !== null);
+      const songs = base.map(entry => ({ entry, score: avgAny(entry.songScores || {}) })).filter(row => row.score !== null);
+      const group = (field, rows = rated) => collectStatsGroups(entry => entry[field] || [], rows);
+      const season = entry => entry.year && entry.season ? [`${SEASON_LABEL[entry.season]} ${entry.year}`] : [];
+      renderCategoryStats($('#oc-general-stats'), [
+        ['Исполнители', group('performers'), 'performer'],
+        ['Исполнители по песне', group('performers', songs), 'performer'],
+        ['Режиссёры', group('directors'), 'director'],
+        ['Студии', group('studios'), 'studio'],
+        ['Франшизы', group('franchises'), 'franchise'],
+        ['Сезоны', collectStatsGroups(season, rated), 'season']
+      ], { scope: statsTypeFilter, defaultSort: 'mean', empty: 'Пока нет групп с тремя подходящими треками.' });
     }
 
     function openingModalInputBounds() {
@@ -9268,8 +9241,8 @@
       setStatus('Готовлю PNG тир-листа…');
       try {
         const { blob, skipped } = await downloadTierImage(board, {
-          title: `АБОБА · тир-лист ${type === 'ED' ? 'эндингов' : 'опенингов'}`,
-          caption: `${SEASON_LABEL[season]} ${year} · ${myName} · ${board.querySelectorAll('[data-tier-card]').length} треков`,
+          title: tierBoardTitle(type),
+          caption: tierBoardCaption(season, year, board.querySelectorAll('[data-tier-card]').length),
           entryFor: id => {
             const entry = entriesById.get(id);
             return {

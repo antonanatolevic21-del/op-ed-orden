@@ -25,11 +25,11 @@
   <link rel="stylesheet" href="index.css?v=20260818-season-rerate1" />
   <link rel="stylesheet" href="primary-enhancements.css?v=20261225-redesign1" />
   <link rel="stylesheet" href="performance.css?v=20260729-performance1" />
-  <link rel="stylesheet" href="profile-redesign.css?v=8" />
+  <link rel="stylesheet" href="profile-redesign.css?v=9" />
   <link rel="stylesheet" href="site-background.css?v=2" />
   <link rel="stylesheet" href="track-covers.css?v=1" />
   <link rel="stylesheet" href="winter.css?v=6" />
-  <link rel="stylesheet" href="aboba-redesign.css?v=5" />
+  <link rel="stylesheet" href="aboba-redesign.css?v=6" />
   <script src="winter-music.js?v=4" defer></script>
   <script src="site-background.js?v=1" defer></script>
   <script src="catalog-admin-scope.js?v=20260730-admin-catalog1"></script>
@@ -640,24 +640,17 @@
       <div class="oc-stats-head">
         <div>
           <h2>Общая статистика</h2>
-          <div class="oc-tier-hint">В расчёт попадают только треки, у которых есть минимум 3 оценки. В таблице показываются группы с минимум 3 такими треками.</div>
+          <div class="oc-tier-hint">Для общей средней учитываются треки с тремя и более оценками. Для рейтинга по песне берутся оценки песни. В каждой группе должно быть не меньше трёх подходящих треков.</div>
         </div>
         <div class="oc-tier-controls">
-          <select id="oc-stats-type">
+          <select id="oc-stats-type" aria-label="Тип треков для статистики">
             <option value="">OP + ED</option>
             <option value="OP">Только OP</option>
             <option value="ED">Только ED</option>
           </select>
         </div>
       </div>
-      <div class="oc-stats-grid">
-        <div class="oc-stats-box"><div class="oc-profile-col-title">Исполнители</div><div id="oc-stats-performers"></div></div>
-        <div class="oc-stats-box"><div class="oc-profile-col-title">Исполнители по песне</div><div id="oc-stats-song-performers"></div></div>
-        <div class="oc-stats-box"><div class="oc-profile-col-title">Студии</div><div id="oc-stats-studios"></div></div>
-        <div class="oc-stats-box"><div class="oc-profile-col-title">Режиссёры</div><div id="oc-stats-directors"></div></div>
-        <div class="oc-stats-box"><div class="oc-profile-col-title">Сезоны</div><div id="oc-stats-seasons"></div></div>
-        <div class="oc-stats-box"><div class="oc-profile-col-title">Франшизы</div><div id="oc-stats-franchises"></div></div>
-      </div>
+      <div id="oc-general-stats"></div>
     </div>
 
     <section id="oc-entity-panel" class="oc-tab-panel oc-entity-panel hidden">
@@ -853,9 +846,9 @@
   </div>
 
   <script src="catalog-store.js?v=20261225-preview" defer></script>
-  <script type="module" src="index-app.js?v=20261225-card-tiers2"></script>
+  <script type="module" src="index-app.js?v=20261225-tier-stats"></script>
   <script type="module" src="firebase-app.js?v=20261225-preview"></script>
-  <script src="sw-register.js?v=20261225-card-tiers" defer></script>
+  <script src="sw-register.js?v=20261225-tier-stats" defer></script>
   <script type="module" src="season-entry-notice.js?v=20260929-season-entry2"></script>
 </body>
 </html>

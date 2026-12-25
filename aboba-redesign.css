@@ -137,15 +137,8 @@
 #oc-opening-modal .oc-opening-rate-actions > [data-card-action="toggle-candidate"]:nth-child(2) { grid-column: 1 / -1; }
 #oc-opening-modal .oc-opening-content .oc-video-cover::after { width: 48px; height: 48px; }
 
-#oc-stats-panel .oc-stats-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
-#oc-stats-panel :is(.oc-stats-head, .oc-stats-box) { background: #181426; border: 1px solid #39304b; border-radius: 15px; }
-#oc-stats-panel .oc-stats-box > .oc-profile-col-title {
-  color: #8defdf; border-bottom: 1px solid #39304b; padding-bottom: 10px;
-}
-#oc-stats-panel .oc-stats-row { gap: 12px; padding: 8px 9px; border-radius: 6px; border-bottom: 0; }
-#oc-stats-panel .oc-stats-row:nth-child(odd) { background: #211a32; }
-#oc-stats-panel .oc-stats-score { color: #8defdf; font-variant-numeric: tabular-nums; }
-#oc-stats-panel .oc-stats-count { color: #b6acc8; }
+#oc-stats-panel .oc-stats-head { background: var(--profile-panel); border-color: var(--profile-edge); }
+#oc-general-stats { margin-bottom: 24px; }
 
 #oc-tier-list .oc-tier-card:focus-visible { outline: 2px solid #8defdf; outline-offset: -2px; }
 
@@ -176,7 +169,6 @@
   #oc-opening-modal .oc-opening-content .oc-opening-user-votes { grid-row: 6; }
 }
 @media (max-width: 620px) {
-  #oc-stats-panel .oc-stats-grid { grid-template-columns: minmax(0,1fr); }
   #oc-opening-modal .oc-opening-info-panel .oc-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #oc-season-list .oc-season-op-list .season-card { padding: 12px; gap: 8px; }
   #oc-season-list .oc-season-op-list .season-card > .oc-card-actions { grid-column: 1 / -1; }
@@ -217,7 +209,7 @@
 .ev-bw-own-pick.worst { color: #ffa0b6; }
 
 @media (max-width: 700px) {
-  #oc-stats-panel .oc-stats-grid, .ev-blind-redesign .ev-blind-current { grid-template-columns: minmax(0,1fr); }
+  .ev-blind-redesign .ev-blind-current { grid-template-columns: minmax(0,1fr); }
   .ev-blind-redesign .ev-blind-slots { grid-template-columns: repeat(3, minmax(0,1fr)); }
 }
 @media (max-width: 420px) {
@@ -309,58 +301,59 @@
 #oc-profile-panel[data-profile-view="top100"] :is(.oc-topmode-toggle, .oc-topmode-hint, .oc-topmode-label, .oc-profile-filterbar, .oc-profile-filter-disclosure) {
   display: none !important;
 }
-#oc-profile-panel[data-profile-view="top100"] .oc-profile-columns .oc-profile-list {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px,100%), 1fr)); gap: 9px; align-content: start; align-items: start;
-}
-#oc-profile-panel[data-profile-view="top100"] .oc-profile-list > .oc-profile-item {
-  position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start;
-  min-width: 0; min-height: 0; gap: 7px; padding: 7px; border: 1px solid #372c45; border-radius: 9px;
-  background: #181323; margin: 0 !important;
-}
-#oc-profile-panel[data-profile-view="top100"] .oc-profile-item > .oc-image-link { display: block; width: 100%; }
-#oc-profile-panel[data-profile-view="top100"] .oc-profile-item > :is(.oc-image-link, .oc-profile-thumb) .oc-profile-thumb,
-#oc-profile-panel[data-profile-view="top100"] .oc-profile-item > .oc-profile-thumb {
-  width: 100%; height: auto; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 6px;
-}
-#oc-profile-panel[data-profile-view="top100"] .oc-profile-item > :is(.oc-profile-rank, .oc-rank-jump-btn) {
-  position: absolute; z-index: 1; top: 10px; left: 10px; width: auto; min-width: 27px; min-height: 27px;
-  display: grid; place-items: center; padding: 2px 6px; border-radius: 6px; background: #120e1be8; font-size: 13px;
-}
-#oc-profile-panel[data-profile-view="top100"] .oc-profile-item > :is(.gold, .silver, .bronze) { color: #ffe4a0; }
-#oc-profile-panel[data-profile-view="top100"] .oc-profile-item .oc-profile-name {
-  font-size: 13px; overflow-wrap: anywhere; line-height: 1.3;
-}
-#oc-profile-panel[data-profile-view="top100"] .oc-profile-item .oc-manual-row-actions { grid-column: 1; padding-right: 28px; }
-#oc-profile-panel[data-profile-view="top100"] .oc-profile-item :is(.oc-move-btns,.oc-profile-score) { display: none; }
-#oc-profile-panel[data-profile-view="top100"] .oc-profile-item > .oc-top100-drag-handle { top: auto; bottom: 7px; transform: none; }
-#oc-profile-panel[data-profile-view="top100"] .oc-profile-list > :is(.oc-empty, .oc-top100-inline-search-panel) { grid-column: 1 / -1; }
-#oc-profile-panel[data-profile-view="top100"] .oc-profile-list > .oc-workspace-drop-gap:not(:focus-visible):not(.oc-workspace-drop-active) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-#oc-profile-panel[data-profile-view="top100"] .oc-profile-list > .oc-workspace-drop-gap:is(:focus-visible,.oc-workspace-drop-active) { grid-column: 1 / -1; }
-#oc-profile-panel[data-profile-view="top100"] .oc-profile-item.oc-workspace-drop-active { box-shadow: -3px 0 #72eee1; }
-#oc-profile-panel[data-profile-view="top100"] .oc-profile-item.oc-workspace-drop-after { box-shadow: 3px 0 #72eee1; }
-#oc-profile-panel[data-profile-view="top100"] .oc-workspace-candidate {
-  grid-template-columns: minmax(0,1fr) auto; align-items: start; padding: 7px; border-radius: 9px;
-}
-#oc-profile-panel[data-profile-view="top100"] .oc-workspace-candidate > :is(img, .oc-workspace-noimage) {
-  grid-column: 1 / -1; width: 100%; aspect-ratio: 16 / 9;
-}
-#oc-profile-panel[data-profile-view="top100"] .oc-workspace-candidate [data-workspace-add] {
-  grid-column: 2; grid-row: 2; margin-right: 22px;
-}
-#oc-profile-panel[data-profile-view="top100"] .oc-workspace-candidate > .oc-top100-drag-handle {
-  top: auto; bottom: 8px; transform: none;
-}
-#oc-profile-panel[data-profile-view="top100"] .oc-workspace-candidate-list { max-height: 184px; }
+#oc-profile-panel[data-profile-view="top100"] .oc-profile-item .oc-profile-score { display: none; }
 
-#oc-tier-list .oc-tier-board { display: grid; background: #110e19; padding: 12px; border: 1px solid #32283e; border-radius: 12px; }
-#oc-tier-list .oc-tier-board-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px; padding: 3px 3px 9px; }
-#oc-tier-list .oc-tier-board-head strong { color: #ff76a0; font-size: 17px; }
-#oc-tier-list .oc-tier-board-head span { color: #bab1c6; font-size: 12px; }
-#oc-tier-list .oc-tier-row { grid-template-columns: minmax(34px, 64px) minmax(0, 1fr); min-height: 44px; }
-#oc-tier-list .oc-tier-label { min-height: 44px; padding: 4px; font-size: clamp(13px, 2vw, 22px); }
-#oc-tier-list .oc-tier-dropzone { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(clamp(80px,11vw,136px),100%), 1fr)); min-height: 44px; align-content: start; align-items: start; }
-#oc-tier-list .oc-tier-card { width: 100%; height: auto; aspect-ratio: auto; min-width: 0; display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto auto; background: #231c30; cursor: grab; }
-#oc-tier-list .oc-tier-card > :is(img,span) { position: static; display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
-#oc-tier-list .oc-tier-card-title { position: static; background: none; padding: 4px 5px; font-size: 11px; -webkit-line-clamp: 2; }
+#oc-tier-list .oc-tier-board {
+  display: grid; gap: clamp(12px, 1.4vw, 22px); padding: clamp(10px, 1.7vw, 28px);
+  border-radius: 12px; background: #120f1c;
+}
+#oc-tier-list .oc-tier-board-head {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px;
+}
+#oc-tier-list .oc-tier-board-head strong { color: #ff567d; font-size: clamp(17px, 2.2vw, 32px); line-height: 1.2; }
+#oc-tier-list .oc-tier-board-head > span { color: #bdb4c6; font-size: clamp(11px, 1.12vw, 18px); }
+#oc-tier-list .oc-tier-row {
+  --tier-min-height: clamp(54px, 6.1vw, 100px);
+  grid-template-columns: clamp(44px, 5.35vw, 88px) minmax(0, 1fr);
+  gap: clamp(7px, 1.2vw, 20px); min-height: var(--tier-min-height);
+}
+#oc-tier-list .oc-tier-label {
+  min-height: var(--tier-min-height); gap: 5px; padding: 4px; appearance: none;
+  border: 2px solid var(--tier-accent); border-radius: 11px; background: #1b1626; color: var(--tier-accent);
+  font: 800 clamp(18px, 2.28vw, 38px)/1.02 system-ui, sans-serif;
+}
+#oc-tier-list .oc-tier-label-count { font: 400 clamp(9px, .85vw, 14px)/1.15 system-ui, sans-serif; color: #bdb4c6; }
+#oc-tier-list .oc-tier-label-custom { overflow-wrap: anywhere; font-size: clamp(10px, 1vw, 16px); }
+#oc-tier-list .oc-tier-dropzone {
+  display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: clamp(4px, .67vw, 11px);
+  align-content: start; align-items: start; min-height: var(--tier-min-height);
+  padding: 0; border: 0; border-radius: 11px; background: none;
+}
+#oc-tier-list .oc-tier-dropzone:empty { outline: 1px dashed #41374f; outline-offset: -1px; }
+#oc-tier-list .oc-tier-dropzone.drag-over { outline: 2px solid #72eee1; outline-offset: 3px; }
+#oc-tier-list .oc-tier-card {
+  display: block; position: relative; width: 100%; height: auto; min-width: 0; aspect-ratio: 16 / 9;
+  border: 1px solid #2c2338; border-radius: clamp(5px, .65vw, 11px); background: #211a2c;
+}
+#oc-tier-list .oc-tier-card > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#oc-tier-list .oc-tier-card > span { display: grid; place-items: center; height: 100%; color: #bdb4c6; }
+#oc-tier-list .oc-tier-card::after {
+  content: ''; position: absolute; inset: 30% 0 0; pointer-events: none;
+  background: linear-gradient(transparent, rgba(10,8,14,.91));
+}
+#oc-tier-list .oc-tier-card-title {
+  z-index: 1; bottom: 4px; margin: 0 6px; padding: 0; background: none;
+  font: 750 clamp(9px, .83vw, 13px)/1.12 system-ui, sans-serif;
+  overflow-wrap: anywhere; -webkit-line-clamp: 3;
+}
 #oc-tier-list .oc-tier-picked { outline: 2px solid #72eee1; outline-offset: -2px; }
+@media (max-width: 950px) {
+  #oc-tier-list .oc-tier-dropzone { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  #oc-tier-list .oc-tier-dropzone { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 490px) {
+  #oc-tier-list .oc-tier-dropzone { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 #oc-tier-download-link[hidden] { display: none; }
