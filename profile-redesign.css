@@ -26,7 +26,8 @@
   margin-bottom: 27px;
 }
 
-#oc-profile-panel .oc-profile-hero:has(.oc-profile-picker.open) { z-index: 3; }
+/* The open picker crosses the sticky top-100 toolbar. */
+#oc-profile-panel .oc-profile-hero:has(.oc-profile-picker.open) { z-index: 60; }
 #oc-profile-panel .oc-profile-identity .oc-profile-picker { min-width: min(220px, 66vw); width: 100%; }
 #oc-profile-panel .oc-profile-identity .oc-profile-picker-menu {
   max-height: min(360px, 45dvh);
