@@ -18,7 +18,7 @@
     import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app-check.js";
     import { firebaseConfig, adminUids, appCheckSiteKey } from './firebase-config.js';
     import { normalizeCoverPosition, coverPositionAttribute } from './track-cover-position.js?v=1';
-    import { readGameActivity, saveGameActivity, clearGameActivity, isResumableRoom } from './resume-activity.js?v=1';
+    import { readGameActivity, saveGameActivity, clearGameActivity, isResumableRoom } from './resume-activity.js?v=2';
 
     const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
     if (appCheckSiteKey) {
@@ -433,11 +433,11 @@
       }
     }
 
-    function updateRoomActivity(mode) {
+    function updateRoomActivity(mode, touch = false) {
       const room = currentEventRoom(mode);
       const uid = personalEventUid();
       if (activeMode !== mode || !room?.id || !uid || INITIAL_EVENT_ROOM_INVITE) return;
-      if (isResumableRoom(room, uid)) saveGameActivity(uid, mode, room.id);
+      if (isResumableRoom(room, uid)) saveGameActivity(uid, mode, room.id, touch);
       else clearGameActivity(uid, mode, room.id);
     }
 
@@ -448,6 +448,7 @@
       if (mode === 'bestworst') bestWorstRoom = bestWorstRooms.find(room => room.id === selectedEventRooms.bestworst) || null;
       if (mode === 'codenames') codenamesRoom = codenamesRooms.find(room => room.id === selectedEventRooms.codenames) || null;
       if (mode === 'whoami') whoAmIRoom = whoAmIRooms.find(room => room.id === selectedEventRooms.whoami) || null;
+      if (id) updateRoomActivity(mode, true);
     }
 
     function newEventRoomId(prefix) {
@@ -4076,7 +4077,7 @@
         if (blindTierState) {
           blindTierState.storageKey = key;
           localStorage.setItem(key, JSON.stringify(blindTierState));
-          if (blindTierState.index < blindTierState.queue.length) saveGameActivity(uid, 'blindtier');
+          if (blindTierState.index < blindTierState.queue.length) saveGameActivity(uid, 'blindtier', '', true);
           else clearGameActivity(uid, 'blindtier');
         } else {
           localStorage.removeItem(key);
@@ -8192,6 +8193,11 @@
             return;
           }
           activeMode = requestedMode;
+          if (['bestworst', 'codenames', 'whoami'].includes(activeMode)) updateRoomActivity(activeMode, true);
+          if (activeMode === 'blindtier') {
+            const saved = loadBlindTierState();
+            if (saved && saved.index < saved.queue.length) saveGameActivity(personalEventUid(), activeMode, '', true);
+          }
           if (activeMode !== 'guess') closeGuessGame();
           render();
         });

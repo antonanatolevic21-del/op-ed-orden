@@ -23,10 +23,10 @@ export function readGameActivity(uid) {
   return null;
 }
 
-export function saveGameActivity(uid, mode, room = '') {
+export function saveGameActivity(uid, mode, room = '', touch = false) {
   if (!uid) return;
   const previous = readGameActivity(uid);
-  if (previous?.mode === mode && previous.room === room) return;
+  if (!touch && previous?.mode === mode && previous.room === room) return;
   try {
     localStorage.setItem(storageKey(uid), JSON.stringify({ mode, room, savedAt: Date.now() }));
   } catch (_) {}
