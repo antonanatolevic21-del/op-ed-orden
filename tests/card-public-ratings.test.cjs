@@ -20,19 +20,34 @@ cancel(); callback({docs:[]}); errorCallback(Error('late')); assert.equal(receiv
 
 let hidden=false, id='track-1', listeners=[], profileListeners=[], cancelled=0, cancelledProfiles=0;
 const list={innerHTML:''}, strip={innerHTML:''}, count={textContent:''}, input={value:'7.3'};
+const element = () => ({
+  innerHTML: '', textContent: '', hidden: false, disabled: false, events: {},
+  addEventListener(name, callback) { this.events[name] = callback; }
+});
+const commentFields = Object.fromEntries(['count', 'list', 'pages', 'prev', 'next', 'page-label']
+  .map(name => [`[data-comment-${name}]`, element()]));
+const comments = { ...element(), open: false, querySelector: selector => commentFields[selector] };
+const commentList = commentFields['[data-comment-list]'];
+const topListeners = [];
 const entry={id, scores:{Me:8},songScores:{Me:6},visualScores:{}};
 const average=scores=>{const values=Object.values(scores); return values.length?values.reduce((a,b)=>a+b,0)/values.length:null;};
 const context=vm.createContext({
   window:{OPED_DB:{
     watchRatingsForOpening:(id,cb,error)=>{listeners.push({id,cb,error});return ()=>cancelled++;},
-    watchUserProfilesForUsers:(keys,cb)=>{profileListeners.push({keys:Array.from(keys),cb});return ()=>cancelledProfiles++;}
+    watchUserProfilesForUsers:(keys,cb)=>{profileListeners.push({keys:Array.from(keys),cb});return ()=>cancelledProfiles++;},
+    watchManualRanksForUsers:(keys,cb)=>{const sub = {keys:Array.from(keys),cb,stopped:false}; topListeners.push(sub); return ()=>{sub.stopped=true;};}
   }},
-  openingModal:{classList:{contains:()=>hidden},querySelector:selector=>selector==='[data-entry-id]'?{dataset:{entryId:id}}:selector==='.oc-votes'?list:selector==='.oc-opening-score-strip .oc-detail-grid'?strip:selector==='[data-opening-rating-count]'?count:input},
+  openingModal:{classList:{contains:()=>hidden},querySelector:selector=>selector==='[data-entry-id]'?{dataset:{entryId:id}}:selector==='.oc-votes'?list:selector==='.oc-opening-score-strip .oc-detail-grid'?strip:selector==='[data-opening-rating-count]'?count:selector==='.oc-opening-comments'?comments:input},
   myName:'Me',MIN_PUBLIC_VOTES:3,isAdmin:()=>false,avg:average,adminAvg:average,avgAny:average,adminRatingCount:s=>Object.keys(s).length,
   ratingCount:s=>Object.keys(s).length,formatScore:v=>v===null?'—':String(v),
   escapeHtml:s=>String(s).replaceAll('<','&lt;'),avatarFor:()=>'',songScoreFor:(e,n)=>e.songScores[n]??null,visualScoreFor:(e,n)=>e.visualScores[n]??null,
   profileImage: value=>value || '', dailyProfileFor:()=>null, manualUserSafeKey:name=>name.toLowerCase(),
-  normalizeOptionalNumber:v=>v===null||v===undefined||v===''?null:Number(v),console:{error(){}}
+  normalizeOptionalNumber:v=>v===null||v===undefined||v===''?null:Number(v),
+  normalizePublicScore:v=>v===null||v===undefined||v===''?null:Number(v),
+  entryTimestamp: row => Number(row.createdAt || row.updatedAt || 0),
+  manualRankRowIdentity: row => ({safeKey: row.id}),
+  CONFIRMED_LEGACY_MANUAL_TOP_KEYS: new Set(),
+  console:{error(){}}
 });
 const app=source('index-app.js');
 vm.runInContext(app.slice(app.indexOf('    function cardScoreRowsMarkup('),app.indexOf('    function openCardModal(')),context);
@@ -49,8 +64,103 @@ listeners[0].cb(votes);
 assert.equal(profileListeners.length,1,'score updates do not resubscribe to the same profiles');
 assert.equal(count.textContent,2);
 assert.equal(input.value,'7.3'); assert.deepEqual(entry.scores,{Me:8});
-context.startCardRatings({...entry,id:'track-2'},{enabled:false}); id='track-2'; assert.equal(cancelled,1); assert.equal(cancelledProfiles,1);
+const older = Array.from({length:6}, (_, i) => ({
+  nickname:`Reader${i}`, comment:`Review ${i}`, score:8, updatedAt:Date.UTC(2026, 11, 1 + i)
+}));
+listeners[0].cb([...votes, ...older, {
+  id:'reviewer__track-1', nickname:'<Reviewer>', nicknameKey:'reviewer', comment:'<script>Review\nTwo lines</script>',
+  score:9, songScore:null, visualScore:8, customScores:{bonus:100},
+  commentCreatedAt:Date.UTC(2026, 11, 10), wasRerated:true
+}, {id:'duplicate', nickname:'Reviewer', nicknameKey:'reviewer', comment:'Old duplicate', updatedAt:Date.UTC(2026, 11, 11)}]);
+assert.equal(commentList.innerHTML,'', 'collapsed comments do not render review bodies');
+assert.equal(topListeners.length,0);
+assert.equal(commentFields['[data-comment-count]'].textContent,' · 7');
+comments.open = true;
+comments.events.toggle();
+assert.equal((commentList.innerHTML.match(/<article/g) || []).length,5);
+assert(commentList.innerHTML.indexOf('&lt;Reviewer>') < commentList.innerHTML.indexOf('Reader5'));
+assert(!commentList.innerHTML.includes('Old duplicate'));
+assert(commentList.innerHTML.includes('&lt;script>Review\nTwo lines'));
+assert(!commentList.innerHTML.includes('<script>'));
+assert(!commentList.innerHTML.includes('Guest'));
+assert(!commentList.innerHTML.includes('Песня'));
+assert(!commentList.innerHTML.includes('bonus'));
+assert(commentList.innerHTML.includes('Визуал <strong>8'));
+assert(commentList.innerHTML.includes('Переоценено'));
+assert(commentList.innerHTML.includes('2026-12-10T00:00:00.000Z'));
+assert.equal(topListeners[0].keys.length,5);
+topListeners[0].cb([{id:'reviewer',manualCreated:true,OP:['another','track-1']},{id:'reader5',manualCreated:false,OP:['track-1']}]);
+assert.equal((commentList.innerHTML.match(/В топ-100/g) || []).length,1);
+assert(commentList.innerHTML.includes('№2'));
+commentFields['[data-comment-next]'].events.click();
+assert.equal((commentList.innerHTML.match(/<article/g) || []).length,2);
+assert.equal(commentFields['[data-comment-next]'].disabled,true);
+assert(commentList.innerHTML.indexOf('Reader1') < commentList.innerHTML.indexOf('Reader0'));
+assert.equal(topListeners[0].stopped,true);
+assert.equal(topListeners[1].keys.length,2);
+const profilesBeforeSwitch = cancelledProfiles;
+context.startCardRatings({...entry,id:'track-2'},{enabled:false}); id='track-2'; assert.equal(cancelled,1); assert.equal(cancelledProfiles,profilesBeforeSwitch+1);
 const before=list.innerHTML; profileListeners[0].cb([{id:'other_account',avatar:'🌊'}]); assert.equal(list.innerHTML,before); listeners[0].cb([{nickname:'Stale',score:1}]); assert.equal(list.innerHTML,before);
 listeners[1].error(Error('quota')); assert(list.innerHTML.includes('Не удалось загрузить'));
 context.stopCardRatings(); hidden=true; const errorText=list.innerHTML; listeners[1].cb([]); assert.equal(list.innerHTML,errorText); assert.equal(cancelled,2);
-console.log('Passed: single-track query, other-user votes and averages, criteria, cancellation, stale callbacks, errors, and unchanged unsaved rating inputs.');
+assert.equal(topListeners[1].stopped,true);
+
+let storedRow = { score: 8, songScore: 7, comment: 'Public before hiding', updatedAt: 123 };
+let denyWrite = false;
+const deleted = Symbol('delete field');
+const privateStorage = new Map();
+const ratingContext = vm.createContext({
+  window: { OPED_DB: { normalizeNickname: value => value.toLowerCase() } },
+  myName:'Me', myAvatar:'', currentPersonalUid:()=> 'account-1', requirePersonalUid:()=> 'account-1',
+  normalizeOptionalNumber: value => value === undefined || value === null ? null : Number(value),
+  normalizeCustomRatingScores:()=> ({}),
+  valueForUserMap:(values, name)=>values?.[name],
+  getExtendedDb: async () => ({
+    db:{}, doc:(_db, ...segments)=>segments,
+    deleteField:()=>deleted, serverTimestamp:()=>456,
+    runTransaction:async (_db, update) => update({
+      get:async () => ({data:()=>storedRow}),
+      set(ref, payload) {
+        assert.deepEqual(ref, ['ratings','me__track-1']);
+        if (denyWrite) throw Error('write denied');
+        assert(!Object.values(payload).includes('My private note'));
+        for (const [field, value] of Object.entries(payload)) {
+          if (value === deleted) delete storedRow[field];
+          else storedRow[field] = value;
+        }
+      }
+    })
+  }),
+  localStorage: {
+    getItem:key=>privateStorage.get(key) ?? null,
+    setItem:(key, value)=>privateStorage.set(key, value),
+    removeItem:key=>privateStorage.delete(key)
+  },
+  removeRateLaterEntry:async()=>{},touchEntryCache(){},markRatingDataChanged(){}
+});
+vm.runInContext(app.slice(app.indexOf('    async function saveRatingExtras('),app.indexOf('    async function deleteCurrentRating(')),ratingContext);
+vm.runInContext(app.slice(app.indexOf('    function ratingCommentFor('),app.indexOf('    function ratingCommentFields(')),ratingContext);
+(async () => {
+  const ratedEntry = {id:'track-1',comments:{Me:'Public before hiding'}};
+  const privateDraft = {score:9,songScore:7,comment:'My private note',privateComment:true};
+  denyWrite = true;
+  await assert.rejects(() => ratingContext.persistCompleteRating(ratedEntry, privateDraft), /write denied/);
+  assert.equal(privateStorage.size,0);
+  assert.equal(storedRow.comment,'Public before hiding');
+  denyWrite = false;
+  await ratingContext.persistCompleteRating(ratedEntry, privateDraft);
+  assert(!Object.hasOwn(storedRow,'comment'));
+  assert(!Object.hasOwn(ratedEntry.comments,'Me'));
+  assert.equal(storedRow.wasRerated,true);
+  assert.equal(ratingContext.ratingCommentDraft(ratedEntry).comment,'My private note');
+  await ratingContext.persistCompleteRating(ratedEntry,{score:9,songScore:7});
+  assert(!Object.hasOwn(storedRow,'comment'));
+  assert.equal(ratingContext.ratingCommentDraft(ratedEntry).privateComment,true);
+  await ratingContext.persistCompleteRating(ratedEntry,{score:9,songScore:7,comment:'Public review'});
+  assert.equal(storedRow.comment,'Public review');
+  assert.equal(storedRow.commentCreatedAt,456);
+  assert.equal(privateStorage.size,0);
+  await ratingContext.persistCompleteRating(ratedEntry,{score:9,songScore:7,comment:'Edited review'});
+  assert.equal(storedRow.commentCreatedAt,456);
+  console.log('Passed: card votes, paginated public comments, comment metadata, escaped text, and private comment isolation.');
+})().catch(error => { console.error(error); process.exitCode = 1; });

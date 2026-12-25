@@ -535,8 +535,7 @@
             score,
             songScore: songScoreFor(entry, myName),
             visualScore: visualScoreFor(entry, myName),
-            customScores: customScoresFor(entry, myName),
-            comment: ratingCommentFor(entry, myName)
+            customScores: customScoresFor(entry, myName)
           });
         }
         publishAppData('shared-rating-saved');
@@ -831,12 +830,14 @@
       const safeName = window.OPED_DB.normalizeNickname(nickname);
       const safeOpeningId = String(openingId || '').trim();
       if (!safeName || !safeOpeningId || !extras) return;
+      const ownerUid = requirePersonalUid();
       const ext = await getExtendedDb();
+      if (currentPersonalUid() !== ownerUid) throw new Error('Аккаунт изменился. Открой карточку ещё раз.');
       const payload = {
         openingId: safeOpeningId,
         nickname: String(nickname || '').trim(),
         nicknameKey: safeName,
-        ownerUid: requirePersonalUid(),
+        ownerUid,
         avatar: myAvatar,
         updatedAt: ext.serverTimestamp()
       };
@@ -845,15 +846,34 @@
         const val = extras[key];
         payload[key] = (val === null || val === undefined || val === '') ? ext.deleteField() : Number(val);
       });
-      if (Object.prototype.hasOwnProperty.call(extras, 'comment')) {
-        const comment = String(extras.comment || '').trim().slice(0, 1000);
+      const editsComment = Object.hasOwn(extras, 'comment');
+      const comment = editsComment ? String(extras.comment || '').trim().slice(0, 1000) : '';
+      if (editsComment) {
         payload.comment = comment ? comment : ext.deleteField();
+        if (!comment) payload.commentCreatedAt = ext.deleteField();
       }
       if (Object.prototype.hasOwnProperty.call(extras, 'customScores')) {
         const customScores = normalizeCustomRatingScores(extras.customScores);
         payload.customScores = Object.keys(customScores).length ? customScores : ext.deleteField();
       }
-      await ext.setDoc(ext.doc(ext.db, 'ratings', `${safeName}__${safeOpeningId}`), payload, { merge: true });
+      const ref = ext.doc(ext.db, 'ratings', `${safeName}__${safeOpeningId}`);
+      if (!Number.isFinite(extras.score)) {
+        await ext.setDoc(ref, payload, { merge: true });
+        return;
+      }
+      await ext.runTransaction(ext.db, async transaction => {
+        const previous = (await transaction.get(ref)).data() || {};
+        const hadComment = Boolean(String(previous.comment || '').trim());
+        const hasComment = editsComment ? Boolean(comment) : hadComment;
+        const update = { ...payload };
+        if (hasComment && (!hadComment || !previous.commentCreatedAt)) {
+          update.commentCreatedAt = (hadComment && (previous.updatedAt || previous.createdAt)) || ext.serverTimestamp();
+        }
+        const changedScore = ['score', 'songScore', 'visualScore'].some(key => Object.hasOwn(extras, key)
+          && normalizeOptionalNumber(previous[key]) !== normalizeOptionalNumber(extras[key]));
+        if (normalizeOptionalNumber(previous.score) !== null && (extras.rerating || changedScore)) update.wasRerated = true;
+        transaction.set(ref, update, { merge: true });
+      });
     }
 
     async function persistCompleteRating(entry, values) {
@@ -863,25 +883,51 @@
       const songScore = values.songScore === null || values.songScore === undefined ? null : Number(values.songScore);
       const visualScore = values.visualScore === null || values.visualScore === undefined ? null : Number(values.visualScore);
       const customScores = normalizeCustomRatingScores(values.customScores);
-      const comment = String(values.comment || '').trim().slice(0, 1000);
+      const editsComment = Object.hasOwn(values, 'comment');
+      const comment = editsComment ? String(values.comment || '').trim().slice(0, 1000) : '';
+      const privateComment = Boolean(values.privateComment && comment);
+      const owner = myName;
+      const uid = requirePersonalUid();
+      const publicComment = privateComment ? '' : comment;
+      const extras = { score, songScore, visualScore, customScores, rerating: values.rerating === true };
+      if (editsComment) extras.comment = publicComment;
+      if (privateComment) {
+        const key = privateRatingCommentKey(entry.id, uid);
+        const previous = localStorage.getItem(key);
+        localStorage.setItem(key, comment);
+        try {
+          await saveRatingExtras(entry.id, owner, extras);
+        } catch (error) {
+          if (localStorage.getItem(key) === comment) {
+            if (previous === null) localStorage.removeItem(key);
+            else localStorage.setItem(key, previous);
+          }
+          throw error;
+        }
+      } else {
+        await saveRatingExtras(entry.id, owner, extras);
+        if (editsComment) removePrivateRatingComment(entry.id, uid);
+      }
+      if (currentPersonalUid() !== uid) return { score, songScore, visualScore, customScores };
       entry.scores = entry.scores || {};
       entry.songScores = entry.songScores || {};
       entry.visualScores = entry.visualScores || {};
       entry.customScores = entry.customScores || {};
       entry.comments = entry.comments || {};
       entry.ratingUpdatedAt = entry.ratingUpdatedAt || {};
-      entry.scores[myName] = score;
-      entry.ratingUpdatedAt[myName] = new Date();
-      if (songScore === null || !Number.isFinite(songScore)) delete entry.songScores[myName]; else entry.songScores[myName] = songScore;
-      if (visualScore === null || !Number.isFinite(visualScore)) delete entry.visualScores[myName]; else entry.visualScores[myName] = visualScore;
-      if (Object.keys(customScores).length) entry.customScores[myName] = customScores; else delete entry.customScores[myName];
-      if (comment) entry.comments[myName] = comment; else delete entry.comments[myName];
-      await window.OPED_DB.saveRating(entry.id, myName, score);
-      await saveRatingExtras(entry.id, myName, { songScore, visualScore, customScores, comment });
+      entry.scores[owner] = score;
+      entry.ratingUpdatedAt[owner] = new Date();
+      if (songScore === null || !Number.isFinite(songScore)) delete entry.songScores[owner]; else entry.songScores[owner] = songScore;
+      if (visualScore === null || !Number.isFinite(visualScore)) delete entry.visualScores[owner]; else entry.visualScores[owner] = visualScore;
+      if (Object.keys(customScores).length) entry.customScores[owner] = customScores; else delete entry.customScores[owner];
+      if (editsComment) {
+        if (publicComment) entry.comments[owner] = publicComment;
+        else delete entry.comments[owner];
+      }
       await removeRateLaterEntry(entry.id);
       touchEntryCache(entry);
       markRatingDataChanged();
-      return { score, songScore, visualScore, customScores, comment };
+      return { score, songScore, visualScore, customScores };
     }
 
     async function deleteCurrentRating(openingId, nickname, forceMode) {
@@ -900,10 +946,11 @@
           if (entry.comments) delete entry.comments[name];
           if (entry.ratingUpdatedAt) delete entry.ratingUpdatedAt[name];
           if (window.OPED_DB && typeof window.OPED_DB.deleteRating === 'function') {
-            await window.OPED_DB.deleteRating(entry.id, name, ['score', 'songScore', 'visualScore', 'comment']);
+            await window.OPED_DB.deleteRating(entry.id, name, ['score', 'songScore', 'visualScore', 'comment', 'commentCreatedAt', 'wasRerated']);
           } else {
             await saveRatingExtras(entry.id, name, { score: null, songScore: null, visualScore: null, comment: null });
           }
+          if (manualSameUser(name, myName)) removePrivateRatingComment(entry.id, currentPersonalUid());
         }
         if (manualSameUser(name, myName)) await removeRerateEntry(entry.id);
         touchEntryCache(entry);
@@ -3859,6 +3906,44 @@
       return value === undefined ? '' : String(value || '').trim();
     }
 
+    function privateRatingCommentKey(entryId, uid) {
+      return `op-ed-private-rating-comment-v1:${uid}:${entryId}`;
+    }
+
+    function removePrivateRatingComment(entryId, uid) {
+      if (!uid) return;
+      try { localStorage.removeItem(privateRatingCommentKey(entryId, uid)); } catch (_) {}
+    }
+
+    function ratingCommentDraft(entry) {
+      const uid = currentPersonalUid();
+      const publicComment = ratingCommentFor(entry, myName);
+      if (publicComment || !uid) return { comment: publicComment, privateComment: false };
+      try {
+        const comment = localStorage.getItem(privateRatingCommentKey(entry.id, uid)) || '';
+        return { comment, privateComment: Boolean(comment) };
+      } catch (_) {
+        return { comment: '', privateComment: false };
+      }
+    }
+
+    function ratingCommentFields(prefix, draft, rows) {
+      return `<label class="oc-rating-comment-field">Комментарий
+        <textarea id="${prefix}-comment" maxlength="1000" rows="${rows}">${escapeHtml(draft.comment)}</textarea>
+      </label>
+      <label class="oc-rating-comment-private">
+        <input id="${prefix}-comment-private" type="checkbox"${draft.privateComment ? ' checked' : ''}>
+        <span>Только мне <small>Хранится в этом браузере</small></span>
+      </label>`;
+    }
+
+    function readRatingCommentFields(modal, prefix) {
+      return {
+        comment: modal.querySelector(`#${prefix}-comment`).value.trim().slice(0, 1000),
+        privateComment: modal.querySelector(`#${prefix}-comment-private`).checked
+      };
+    }
+
     function uncertaintyFields(entry) {
       const fields = [];
       if (entry?.uncertainPerformer) fields.push('исполнитель');
@@ -3872,11 +3957,10 @@
       return fields.length ? `<span class="oc-missing-link oc-uncertain-link" title="Неуверенные данные: ${escapeHtml(fields.join(', '))}">🤔</span>` : '';
     }
 
-    function ratingCommentEditorMarkup(prefix, comment) {
-      const cleanComment = String(comment || '').trim();
-      return `<details class="oc-rating-comment-editor${cleanComment ? ' has-comment' : ''}">
-        <summary>${cleanComment ? '💬 Комментарий добавлен' : '💬 Добавить комментарий'}</summary>
-        <textarea id="${prefix}-comment" maxlength="1000" rows="3" placeholder="Комментарий необязателен…">${escapeHtml(cleanComment)}</textarea>
+    function ratingCommentEditorMarkup(prefix, draft) {
+      return `<details class="oc-rating-comment-editor${draft.comment ? ' has-comment' : ''}">
+        <summary>${draft.comment ? '💬 Комментарий добавлен' : '💬 Добавить комментарий'}</summary>
+        ${ratingCommentFields(prefix, draft, 3)}
       </details>`;
     }
 
@@ -5703,8 +5787,8 @@
       try {
         if (action === 'replace') {
           const next = pending.next;
-          const finalComment = next.comment || pending.old.comment;
-          await persistCompleteRating(entry, { score: next.score, songScore: next.songScore, visualScore: next.visualScore, customScores: next.customScores, comment: finalComment });
+          const draft = next.comment ? next : ratingCommentDraft(entry);
+          await persistCompleteRating(entry, { ...next, comment: draft.comment, privateComment: draft.privateComment, rerating: true });
           blindSessionStats.replaced += 1;
         } else if (action === 'keep') {
           blindSessionStats.kept += 1;
@@ -5762,7 +5846,7 @@
       const savedScore = blindMode ? defaultScore() : (existingScore !== null ? clampScore(existingScore) : defaultScore());
       const savedSongScore = blindMode ? null : songScoreFor(entry, myName);
       const savedVisualScore = blindMode ? null : visualScoreFor(entry, myName);
-      const savedComment = blindMode ? '' : ratingCommentFor(entry, myName);
+      const savedComment = blindMode ? { comment: '', privateComment: false } : ratingCommentDraft(entry);
       const optionalPublicParts = !isPersonalScale();
       const canFlagForRerating = ['season', 'season-all'].includes(evaluatorMode);
       const flaggedForRerating = rerateIdsFor(myName).includes(String(entry.id));
@@ -5827,8 +5911,7 @@
       const entry = seasonQueue[seasonQueueIndex];
       if (!entry) return;
       const score = clampScore($('#oc-eval-score').value);
-      const commentInput = $('#oc-eval-comment');
-      const comment = commentInput ? String(commentInput.value || '').trim().slice(0, 1000) : ratingCommentFor(entry, myName);
+      const draft = isPersonalScale() ? {} : readRatingCommentFields(evaluatorEl, 'oc-eval');
       const detailed = readDetailedRating(evaluatorEl, entry, 'oc-eval');
       const { songScore, visualScore, customScores } = detailed;
       const rerateCheckbox = $('#oc-eval-rerate');
@@ -5842,10 +5925,9 @@
             score: scoreFor(entry, myName),
             songScore: songScoreFor(entry, myName),
             visualScore: visualScoreFor(entry, myName),
-            customScores: customScoresFor(entry, myName),
-            comment: ratingCommentFor(entry, myName)
+            customScores: customScoresFor(entry, myName)
           },
-          next: { score, songScore, visualScore, customScores, comment }
+          next: { score, songScore, visualScore, customScores, ...draft }
         };
         persistBlindSession();
         renderEvaluator();
@@ -5858,7 +5940,7 @@
           await saveRatingExtras(entry.id, myName, { personalScore: score });
           await removeRateLaterEntry(entry.id);
         } else {
-          await persistCompleteRating(entry, { score, songScore, visualScore, customScores, comment });
+          await persistCompleteRating(entry, { score, songScore, visualScore, customScores, ...draft, rerating: ['rerate', 'season-rerate'].includes(evaluatorMode) });
         }
         if (rerateAfterSave !== null) await setRerateEntry(entry.id, rerateAfterSave);
         else if (['season-rerate', 'rerate'].includes(evaluatorMode)) await removeRerateEntry(entry.id);
@@ -7511,6 +7593,128 @@
       return votes.length ? votes.map(([voter, val]) => `<span class="oc-chip${voter === myName ? ' mine' : ''}">${voteAvatar(voter)} ${escapeHtml(voter)}: ${formatScore(val)}${detailSettings.enabled && songScoreFor(entry, voter) !== null ? ' · ' + escapeHtml(detailSettings.songLabel.toLowerCase()) + ' ' + formatScore(songScoreFor(entry, voter)) : ''}${detailSettings.enabled && visualScoreFor(entry, voter) !== null ? ' · ' + escapeHtml(detailSettings.visualLabel.toLowerCase()) + ' ' + formatScore(visualScoreFor(entry, voter)) : ''}</span>`).join('') : '<span class="oc-chip">оценок пока нет</span>';
     }
 
+    function cardCommentRows(entry, rows) {
+      const byAuthor = new Map();
+      for (const row of rows) {
+        const name = String(row.nickname || row.nicknameKey || '').trim();
+        const key = manualUserSafeKey(row.nicknameKey || name);
+        if (!name || !key) continue;
+        const canonical = row.id === `${key}__${entry.id}`;
+        const updatedAt = entryTimestamp({ updatedAt: row.updatedAt || row.createdAt });
+        const previous = byAuthor.get(key);
+        if (!previous || canonical || (!previous.canonical && updatedAt > previous.updatedAt)) {
+          byAuthor.set(key, {
+            row, name, key, canonical, updatedAt,
+            comment: String(row.comment || '').trim(),
+            writtenAt: entryTimestamp({ createdAt: row.commentCreatedAt })
+          });
+        }
+      }
+      return [...byAuthor.values()].filter(item => item.comment)
+        .sort((a, b) => (b.writtenAt || b.updatedAt) - (a.writtenAt || a.updatedAt) || a.name.localeCompare(b.name, 'ru'));
+    }
+
+    function cardCommentMarkup(item, topPosition) {
+      const scores = [['Общая оценка', item.row.score], ['Песня', item.row.songScore], ['Визуал', item.row.visualScore]]
+        .map(([label, value]) => [label, normalizePublicScore(value)])
+        .filter(([, value]) => value !== null)
+        .map(([label, value]) => `<span>${label} <strong>${formatScore(value)}</strong></span>`).join('');
+      const timestamp = new Date(item.writtenAt || item.updatedAt);
+      const date = Number.isFinite(timestamp.getTime()) && timestamp.getTime() > 0
+        ? `<time datetime="${timestamp.toISOString()}"${item.writtenAt ? '' : ' title="Дата оценки"'}>${timestamp.toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}</time>` : '';
+      return `<article class="oc-opening-comment">
+        <div class="oc-opening-comment-author"><strong>${escapeHtml(item.name)}</strong>${date}</div>
+        <div class="oc-opening-comment-meta">
+          ${scores}
+          ${item.row.wasRerated === true ? '<span>Переоценено</span>' : ''}
+          ${topPosition ? `<span>В топ-100 · №${topPosition}</span>` : ''}
+        </div>
+        <p>${escapeHtml(item.comment)}</p>
+      </article>`;
+    }
+
+    function watchCardComments(entry, section, db, current) {
+      if (!section) return null;
+      const pageSize = 5;
+      const count = section.querySelector('[data-comment-count]');
+      const list = section.querySelector('[data-comment-list]');
+      const pages = section.querySelector('[data-comment-pages]');
+      const previous = section.querySelector('[data-comment-prev]');
+      const next = section.querySelector('[data-comment-next]');
+      const pageLabel = section.querySelector('[data-comment-page-label]');
+      let rows = null;
+      let failed = false;
+      let page = 0;
+      let watchedKeys = '';
+      let stopTopWatch = null;
+      let positions = new Map();
+      const pageRows = () => rows?.slice(page * pageSize, (page + 1) * pageSize) || [];
+      const stopTop = () => {
+        stopTopWatch?.();
+        stopTopWatch = null;
+        watchedKeys = '';
+        positions = new Map();
+      };
+      const render = () => {
+        if (!current() || !section.open) return;
+        const totalPages = Math.max(1, Math.ceil((rows?.length || 0) / pageSize));
+        list.innerHTML = failed ? '<p>Не удалось загрузить комментарии.</p>'
+          : rows === null ? '<p>Загружаем комментарии…</p>'
+          : rows.length ? pageRows().map(item => cardCommentMarkup(item, positions.get(item.key))).join('')
+          : '<p>Комментариев пока нет.</p>';
+        pages.hidden = totalPages === 1;
+        previous.disabled = page === 0;
+        next.disabled = page >= totalPages - 1;
+        pageLabel.textContent = `${page + 1} из ${totalPages}`;
+      };
+      const update = () => {
+        if (!current() || !section.open) return;
+        const keys = [...new Set(pageRows().map(item => item.key))].sort();
+        const signature = keys.join('\n');
+        if (signature !== watchedKeys) {
+          stopTop();
+          watchedKeys = signature;
+          stopTopWatch = keys.length ? db.watchManualRanksForUsers?.(keys, ranks => {
+            if (!current() || !section.open || signature !== watchedKeys) return;
+            const type = entry.type === 'ED' ? 'ED' : 'OP';
+            positions = new Map();
+            for (const rank of ranks) {
+              const { safeKey } = manualRankRowIdentity(rank);
+              if (rank.manualCreated !== true && !CONFIRMED_LEGACY_MANUAL_TOP_KEYS.has(safeKey)) continue;
+              const order = rank[type] || rank[`manual${type}`] || rank[type.toLowerCase()];
+              const index = Array.isArray(order) ? order.slice(0, 100).map(String).indexOf(String(entry.id)) : -1;
+              if (index >= 0) positions.set(safeKey, index + 1);
+            }
+            render();
+          }) : null;
+        }
+        render();
+      };
+      section.addEventListener('toggle', () => {
+        if (section.open) update();
+        else stopTop();
+      });
+      previous.addEventListener('click', () => { if (page > 0) { page -= 1; update(); } });
+      next.addEventListener('click', () => { if ((page + 1) * pageSize < (rows?.length || 0)) { page += 1; update(); } });
+      return {
+        setRows(ratings) {
+          rows = cardCommentRows(entry, ratings);
+          page = Math.min(page, Math.max(0, Math.ceil(rows.length / pageSize) - 1));
+          count.textContent = ` · ${rows.length}`;
+          failed = false;
+          update();
+        },
+        fail() {
+          failed = true;
+          rows = [];
+          page = 0;
+          count.textContent = '';
+          update();
+        },
+        stop: stopTop
+      };
+    }
+
     let stopCardRatingsWatcher = null;
     let cardRatingsGeneration = 0;
 
@@ -7523,11 +7727,15 @@
     function startCardRatings(entry, detailSettings) {
       stopCardRatings();
       const db = window.OPED_DB;
-      if (!db?.watchRatingsForOpening) return;
       const generation = cardRatingsGeneration;
       const current = () => generation === cardRatingsGeneration
         && !openingModal.classList.contains('hidden')
         && openingModal.querySelector('[data-entry-id]')?.dataset.entryId === String(entry.id);
+      const comments = watchCardComments(entry, openingModal.querySelector('.oc-opening-comments'), db, current);
+      if (!db?.watchRatingsForOpening) {
+        comments?.fail();
+        return;
+      }
       const votes = openingModal.querySelector('.oc-votes');
       if (votes) votes.innerHTML = '<span class="oc-chip">Загружаем оценки пользователей…</span>';
       let stopVoterProfiles = null;
@@ -7540,6 +7748,7 @@
       };
       const stopRatings = db.watchRatingsForOpening(entry.id, rows => {
         if (!current()) return;
+        comments?.setRows(rows);
         publicEntry = { ...entry, scores: Object.create(null), songScores: Object.create(null), visualScores: Object.create(null) };
         voterIdentities = new Map();
         rows.forEach(row => {
@@ -7576,6 +7785,7 @@
         renderVotes();
       }, error => {
         if (!current()) return;
+        comments?.fail();
         publicEntry = null;
         stopVoterProfiles?.();
         stopVoterProfiles = null;
@@ -7586,6 +7796,7 @@
       stopCardRatingsWatcher = () => {
         stopRatings();
         stopVoterProfiles?.();
+        comments?.stop();
       };
     }
 
@@ -7610,7 +7821,7 @@
       const myPublicScore = scoreFor(entry, myName);
       const mySongScore = songScoreFor(entry, myName);
       const myVisualScore = visualScoreFor(entry, myName);
-      const myComment = ratingCommentFor(entry, myName);
+      const myComment = ratingCommentDraft(entry);
       const savedScore = myPublicScore !== null ? clampOpeningModalScore(myPublicScore) : 5;
       const hasAnyMyRating = myPublicScore !== null || mySongScore !== null || myVisualScore !== null;
       const rerateActive = rerateIdsFor(myName).includes(String(entry.id));
@@ -7635,6 +7846,15 @@
           <div class="oc-opening-user-votes" aria-label="Оценки пользователей">
             <div class="oc-votes">${cardVotesMarkup(entry, detailSettings)}</div>
           </div>
+          <details class="oc-opening-comments">
+            <summary>Комментарии пользователей<small data-comment-count></small></summary>
+            <div class="oc-opening-comment-list" data-comment-list></div>
+            <nav class="oc-opening-comment-pages" aria-label="Страницы комментариев" data-comment-pages hidden>
+              <button type="button" class="oc-secondary-btn" data-comment-prev>Новее</button>
+              <span data-comment-page-label aria-live="polite"></span>
+              <button type="button" class="oc-secondary-btn" data-comment-next>Старее</button>
+            </nav>
+          </details>
         </div>
         <div class="oc-opening-rate-panel">
           <div class="oc-opening-rate-heading">
@@ -7644,9 +7864,7 @@
           <div class="oc-eval-grid">
             <input id="oc-card-range" aria-label="Шкала оценки" type="range" min="${bounds.min}" max="${bounds.max}" step="${bounds.step}" value="${savedScore}" />
             ${detailedRatingMarkup(entry, 'oc-card', mySongScore, myVisualScore)}
-            <label class="oc-card-comment-field">Комментарий
-              <textarea id="oc-card-comment" class="oc-card-comment" maxlength="1000" rows="2">${escapeHtml(myComment || '')}</textarea>
-            </label>
+            <div class="oc-card-comment-field">${ratingCommentFields('oc-card', myComment, 2)}</div>
           </div>
           <div class="oc-opening-rate-actions">
             <button type="button" class="oc-addbtn" data-card-action="save-rating">Сохранить оценку</button>
@@ -7741,8 +7959,7 @@
       if (!entry || !openingModal) return;
       if (!ensureNickname()) return;
       const scoreInput = $('#oc-card-score');
-      const commentInput = $('#oc-card-comment');
-      const comment = commentInput ? String(commentInput.value || '').trim().slice(0, 1000) : ratingCommentFor(entry, myName);
+      const draft = readRatingCommentFields(openingModal, 'oc-card');
       const score = clampOpeningModalScore(scoreInput ? scoreInput.value : '');
       const detailed = readDetailedRating(openingModal, entry, 'oc-card');
       const { songScore, visualScore, customScores } = detailed;
@@ -7750,7 +7967,7 @@
       if (score === null) { setStatus(`Введите общую оценку от ${formatScore(bounds.min)} до ${formatScore(bounds.max)}.`, true); return; }
       if (detailed.error) { setStatus(detailed.error, true); return; }
       try {
-        await persistCompleteRating(entry, { score, songScore, visualScore, customScores, comment });
+        await persistCompleteRating(entry, { score, songScore, visualScore, customScores, ...draft });
         render();
         renderSeasonViews();
         if (activeTab === 'profile') renderProfile();
@@ -7941,7 +8158,6 @@
             } else {
               entry.scores = entry.scores || {};
               entry.scores[myName] = val;
-              await window.OPED_DB.saveRating(entry.id, myName, val);
               await saveRatingExtras(entry.id, myName, { score: val });
             }
             touchEntryCache(entry);

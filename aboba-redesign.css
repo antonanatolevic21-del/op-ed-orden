@@ -122,6 +122,7 @@
 #oc-opening-modal .oc-eval-progress { margin: 4px 0 0; color: #b6adc0; font: inherit; font-size: 13px; }
 #oc-opening-modal .oc-opening-info-panel,
 #oc-opening-modal .oc-opening-rate-panel,
+#oc-opening-modal .oc-opening-comments,
 #oc-opening-modal .oc-opening-score-strip .oc-detail-box { background: #191525; border: 1px solid #2e273e; border-radius: 10px; }
 #oc-opening-modal .oc-opening-content .oc-detail-grid { margin: 0; }
 #oc-opening-modal .oc-opening-info-panel .oc-detail-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
@@ -131,6 +132,20 @@
 #oc-opening-modal .oc-opening-score-strip .oc-detail-grid { grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr)); gap: 9px; }
 #oc-opening-modal .oc-opening-score-strip .oc-detail-value { font-size: 19px; margin-bottom: 5px; }
 #oc-opening-modal .oc-opening-user-votes .oc-chip { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; background: #191525; }
+#oc-opening-modal .oc-opening-comments > summary { cursor: pointer; padding: 12px 14px; font-size: 14px; font-weight: 650; }
+#oc-opening-modal .oc-opening-comments > summary small { color: #b6adc0; font-size: inherit; font-weight: 400; }
+#oc-opening-modal .oc-opening-comment-list { display: grid; gap: 8px; padding: 0 12px 12px; }
+#oc-opening-modal .oc-opening-comment { padding: 10px 12px; border: 1px solid #39304b; border-radius: 8px; background: #110e18; }
+#oc-opening-modal .oc-opening-comment-author,
+#oc-opening-modal .oc-opening-comment-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; overflow-wrap: anywhere; }
+#oc-opening-modal .oc-opening-comment-author time,
+#oc-opening-modal .oc-opening-comment-meta,
+#oc-opening-modal .oc-opening-comment-list > p { color: #b6adc0; font-size: 12px; }
+#oc-opening-modal .oc-opening-comment-meta:not(:empty) { margin-top: 5px; }
+#oc-opening-modal .oc-opening-comment-meta strong { color: #f7f1ff; }
+#oc-opening-modal .oc-opening-comment p { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+#oc-opening-modal .oc-opening-comment-list > p { margin: 0 2px; }
+#oc-opening-modal .oc-opening-comment-pages:not([hidden]) { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 12px; padding: 0 12px 12px; font-size: 12px; }
 #oc-opening-modal .oc-vote-avatar { display: grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; border-radius: 50%; object-fit: cover; background: #2a223a; }
 #oc-opening-modal .oc-opening-rate-panel { position: sticky; top: 0; margin: 0; padding: 15px; }
 #oc-opening-modal .oc-opening-rate-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 750; }
@@ -149,13 +164,17 @@
 #oc-opening-modal #oc-card-range::-moz-range-track { height: 5px; border-radius: 8px; background: #d6ccd9; }
 #oc-opening-modal #oc-card-range::-moz-range-progress { height: 5px; border-radius: 8px; background: #ff5485; }
 #oc-opening-modal #oc-card-range::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; border: 2px solid #fff; background: #4a4155; }
-#oc-opening-modal .oc-opening-rate-panel .oc-eval-grid :is(input[type="number"], .oc-card-comment) {
+#oc-opening-modal .oc-opening-rate-panel .oc-eval-grid input[type="number"],
+.oc-eval-modal .oc-rating-comment-field textarea {
   box-sizing: border-box; width: 100%; min-height: 38px; padding: 8px 10px;
   border: 1px solid #39304b; border-radius: 8px; background: #100d18;
   color: #f7f1ff; font: 14px/1.35 Inter, sans-serif;
 }
-#oc-opening-modal .oc-card-comment { display: block; min-height: 56px; resize: vertical; }
-#oc-opening-modal .oc-card-comment:focus-visible { outline: 2px solid var(--pink); outline-offset: 1px; }
+.oc-eval-modal .oc-rating-comment-field textarea { display: block; min-height: 56px; resize: vertical; }
+.oc-eval-modal .oc-rating-comment-field textarea:focus-visible { outline: 2px solid var(--pink); outline-offset: 1px; }
+.oc-eval-modal .oc-eval-grid .oc-rating-comment-private { display: flex; flex-direction: row; gap: 6px; align-items: baseline; margin-top: 6px; }
+.oc-eval-modal .oc-rating-comment-private input[type="checkbox"] { width: auto; margin: 0; accent-color: var(--pink); }
+.oc-eval-modal .oc-rating-comment-private small { display: block; color: #b6adc0; }
 #oc-opening-modal .oc-opening-rate-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
 #oc-opening-modal .oc-opening-rate-actions button { min-height: 38px; padding: 5px 7px; white-space: normal; }
 #oc-opening-modal .oc-opening-rate-actions > :is(.oc-addbtn, [data-card-action="toggle-rerate"], [data-card-action="delete-rating"]) { grid-column: 1 / -1; }
@@ -193,6 +212,7 @@
   #oc-opening-modal .oc-opening-content .oc-opening-info-panel { grid-row: 4; }
   #oc-opening-modal .oc-opening-content .oc-opening-score-strip { grid-row: 5; }
   #oc-opening-modal .oc-opening-content .oc-opening-user-votes { grid-row: 6; }
+  #oc-opening-modal .oc-opening-content .oc-opening-comments { grid-row: 7; }
 }
 @media (max-width: 620px) {
   #oc-opening-modal .oc-opening-info-panel .oc-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
