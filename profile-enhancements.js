@@ -665,7 +665,7 @@
 
     const expected = profiles.map(row => {
       const name = profileName(row);
-      const avatar = clean(row.avatar) || '🙂';
+      const avatar = clean(row.avatar) || clean(window.OC_APP_BRIDGE?.profileEmoji?.(name)) || '🙂';
       const admin = isAdminProfile(row);
       return { value: name, label: `${admin ? '🔧 ' : ''}${avatar} ${name}`, admin };
     });

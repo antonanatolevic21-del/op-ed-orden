@@ -538,6 +538,29 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
       return profileNicknameDirectoryPromise;
     }
 
+    async function readDirectoryAvatarsFromFirestore(names) {
+      const keys = [...new Set(names.map(normalizeNickname).filter(Boolean))];
+      const batches = [];
+      for (let start = 0; start < keys.length; start += 30) {
+        const constraint = where(documentId(), 'in', keys.slice(start, start + 30));
+        batches.push(getDocsFromServer(query(collection(db, 'userProfiles'), constraint)));
+      }
+      let timeout;
+      try {
+        const snapshots = await Promise.race([
+          Promise.all(batches),
+          new Promise((_, reject) => {
+            timeout = setTimeout(() => reject(new Error('Profile avatar lookup timed out')), 8000);
+          })
+        ]);
+        const avatars = new Map();
+        snapshots.forEach(snapshot => snapshot.docs.forEach(row => avatars.set(row.id, String(row.data().avatar || '').trim())));
+        return names.map(nickname => ({ nickname, avatar: avatars.get(normalizeNickname(nickname)) || '' }));
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
     function listProfileDirectory() {
       if (profileDirectoryPromise) return profileDirectoryPromise;
       profileDirectoryPromise = (async () => {
@@ -549,6 +572,7 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
         let pageToken = '';
         do {
           const url = new URL(`https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/userProfiles`);
+          if (firebaseConfig.apiKey) url.searchParams.set('key', firebaseConfig.apiKey);
           url.searchParams.set('pageSize', '1000');
           // A server-side field mask keeps ratings, tops, queues and settings out
           // of the response, rather than downloading full profiles and discarding them.
@@ -581,7 +605,12 @@ import { normalizeCoverPosition } from './track-cover-position.js?v=1';
           if (!response.ok) throw error;
           const names = await response.json();
           if (!Array.isArray(names) || !names.every(name => typeof name === 'string')) throw error;
-          return names.map(nickname => ({ nickname, avatar: '' }));
+          try {
+            return await readDirectoryAvatarsFromFirestore(names);
+          } catch (avatarError) {
+            console.warn('Profile avatar lookup unavailable', avatarError);
+            return names.map(nickname => ({ nickname, avatar: '' }));
+          }
         } catch (fallbackError) {
           profileDirectoryPromise = null;
           throw fallbackError;

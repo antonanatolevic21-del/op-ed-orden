@@ -49,4 +49,21 @@ visual.value = '7'; song.value = '0'; song.listeners.input(); apply.click(); ass
 song.value = ''; song.listeners.input(); apply.click(); assert.equal(total.value, '7');
 visual.value = ''; visual.listeners.input(); assert.equal(apply.disabled, true);
 visual.value = '6'; song.value = '10'; song.dataset.ratingModifierRules = '9-10: +1'; song.listeners.input(); apply.click(); assert.equal(total.value, '7');
+Object.assign(ctx, {
+  myName: 'Tester', isPersonalScale: () => false, escapeHtml: String, customScoresFor: () => ({}),
+  detailedRatingSettings: () => ({
+    enabled: true, songLabel: 'Песня', songMode: 'modifier', songModifierRules: '0: -1; 1: 1',
+    visualLabel: 'Визуал', visualMode: 'weight', visualWeight: 100,
+    fields: [
+      { id: 'bonus', label: 'Бонус', mode: 'modifier' },
+      { id: 'story', label: 'Сюжет', mode: 'weight', weight: 5 }
+    ]
+  })
+});
+vm.runInContext(source.slice(source.indexOf('    function detailedRatingMarkup('), source.indexOf('    function bindDetailedRatingSuggestion(')), ctx);
+const markup = ctx.detailedRatingMarkup({ type: 'OP' }, 'oc-card', null, null);
+assert.match(markup, /<label class="oc-rating-modifier-field">Песня/);
+assert.match(markup, /<label class="oc-rating-modifier-field">Бонус/);
+assert.match(markup, /<label>Визуал/);
+assert.match(markup, /<label>Сюжет/);
 console.log('PASS: conditional ranges, interpolation, custom criteria, missing inputs, first matching rule, legacy fallback, live suggestion and apply.');

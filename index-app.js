@@ -363,6 +363,7 @@
 
     window.OC_APP_BRIDGE = {
       snapshot: appDataSnapshot,
+      profileEmoji: avatarFor,
       coverPosition: normalizeCoverPosition,
       async listManagedProfiles() {
         if (!isCatalogAdmin()) throw new Error('Открой админ-панель под личным аккаунтом администратора.');
@@ -4007,15 +4008,16 @@
       const saved = customScoresFor(entry, myName);
       const calculationHint = (mode, weight, rules, conditions) => mode === 'modifier' ? `модификатор · ${conditions?.length ? 'влияние по другому критерию' : rules || 'нет правил'}` : `вес ${weight}`;
       const calculationMin = mode => mode === 'modifier' ? 0 : bounds.min;
+      const modifierLabel = mode => mode === 'modifier' ? ' class="oc-rating-modifier-field"' : '';
       const calculationAttributes = (mode, weight, rules, conditions) => mode === 'modifier'
         ? `data-rating-modifier-rules="${escapeHtml(rules || '')}" data-rating-conditional-modifiers="${escapeHtml(JSON.stringify(normalizeConditionalModifiers(conditions)))}"`
         : `data-rating-weight="${weight}"`;
-      const custom = settings.fields.length ? `<div class="oc-custom-rating-inputs">${settings.fields.map(field => `<label>${escapeHtml(field.label)} <span class="oc-muted-inline">необяз. · ${escapeHtml(calculationHint(field.mode, field.weight, field.modifierRules, field.conditionalModifiers))}</span><input type="number" min="${calculationMin(field.mode)}" max="${bounds.max}" step="any" inputmode="decimal" value="${saved[field.id] !== undefined ? escapeHtml(formatScore(saved[field.id])) : ''}" placeholder="—" data-rating-criterion-id="${escapeHtml(field.id)}" data-custom-rating-id="${escapeHtml(field.id)}" data-custom-rating-label="${escapeHtml(field.label)}" ${calculationAttributes(field.mode, field.weight, field.modifierRules, field.conditionalModifiers)}></label>`).join('')}</div>` : '';
+      const custom = settings.fields.length ? `<div class="oc-custom-rating-inputs">${settings.fields.map(field => `<label${modifierLabel(field.mode)}>${escapeHtml(field.label)} <span class="oc-muted-inline">необяз. · ${escapeHtml(calculationHint(field.mode, field.weight, field.modifierRules, field.conditionalModifiers))}</span><input type="number" min="${calculationMin(field.mode)}" max="${bounds.max}" step="any" inputmode="decimal" value="${saved[field.id] !== undefined ? escapeHtml(formatScore(saved[field.id])) : ''}" placeholder="—" data-rating-criterion-id="${escapeHtml(field.id)}" data-custom-rating-id="${escapeHtml(field.id)}" data-custom-rating-label="${escapeHtml(field.label)}" ${calculationAttributes(field.mode, field.weight, field.modifierRules, field.conditionalModifiers)}></label>`).join('')}</div>` : '';
       return `<div class="oc-eval-parts">
-        <label>${escapeHtml(settings.songLabel)} <span class="oc-muted-inline">необяз. · ${escapeHtml(calculationHint(settings.songMode, settings.songWeight, settings.songModifierRules, settings.songConditionalModifiers))}</span>
+        <label${modifierLabel(settings.songMode)}>${escapeHtml(settings.songLabel)} <span class="oc-muted-inline">необяз. · ${escapeHtml(calculationHint(settings.songMode, settings.songWeight, settings.songModifierRules, settings.songConditionalModifiers))}</span>
           <input id="${prefix}-song-score" data-rating-criterion-id="song" type="number" min="${calculationMin(settings.songMode)}" max="${bounds.max}" step="any" inputmode="decimal" value="${songScore !== null ? escapeHtml(formatScore(songScore)) : ''}" placeholder="—" ${calculationAttributes(settings.songMode, settings.songWeight, settings.songModifierRules, settings.songConditionalModifiers)} />
         </label>
-        <label>${escapeHtml(settings.visualLabel)} <span class="oc-muted-inline">необяз. · ${escapeHtml(calculationHint(settings.visualMode, settings.visualWeight, settings.visualModifierRules, settings.visualConditionalModifiers))}</span>
+        <label${modifierLabel(settings.visualMode)}>${escapeHtml(settings.visualLabel)} <span class="oc-muted-inline">необяз. · ${escapeHtml(calculationHint(settings.visualMode, settings.visualWeight, settings.visualModifierRules, settings.visualConditionalModifiers))}</span>
           <input id="${prefix}-visual-score" data-rating-criterion-id="visual" type="number" min="${calculationMin(settings.visualMode)}" max="${bounds.max}" step="any" inputmode="decimal" value="${visualScore !== null ? escapeHtml(formatScore(visualScore)) : ''}" placeholder="—" ${calculationAttributes(settings.visualMode, settings.visualWeight, settings.visualModifierRules, settings.visualConditionalModifiers)} />
         </label>
       </div>${custom}<div class="oc-detailed-rating-suggestion" data-detailed-rating-suggestion="${escapeHtml(prefix)}"><span data-detailed-rating-value>Заполни критерии, чтобы получить подсказку итогового балла</span><button type="button" class="oc-secondary-btn" data-detailed-rating-apply disabled>Подставить итог</button></div>`;

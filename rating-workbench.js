@@ -413,10 +413,10 @@
 
   function scanRateLaterButtons() {
     if (!currentName()) return;
-    document.querySelectorAll('.oc-unified-card[data-id], .oc-eval-modal[data-entry-id]').forEach(card => {
+    document.querySelectorAll('.oc-unified-card[data-id], .oc-eval-modal[data-entry-id]:not(.oc-opening-detail-modal)').forEach(card => {
       const id = String(card.dataset.id || card.dataset.entryId || '');
       if (!id || bridge()?.userScore?.(id, currentName()) !== null) return;
-      let actions = card.querySelector('.oc-card-actions, .oc-eval-actions, .oc-opening-rate-actions');
+      let actions = card.querySelector('.oc-card-actions, .oc-eval-actions');
       if (!actions && card.classList.contains('oc-unified-card')) {
         actions = document.createElement('div');
         actions.className = 'oc-card-actions';

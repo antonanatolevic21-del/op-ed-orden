@@ -2,7 +2,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const firebase=fs.readFileSync('firebase-app.js','utf8');
 const requests=[];
 const ctx={console:{warn(){}},URL,AbortController,setTimeout,clearTimeout,appCheckInstance:null,
-  init:async()=>{},auth:{currentUser:{getIdToken:async()=> 'test-token'}},firebaseConfig:{projectId:'test-project'},
+  init:async()=>{},auth:{currentUser:{getIdToken:async()=> 'test-token'}},firebaseConfig:{projectId:'test-project',apiKey:'public-test-key'},
   normalizeNickname:n=>n.toLowerCase(),fetch:async(url,options)=>{
     requests.push({url:new URL(url),options});
     return {ok:true,json:async()=>requests.length===1
@@ -17,6 +17,7 @@ vm.runInContext(firebase.slice(firebase.indexOf('    let profileNicknameDirector
   for(const request of requests){
     assert.deepEqual(request.url.searchParams.getAll('mask.fieldPaths'),['nickname','displayName','name','avatar']);
     assert.ok(request.url.pathname.endsWith('/userProfiles'));
+    assert.equal(request.url.searchParams.get('key'),'public-test-key');
     assert.equal(request.options.headers.Authorization,undefined,'public names do not depend on an auth token');
   }
   assert.equal(requests[1].url.searchParams.get('pageToken'),'next');
@@ -32,6 +33,22 @@ vm.runInContext(firebase.slice(firebase.indexOf('    let profileNicknameDirector
     ? {ok:true,json:async()=>['Alice','Bob']} : {ok:false,status:503}};
   vm.createContext(fallbackCtx);vm.runInContext(firebase.slice(firebase.indexOf('    let profileNicknameDirectoryPromise'),firebase.indexOf('    // Only subscribe')).replace('import.meta.url', '"https://example.test/firebase-app.js"'),fallbackCtx);
   assert.deepEqual(Array.from(await fallbackCtx.listProfileNicknames()),['Alice','Bob'],'public fallback works even without a restored account');
+  const lookup = [];
+  const sdkCtx = { ...fallbackCtx,
+    db:{}, documentId:()=> '__name__', where:(...args)=>args,
+    collection:(_,name)=>name, query:(...args)=>args,
+    getDocsFromServer: async target => {
+      lookup.push(target);
+      return {docs:[{id:'bob',data:()=>({avatar:'🐾'})}]};
+    }
+  };
+  vm.createContext(sdkCtx);
+  vm.runInContext(firebase.slice(firebase.indexOf('    let profileNicknameDirectoryPromise'),firebase.indexOf('    // Only subscribe')).replace('import.meta.url', '"https://example.test/firebase-app.js"'),sdkCtx);
+  const sdkDirectory=await sdkCtx.listProfileDirectory();
+  assert.equal(sdkDirectory.find(profile=>profile.nickname==='Bob').avatar,'🐾');
+  assert.equal(sdkDirectory.find(profile=>profile.nickname==='Alice').avatar,'');
+  assert.deepEqual(JSON.parse(JSON.stringify(lookup)), [['userProfiles',['__name__','in',['alice','bob']]]]);
+
   const handlers={};
   const picker={window:{OC_PROFILE_DIRECTORY:[{nickname:'Alice',avatar:'🌸'},{nickname:'Bob',avatar:'🐈'},{nickname:'Carol',avatar:'🌊'}],OC_APP_DATA:{userProfiles:[{nickname:'Alice',avatar:'🙂'}]},addEventListener:(type,fn)=>handlers[type]=fn},
     document:{documentElement:{},addEventListener(){}},requestAnimationFrame(){},MutationObserver:class{observe(){}},localStorage:{getItem:()=>null}};
