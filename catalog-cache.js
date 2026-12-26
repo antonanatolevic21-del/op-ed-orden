@@ -16,27 +16,17 @@
   }
 
   async function load(force = false) {
+    if (window.OC_CATALOG_ADMIN_WORKSPACE && window.OC_CATALOG_STORE?.peek?.()?.length) rows = window.OC_CATALOG_STORE.peek();
     if (!force && rows) return rows;
     if (!force && loading) return loading;
 
     loading = (async () => {
-      if (!force || !window.OC_CATALOG_ADMIN_WORKSPACE) {
-        const cached = await window.OC_CATALOG_STORE?.read?.({ refresh: force });
-        if (cached?.rows?.length) {
-          rows = cached.rows;
-          return rows;
-        }
-        throw new Error('Не удалось загрузить файл каталога. Попробуй обновить страницу.');
-      }
-      await waitForFirebase();
-      const [{ getApp, getApps }, { getFirestore, collection, getDocs }] = await Promise.all([
-        import('https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js'),
-        import('https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js')
-      ]);
-      if (!getApps().length) throw new Error('Firebase ещё не инициализирован.');
-      const snapshot = await getDocs(collection(getFirestore(getApp()), 'openings'));
-      rows = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      void window.OC_CATALOG_STORE?.write?.(rows);
+      const store = window.OC_CATALOG_STORE;
+      // The admin watcher already maintains a full merged catalog in memory.
+      const current = window.OC_CATALOG_ADMIN_WORKSPACE && store?.peek?.();
+      const cached = current?.length ? { rows: current } : await store?.read?.({ refresh: force });
+      if (!cached?.rows?.length) throw new Error('Не удалось загрузить файл каталога. Попробуй обновить страницу.');
+      rows = cached.rows;
       return rows;
     })();
 

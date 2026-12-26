@@ -23,7 +23,7 @@ console.log('PASS visits: new/direct/external entry; internal navigation, reload
 // Exercise actual checkAccount with mocked Firestore responses and a rendering spy.
 let renders=[],saved=[];
 ctx.sessionStorage={setItem(k,v){saved.push(JSON.parse(v))}};
-ctx.collection=(db,name)=>name;ctx.where=()=>null;ctx.limit=()=>null;ctx.query=(name)=>name;
+ctx.documentId=()=>'__name__';ctx.collection=(db,name)=>name;ctx.where=()=>null;ctx.limit=()=>null;ctx.query=(name)=>name;
 ctx.getDocs=async name=>({docs:name==='userProfiles'?[{id:'tester',data:()=>profile}]:name==='eventSeasons'?[{id:base.id,data:()=>base}]:[]});
 ctx.renderSpy=rows=>renders.push(rows);
 vm.runInContext('showNotice = renderSpy;',ctx);
@@ -37,5 +37,9 @@ vm.runInContext('showNotice = renderSpy;',ctx);
  vm.runInContext('visit={checked:[]};',ctx);
  const getDocs=ctx.getDocs;ctx.getDocs=async name=>name==='eventRatings'?{docs:[rating('a'),rating('b')].map(row=>({data:()=>row}))}:getDocs(name);
  await ctx.checkAccount(auth,{},auth.currentUser);assert.equal(renders.at(-1).length,0,'completed assignments do not show a dialog');
+ vm.runInContext('visit={checked:[]};',ctx);
+ const seen=[];
+ ctx.getDocs=async name=>{seen.push(name);return name==='eventSeasons'?{docs:[{id:base.id,data:()=>({...base,closed:true})}]}:getDocs(name);};
+ await ctx.checkAccount(auth,{},auth.currentUser); assert.deepEqual(seen,['userProfiles','eventSeasons']);
  console.log('PASS account flow: once per visit; returns next visit; disappears when complete');
 })().catch(e=>{console.error(e);process.exitCode=1});

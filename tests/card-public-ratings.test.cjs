@@ -121,11 +121,29 @@ comments.open = false;
 comments.events.toggle();
 assert.equal(commentListeners[0].stopped,true);
 const profilesBeforeSwitch = cancelledProfiles;
-context.startCardRatings({...entry,id:'track-2'},{enabled:false}); id='track-2'; assert.equal(cancelled,1); assert.equal(cancelledProfiles,profilesBeforeSwitch+1);
+id='track-2'; context.startCardRatings({...entry,id},{enabled:false}); assert.equal(cancelled,1); assert.equal(cancelledProfiles,profilesBeforeSwitch+1);
 const before=list.innerHTML; profileListeners[0].cb([{id:'other_account',avatar:'🌊'}]); assert.equal(list.innerHTML,before); listeners[0].cb([{nickname:'Stale',score:1}]); assert.equal(list.innerHTML,before);
 listeners[1].error(Error('quota')); assert(list.innerHTML.includes('Не удалось загрузить'));
 context.stopCardRatings(); hidden=true; const errorText=list.innerHTML; listeners[1].cb([]); assert.equal(list.innerHTML,errorText); assert.equal(cancelled,2);
 assert.equal(topListeners[1].stopped,true);
+
+// On a small screen the rating block can stay offscreen for the entire visit.
+let observer;
+context.IntersectionObserver = class {
+  constructor(fn) { this.emit = isIntersecting => fn([{isIntersecting}]); observer = this; }
+  observe(element) { assert.equal(element, list); }
+  disconnect() { this.stopped = true; }
+};
+hidden = false; id = 'below';
+context.startCardRatings({...entry,id},{enabled:false});
+observer.emit(false); assert.equal(listeners.length,2);
+const abandoned = observer;
+id = 'visible'; context.startCardRatings({...entry,id},{enabled:false});
+assert(abandoned.stopped);
+abandoned.emit(true); assert.equal(listeners.length,2);
+observer.emit(true); observer.emit(true);
+assert(observer.stopped); assert.equal(listeners.length,3); assert.equal(listeners[2].id,'visible');
+context.stopCardRatings(); hidden = true; assert.equal(cancelled,3);
 
 let storedRow = { score: 8, songScore: 7, comment: 'Public before hiding', updatedAt: 123 };
 let denyWrite = false, missingCache = false, directWrites = 0, remoteReads = 0, rejectQueueCleanup = false;

@@ -7,6 +7,7 @@
   const CATALOG_KEY = 'openings-v1';
   const MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
   let memoryRows = null;
+  let memorySince = 0;
   let readPromise = null;
   let databasePromise = null;
   let storedPromise = null;
@@ -38,7 +39,7 @@
 
   async function read({ refresh = false } = {}) {
     if (readPromise) return readPromise;
-    if (memoryRows && !refresh) return { rows: memoryRows, stale: false };
+    if (memoryRows && !refresh) return { rows: memoryRows, stale: false, since: memorySince };
     readPromise = readSnapshot(refresh);
     try { return await readPromise; }
     finally { readPromise = null; publishedSnapshot = null; }
@@ -88,12 +89,12 @@
   }
 
   async function mergeCatalogUpdates(rows, since) {
-    const database = window.OPED_DB;
-    if (window.OC_CATALOG_ADMIN_WORKSPACE || !database?.listCatalogUpdates || !(since > 0)) return rows;
+    const listUpdates = window.OPED_DB?.listCatalogUpdates || window.OC_CATALOG_UPDATES;
+    if (window.OC_CATALOG_ADMIN_WORKSPACE || !listUpdates || !(since > 0)) return rows;
     let timeout;
     try {
       const changes = await Promise.race([
-        database.listCatalogUpdates(since),
+        listUpdates(since),
         new Promise(resolve => { timeout = window.setTimeout(() => resolve([]), 12000); })
       ]);
       if (!changes.length) return rows;
@@ -113,7 +114,7 @@
   }
 
   async function readCached() {
-    if (memoryRows) return { rows: memoryRows, stale: false };
+    if (memoryRows) return { rows: memoryRows, stale: false, since: memorySince };
     if (!storedPromise) {
       storedPromise = openDatabase().then(database => database ? new Promise(resolve => {
         const transaction = database.transaction(STORE_NAME, 'readonly');
@@ -126,7 +127,7 @@
     const stored = await storedPromise;
     if (!stored?.rows?.length || !Array.isArray(stored.rows)) return null;
     const savedAt = Number(stored.savedAt || 0);
-    return { rows: stored.rows, stale: Date.now() - savedAt > MAX_AGE_MS, savedAt };
+    return { rows: stored.rows, stale: Date.now() - savedAt > MAX_AGE_MS, savedAt, since: Number(stored.since || 0) };
   }
 
   function readPreview() {
@@ -151,7 +152,7 @@
     };
     const published = snapshot => { if (!shown) deliver(snapshot); };
     publishedListeners.add(published);
-    if (memoryRows) deliver({ rows: memoryRows, stale: false });
+    if (memoryRows) deliver({ rows: memoryRows, stale: false, since: memorySince });
     else if (publishedSnapshot) published(publishedSnapshot);
     else void readCached().then(snapshot => { if (!shown) deliver(snapshot); });
     const done = read().then(snapshot => { deliver(snapshot); return snapshot; })
@@ -188,13 +189,14 @@
         mergeCatalogUpdates(rows, since),
         loadSharedAverages()
       ]);
+      memorySince = since;
       memoryRows = mergeSharedAverages(updated, shared);
       void write(memoryRows);
-      return { rows: memoryRows, stale: false, static: true, savedAt };
+      return { rows: memoryRows, stale: false, static: true, savedAt, since };
     } catch (_) { /* Keep the last complete catalog available offline. */ }
-    if (memoryRows) return { rows: memoryRows, stale: true };
+    if (memoryRows) return { rows: memoryRows, stale: true, since: memorySince };
     const stored = await readCached();
-    if (stored) memoryRows = stored.rows;
+    if (stored) { memoryRows = stored.rows; memorySince = stored.since; }
     return stored;
   }
 
@@ -205,7 +207,7 @@
     if (!database) return false;
     return new Promise(resolve => {
       const transaction = database.transaction(STORE_NAME, 'readwrite');
-      transaction.objectStore(STORE_NAME).put({ rows, savedAt: Date.now() }, CATALOG_KEY);
+      transaction.objectStore(STORE_NAME).put({ rows, since: memorySince, savedAt: Date.now() }, CATALOG_KEY);
       transaction.oncomplete = () => resolve(true);
       transaction.onerror = () => resolve(false);
       transaction.onabort = () => resolve(false);
@@ -218,6 +220,7 @@
 
   async function clear() {
     memoryRows = null;
+    memorySince = 0;
     const database = await openDatabase();
     if (!database) return false;
     return new Promise(resolve => {
@@ -229,6 +232,19 @@
     });
   }
 
-  window.OC_CATALOG_STORE = { read, readPublished, readPreview, readCached, readProgressively, write, peek, clear };
+  // Versioned public-score data lives in a separate record, never in the published files.
+  async function publicScores(value) {
+    const database = await openDatabase();
+    if (!database) return null;
+    return new Promise((resolve, reject) => {
+      const tx = database.transaction(STORE_NAME, value ? 'readwrite' : 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const request = value ? store.put(value, 'public-scores-v1') : store.get('public-scores-v1');
+      tx.oncomplete = () => resolve(request.result);
+      tx.onabort = () => reject(tx.error);
+    });
+  }
+
+  window.OC_CATALOG_STORE = { publicScores, read, readPublished, readPreview, readCached, readProgressively, write, peek, clear };
 })();
 

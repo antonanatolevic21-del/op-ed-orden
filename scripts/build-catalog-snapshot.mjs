@@ -75,10 +75,26 @@ function addScore(bucket, prefix, value, admin) {
 const rebuildingAggregates = process.env.REBUILD_AGGREGATES_FROM_RATINGS === '1';
 const aggregatesOnly = process.env.AGGREGATES_ONLY === '1';
 const catalogReadStartedAt = Date.now();
-const rows = aggregatesOnly ? [] : await loadCollection('openings');
-const ratings = rebuildingAggregates
-  ? await loadCollection('ratings')
-  : [];
+const aggregatesOutput = new URL('../rating-aggregates.snapshot.json', import.meta.url);
+// The two scheduled steps are independent. Manual runs still fully reconcile
+// legacy records without timestamps and deletions outside the app.
+const incremental = process.env.GITHUB_EVENT_NAME === 'schedule' && (aggregatesOnly || !rebuildingAggregates);
+let previous, delta;
+if (incremental) {
+  const { previousSnapshot, deltaSource } = await import('./snapshot-delta.mjs');
+  previous = await previousSnapshot(aggregatesOnly ? aggregatesOutput : output, catalogReadStartedAt, aggregatesOnly ? 30 : 28);
+  if (aggregatesOnly && previous) {
+    // Deleting an entire profile removes documents rather than clearing score fields.
+    const { readFile } = await import('node:fs/promises');
+    const catalog = JSON.parse(await readFile(output, 'utf8'));
+    if (catalog.ratingsResetAt > (previous.ratingsReadStartedAt || previous.generatedAt)) previous = null;
+  }
+  delta = deltaSource(projectId, apiKey, decodeFields);
+}
+const lastFullRead = previous?.lastFullRead || previous?.generatedAt || catalogReadStartedAt;
+const rows = aggregatesOnly ? [] : previous ? await delta.catalog(previous) : await loadCollection('openings');
+const changedVotes = aggregatesOnly && previous ? await delta.ratings(previous) : null;
+const ratings = rebuildingAggregates ? changedVotes?.ratings ?? await loadCollection('ratings') : [];
 const adminNames = new Set(['пес_кошачий', 'пёс_кошачий', 'toxexex', 'egortos', 'кофа']);
 const aggregates = new Map();
 for (const rating of ratings) {
@@ -130,7 +146,8 @@ for (const row of rows) {
 rows.sort((a, b) => String(a.id).localeCompare(String(b.id)));
 if (!aggregatesOnly) {
   const generatedAt = Date.now();
-  await writeFile(output, `${JSON.stringify({ generatedAt, catalogReadStartedAt, rows })}\n`);
+  const ratingsResetAt = delta?.ratingsResetAt || previous?.ratingsResetAt || undefined;
+  await writeFile(output, `${JSON.stringify({ generatedAt, catalogReadStartedAt, lastFullRead, ratingsResetAt, rows })}\n`);
   await writeCatalogPreview(rows, generatedAt);
 }
 if (!aggregatesOnly) console.log(`Saved ${rows.length} tracks${ratings.length ? ` and ${ratings.length} rating aggregates` : ''} to ${output.pathname}`);
@@ -145,7 +162,12 @@ if (rebuildingAggregates) {
       Number(bucket[prefix ? prefix + suffix : suffix[0].toLowerCase() + suffix.slice(1)] || 0)
     ))
   ]);
-  const aggregatesOutput = new URL('../rating-aggregates.snapshot.json', import.meta.url);
-  await writeFile(aggregatesOutput, JSON.stringify({version: 1, generatedAt: Date.now(), rows: compactRows}) + '\n');
+  if (changedVotes) {
+    for (const row of previous.rows) if (!changedVotes.ids.has(row[0])) compactRows.push(row);
+    compactRows.sort(([a],[b]) => a.localeCompare(b));
+  }
+  await writeFile(aggregatesOutput, JSON.stringify({
+    version: 1, generatedAt: Date.now(), ratingsReadStartedAt: catalogReadStartedAt, lastFullRead, rows: compactRows
+  }) + '\n');
   console.log('Saved shared rating aggregates for ' + compactRows.length + ' songs');
 }

@@ -37,7 +37,23 @@ function watchers({ admin = false, rows = [{id:'a'}, {id:'b'}], deferred } = {})
   assert.equal(env.reads.length,0); assert.equal(results[0].error,true);
   env=watchers({admin:true});
   const stop=env.ctx.watchOpenings(()=>{}); await tick();
-  assert.deepEqual(env.reads,['openings']); stop(); assert.equal(env.stops.length,1);
+  assert.deepEqual(env.reads,[],'missing timestamp never triggers a full scan'); stop();
+  env=watchers({rows:null,admin:true});
+  env.ctx.watchOpenings((rows,meta)=>results.push(meta)); await tick();
+  assert.equal(env.reads.length,0); assert.equal(results.at(-1).error,true);
+
+  env=watchers({admin:true,deferred:Promise.resolve({rows:[{id:'a',ratingAggregateVersion:1,ratingCount:4},{id:'b'}],since:500000})});
+  const listeners = [];
+  env.ctx.Timestamp={fromMillis:n=>n};
+  env.ctx.doc=(_,name,id)=>name+'/'+id;
+  env.ctx.onSnapshot=(target,cb)=>{ const record={target,cb}; listeners.push(record); return ()=>record.stopped=true; };
+  const cancelAdmin=env.ctx.watchOpenings(rows=>results.push(plain(rows))); await tick();
+  assert.deepEqual(plain(listeners.map(item=>item.target)),[['openings',['updatedAt','>=',380000]],'meta/catalogRemovals']);
+  listeners[0].cb({docChanges:()=>[{type:'modified',doc:{id:'a',data:()=>({title:'changed'})}}]});
+  listeners[1].cb({data:()=>({ids:['b']})});
+  assert.deepEqual(results.at(-1),[{id:'a',title:'changed',ratingAggregateVersion:1,ratingCount:4}]);
+  listeners[1].cb({data:()=>({ids:[]})}); assert.equal(results.at(-1).length,2);
+  cancelAdmin(); assert.ok(listeners.every(item=>item.stopped));
 
   // Visiting a 100-song top uses the file; only new songs missing from it use Firebase.
   env=watchers(); results=[];
@@ -67,12 +83,18 @@ function watchers({ admin = false, rows = [{id:'a'}, {id:'b'}], deferred } = {})
 
   // Missing rating aggregates no longer expand a normal route to every user's ratings.
   const app=source('index-app.js');
-  const scopeCtx=vm.createContext({activeTab:'catalog',myName:'Tester',authenticatedUid:'uid',
+  const scopeCtx=vm.createContext({window:{},URLSearchParams,activeTab:'catalog',myName:'Tester',authenticatedUid:'uid',
     openedProfileUsers:()=>['Tester'],catalogHasRatingAggregates:()=>false});
   vm.runInContext(app.slice(app.indexOf('    function preferredRatingsScope('),app.indexOf('    function ensureRatingsWatcher(')),scopeCtx);
   for(const route of ['catalog','season','tier','entity-performers','top100','profile']) assert.equal(scopeCtx.preferredRatingsScope(route),'user');
   scopeCtx.myName=''; scopeCtx.authenticatedUid=''; assert.equal(scopeCtx.preferredRatingsScope('catalog'),'none');
-  assert.equal(scopeCtx.preferredRatingsScope('stats'),'all');
+  assert.equal(scopeCtx.preferredRatingsScope('stats'),'none');
+  assert.equal(scopeCtx.preferredRatingsScope('discovery'),'none');
+  scopeCtx.myName='Tester'; assert.equal(scopeCtx.preferredRatingsScope('discovery'),'all'); scopeCtx.myName='';
+  scopeCtx.window.location={search:'?view=discovery&section=collections'};
+  assert.equal(scopeCtx.preferredRatingsScope('discovery'),'none');
+  scopeCtx.myName='Tester'; assert.equal(scopeCtx.preferredRatingsScope('discovery'),'user');
+  scopeCtx.window.OC_DISCOVERY_SECTION='research'; assert.equal(scopeCtx.preferredRatingsScope('discovery'),'all');
 
   // Global profile lists are used only by routes that actually display them.
   const profileCtx=vm.createContext({activeTab:'catalog',myName:'Tester',openedProfileUsers:()=>['Viewed'],
@@ -85,7 +107,7 @@ function watchers({ admin = false, rows = [{id:'a'}, {id:'b'}], deferred } = {})
   profileCtx.ensureProfileWatcher('manualRanks',db,()=>{}); assert.deepEqual(profileReads[0],['Tester']);
   profileCtx.activeTab='profile'; profileCtx.ensureProfileWatcher('manualRanks',db,()=>{}); assert.deepEqual(profileReads[1],['Viewed']);
   profileCtx.activeTab='top100'; profileCtx.ensureProfileWatcher('manualRanks',db,()=>{}); assert.deepEqual(profileReads[2],['Tester']);
-  profileCtx.activeTab='discovery'; profileCtx.ensureProfileWatcher('manualRanks',db,()=>{}); assert.equal(profileReads[3],'all');
+  profileCtx.activeTab='discovery'; profileCtx.ensureProfileWatcher('manualRanks',db,()=>{}); assert.equal(profileReads.length,3,'discovery keeps existing personal top listener');
   // The shared catalog source overlays recent edits once per page.
   const updates = [];
   const publicWindow = {

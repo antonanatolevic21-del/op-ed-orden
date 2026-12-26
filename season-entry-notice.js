@@ -1,6 +1,6 @@
 import { getApp, getApps } from 'https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.15.0/firebase-auth.js';
-import { getFirestore, collection, getDocs, query, where, limit } from 'https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js';
+import { getFirestore, collection, getDocs, query, where, limit, documentId } from 'https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js';
 
 const VISIT_KEY = 'oc-season-entry-visit-v1';
 const CURRENT_EVENT_YEAR = 2026; // Same season programme as events-bootstrap.js.
@@ -126,13 +126,15 @@ async function checkAccount(auth, db, user) {
     const profile = { id: profileDoc.id, ...profileDoc.data() };
     const key = normalize(profile.nicknameKey || profile.nickname || profile.id);
     if (!key) return;
-    const [seasonSnapshot, ratingSnapshot] = await Promise.all([
-      getDocs(collection(db, 'eventSeasons')),
-      getDocs(query(collection(db, 'eventRatings'), where('nicknameKey', '==', key)))
-    ]);
+    const seasonIds = Object.keys(LABELS).map(season => CURRENT_EVENT_YEAR + '_' + season);
+    const seasonSnapshot = await getDocs(query(collection(db, 'eventSeasons'), where(documentId(), 'in', seasonIds)));
     if (ticket !== generation || String(auth.currentUser?.uid || '') !== uid) return;
     const seasons = seasonSnapshot.docs.map(row => ({ id: row.id, ...row.data() }));
-    const ratings = ratingSnapshot.docs.map(row => row.data());
+    const invited = seasons.filter(row => pendingAssignments([row], [], profile, uid).length);
+    const results = await Promise.all(invited.map(row => getDocs(query(collection(db, 'eventRatings'),
+      where('nicknameKey', '==', key), where('seasonKey', '==', row.key || row.id)))));
+    if (ticket !== generation || String(auth.currentUser?.uid || '') !== uid) return;
+    const ratings = results.flatMap(snapshot => snapshot.docs.map(row => row.data()));
     const pending = pendingAssignments(seasons, ratings, profile, uid);
     // Remember only this visit, never acknowledge the invitation permanently.
     visit.checked.push(uid);

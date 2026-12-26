@@ -1,7 +1,7 @@
 (() => {
   const primaryVersion = '20260804-quality-inline-editor1';
-  const primaryScriptVersion = '20261225-navigation';
-  const discoveryVersion = '20261128-duel-text-color1';
+  const primaryScriptVersion = '20261226-quota1';
+  const discoveryVersion = '20261226-quota1';
   const tasteComparisonVersion = '20260930-profile-scope1';
   const imageUploadSecretVersion = '20260731-image-secret-memory1';
   const catalogAdminWorkspace = window.OC_CATALOG_ADMIN_WORKSPACE === true;
@@ -11,14 +11,14 @@
   const manualTopInsertVersion = '20261001-catalog-search-tab1';
   const manualTopInsertFixVersion = '20260725-manual-top-insert-fix4';
   const top100SuiteVersion = '20261030-backup-png1';
-  const top100EditorVersion = '20261226-offline';
+  const top100EditorVersion = '20261226-quota1';
   const top100DragVersion = '20260726-top100-drag2';
   const top100ExportVersion = '20261225-cover1';
   const top100CandidatesVersion = '20261128-op-ed-tens-unlimited1';
   const ratingWorkbenchVersion = '20261225-modifier-width';
   const trackAddPanelVersion = '20260804-list-suggestions1';
   const profileVersion = '20261225-profile-emoji';
-  const adminVersion = '20260805-same-song-groups1';
+  const adminVersion = '20261226-quota1';
   const helpTourVersion = '20261225-category-stats';
   const loadedStyles = new Map();
   const loadedScripts = new Map();
@@ -110,7 +110,7 @@
     addStyle('top100-drag.css', top100DragVersion);
     addStyle('top100-rank-readability.css', top100EditorVersion);
     top100Promise = addScriptsOrdered([
-      ['catalog-cache.js', '20261104-quota1'],
+      ['catalog-cache.js', '20261226-quota1'],
       ['top100-rank-readability.js', top100ExportVersion],
       ['profile-top-single.js', top100SuiteVersion],
       ['top100-image-backups.js', top100EditorVersion],
@@ -130,7 +130,7 @@
     addStyle('season-navigation.css', primaryVersion);
     addStyle('season-shared-rating.css', sharedSeasonVersion);
     seasonPromise = addScriptsOrdered([
-      ['catalog-cache.js', '20261104-quota1'],
+      ['catalog-cache.js', '20261226-quota1'],
       ['season-quality-fill.js', seasonFillVersion],
       ['season-navigation.js', primaryVersion],
       ['season-shared-rating.js', sharedSeasonVersion]

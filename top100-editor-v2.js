@@ -78,6 +78,17 @@
   async function loadUserScores(user, tools) {
     state.scores = new Map();
     state.scoresLoaded = false;
+    const data = window.OC_APP_BRIDGE?.snapshot?.();
+    if (data?.ratingsUsers?.some(name => normalize(name) === normalize(user))) {
+      for (const row of data.ratings) {
+        if (normalize(row.nicknameKey || row.nickname) !== normalize(user)) continue;
+        if (row.openingId && row.score != null && Number.isFinite(Number(row.score))) {
+          state.scores.set(String(row.openingId), Number(row.score));
+        }
+      }
+      state.scoresLoaded = true;
+      return;
+    }
     const snapshots = [];
     try {
       snapshots.push(await tools.getDocs(tools.query(

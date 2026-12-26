@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const events = readFileSync('events-app.js', 'utf8');
 const subscriptions = [];
 const sandbox = {
+  fetch:async()=>({json:async()=>({rows:[{id:'fallback'}]})}),
   window:{addEventListener(){}}, console:{error(){}}, db:{}, documentId:()=> '__name__',
   collection:(_, name)=>({name}), where:(field,op,value)=>({field,op,value}),
   query:(target,...constraints)=>({...target,constraints}),
@@ -11,8 +12,10 @@ const sandbox = {
   INITIAL_EVENT_ROOM_INVITE:null, LOCAL_EVENTS_MODE:false, CURRENT_EVENT_YEAR:2026,
   SEMIFINAL_META_KEY:'2026_semifinal_meta', SEASONS:['winter','spring','summer','fall'],
   seasonKey:s=>`2026_${s}`, endingPeriodKey:s=>`ending_2026_${s}`,
+  guessFilters:{source:'all'}, blindTierFilters:{source:'all'},eventRoomId:()=>'',
   activeMode:'rating',activeStage:'first',seasonDocs:new Map(),
   isGuest:()=>!sandbox.admin,isAdmin:()=>!!sandbox.admin,
+  normalizeNickname:name=>name.toLowerCase(),personalEventUid:()=> 'uid',
   getGuestNicknameForSeason:row=>!row.closed && row.allowedNicknames?.includes('Alice')?'Alice':'',
   applyOpeningRows:rows=>{sandbox.loaded=rows;},scheduleFirebaseRender(){sandbox.renderRequests=(sandbox.renderRequests||0)+1;},scheduleRender(){},
   eventRoomSubscriptions:{}, maybeShowCompletionNotice(){},
@@ -30,7 +33,9 @@ emit(active('eventSeasons')[0],[{id:'2026_summer',allowedNicknames:['Alice'],sel
 assert.equal(active('openings').length,2,'ID requests split into batches of at most 30');
 for(const sub of active('openings')) assert.ok(sub.target.constraints[0].value.length<=30);
 assert.equal(active('ratings').length,0);assert.equal(active('profiles').length,0);
-assert.deepEqual(Array.from(active('eventRatings')[0].target.constraints[0].value),['2026_summer']);
+assert.equal(active('eventRatings').length,2);
+assert.equal(active('eventRatings')[0].target.constraints[0].field,'__name__');
+assert.deepEqual(active('eventRatings').flatMap(sub=>Array.from(sub.target.constraints[0].value)),ids.map(id=>'2026_summer__alice__'+id).sort());
 emit(active('openings')[0],ids.slice(0,30).map(id=>({id})));
 assert.equal(vm.runInContext("eventDataSubscriptions.get('catalog').ready",sandbox),false,'partial batches cannot enable rating');
 emit(active('openings')[1],ids.slice(30).map(id=>({id})));
@@ -42,8 +47,20 @@ assert.ok(old.stopped);emit(old,[{id:'late-old-song'}]);assert.equal(sandbox.loa
 emit(active('openings')[0],[{id:'new-song'}]);assert.equal(sandbox.loaded[0].id,'new-song');
 sandbox.activeMode='guess';vm.runInContext('syncEventData()',sandbox);
 assert.equal(active('eventSeasons').length,0);assert.equal(active('eventAltLinks').length,0);
-assert.equal(active('openings').length,1);assert.equal(active('openings')[0].target.constraints,undefined);
+assert.equal(active('openings').length,0,'a missing store script still uses static JSON');
 assert.equal(active('guess').length,1);assert.equal(active('bestworst').length,0);
+assert.equal(active('ratings').length,0); assert.equal(active('profiles').length,1);
+sandbox.guessFilters.source='ratings';sandbox.syncEventData();assert.equal(active('ratings').length,1);
+sandbox.guessFilters.source='all';sandbox.syncEventData();assert.equal(active('ratings').length,0);
+let fileReads=0;
+sandbox.window.OC_CATALOG_STORE={read:async()=>{fileReads++;return {rows:[{id:'from-file'}]};}};
+for (const mode of ['blindtier','guess','whoami','codenames','bestworst']) {
+  sandbox.activeMode=mode; sandbox.syncEventData();
+  assert.equal(active('openings').length,0);assert.equal(active('ratings').length,0);
+}
+assert.equal(fileReads,1);
+sandbox.activeMode='blindtier';sandbox.blindTierFilters.source='ratings';sandbox.syncEventData();
+assert.equal(active('ratings').length,1);
 sandbox.activeMode='rating';vm.runInContext('syncEventData()',sandbox);
 assert.equal(active('guess').length,0);assert.equal(active('ratings').length,0);
 sandbox.admin=true;sandbox.activeStage='basket';vm.runInContext('syncEventData()',sandbox);
@@ -51,6 +68,18 @@ assert.equal(active('openings')[0].target.constraints[0].field,'year');
 assert.deepEqual(Array.from(active('openings')[0].target.constraints[0].value),[2026,'2026']);
 active('openings')[0].error(new Error('expected test failure'));
 assert.equal(vm.runInContext("eventDataSubscriptions.get('catalog').error",sandbox),true);
+sandbox.activeMode='endingrating'; sandbox.activeStage='final'; sandbox.syncEventData();
+emit(active('eventSeasons')[0],[
+  {id:'ending_2026_h1',selectedOpeningIds:['not-in-final'],semifinalOpeningIds:['candidate']},
+  {id:'ending_2026_final',selectedOpeningIds:['chosen'],participantBindings:[{authUid:'uid'}]}
+]);
+assert.deepEqual(Array.from(active('openings')[0].target.constraints[0].value),['candidate','chosen']);
+assert.deepEqual(Array.from(active('eventRatings')[0].target.constraints[0].value),['ending_2026_final']);
+assert.equal(active('profiles').length,0); assert.equal(active('eventBasket').length,0);
+sandbox.admin=false;sandbox.syncEventData();
+assert.deepEqual(Array.from(active('openings')[0].target.constraints[0].value),['chosen']);
+assert.deepEqual(Array.from(active('eventRatings')[0].target.constraints[0].value),['ending_2026_final__uid']);
+sandbox.admin=true;
 sandbox.activeMode = 'predictions';
 sandbox.predictionYear = 2027;
 sandbox.predictionSeason = 'winter';

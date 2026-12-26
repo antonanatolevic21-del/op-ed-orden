@@ -138,6 +138,10 @@ test('quota fallback keeps only public vote fields, limits retries and isolates 
   vm.runInContext(script.slice(script.indexOf('    function watchOpeningVotes('), script.indexOf('    function watchRatingsForOpening(')), context);
   const load = id => new Promise((resolve, reject) => context.watchOpeningVotes(id, (rows, info) => resolve({ rows, info }), reject));
   assert.equal((await load('first')).info, undefined);
+  assert.equal((await load('first')).rows[0].nickname, 'First');
+  assert.equal(requests, 1, 'reopening a card within one minute costs no read');
+  const key = 'oc-public-votes-v1:first';
+  storage.set(key, JSON.stringify({...JSON.parse(storage.get(key)), at:Date.now()-61000}));
   const prior = await load('first');
   assert.equal(prior.info.cached, true);
   assert.equal(prior.rows[0].nickname, 'First');

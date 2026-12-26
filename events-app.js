@@ -3,6 +3,7 @@
     import { initializeApp, getApp, getApps } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js";
     import {
       getFirestore,
+      getDocFromServer, getDocsFromServer, Timestamp,
       runTransaction,
       collection,
       doc,
@@ -23,6 +24,7 @@
     import { normalizeCoverPosition, coverPositionAttribute } from './track-cover-position.js?v=1';
     import { readGameActivity, saveGameActivity, clearGameActivity, isResumableRoom } from './resume-activity.js?v=2';
 
+    import { watchPublicScores } from './rating-index.js?v=quota1';
     import { mountEndingFinal, completeBallot } from './ending-final.js?v=1';
 
     const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
@@ -34,6 +36,17 @@
     }
     const db = getFirestore(app);
     const auth = getAuth(app);
+    // Supplement the published game pool once per visit with newly edited songs.
+    window.OC_CATALOG_UPDATES = async since => {
+      const [updates, removals] = await Promise.all([
+        getDocsFromServer(query(collection(db, 'openings'), where('updatedAt', '>=', Timestamp.fromMillis(since - 120000)))),
+        getDocFromServer(doc(db, 'meta', 'catalogRemovals'))
+      ]);
+      return [
+        ...updates.docs.map(item => ({ ...item.data(), id: item.id })),
+        ...(removals.data()?.ids || []).map(id => ({ id, removed: true }))
+      ];
+    };
 
     const CURRENT_EVENT_YEAR = 2026;
     const SEMIFINAL_META_KEY = `${CURRENT_EVENT_YEAR}_semifinal_meta`;
@@ -2344,6 +2357,7 @@
         const row = {};
         bucket.ratingCount += 1;
         ['score', 'songScore', 'visualScore'].forEach(metric => {
+          if (rating[metric] == null) return;
           const value = Number(rating[metric]);
           if (!Number.isFinite(value)) return;
           bucket[metric].push(value);
@@ -2381,6 +2395,7 @@
       mainRatings.forEach(rating => {
         const userKey = normalizeNickname(rating.nicknameKey || rating.nickname || '');
         const openingId = String(rating.openingId || '');
+        if (rating.score == null) return;
         const score = Number(rating.score);
         if (!playerKeys.has(userKey) || !openingId || !Number.isFinite(score)) return;
         if (!map.has(userKey)) map.set(userKey, new Map());
@@ -4187,6 +4202,9 @@
           blindTierFilters.users=[...appEl.querySelectorAll('[data-blind-user]:checked')].map(input=>input.dataset.blindUser);
           blindTierFilters.excludedEntities=[...appEl.querySelectorAll('#ev-blind-excluded option:checked')].map(option=>option.value);
           saveEventUiPreferences();
+          syncEventData();
+          const start = $('#ev-blind-start');
+          if (start) start.disabled = blindTierFilters.source === 'ratings' && !eventDataSubscriptions.get('ratings')?.ready;
           const preview=$('#ev-blind-count-preview'); if(preview) preview.textContent=String(blindTierCandidates(blindTierFilters).length);
         };
         appEl.querySelectorAll('[data-blind-field],[data-blind-user]').forEach(input=>{input.addEventListener('change',updateBlindFilters);input.addEventListener('input',updateBlindFilters);});
@@ -8779,7 +8797,7 @@
             (isAdminGuestPreview() || normalizeNickname(getGuestNicknameForSeason(row)) === normalizeNickname(myName));
         }
         if (!SEASONS.some(season => row.id === seasonKey(season))) return false;
-        return !isGuest() || Boolean(getGuestNicknameForSeason(row));
+        return !isGuest() || (!row.closed && Boolean(getGuestNicknameForSeason(row)));
       });
     }
     function watchEventCatalogYear(year, current) {
@@ -8801,9 +8819,14 @@
             scheduleFirebaseRender('other');
           }, current));
           const states = neededEventSeasons();
-          const annual = activeMode === 'endingrating' && activeStage === 'final' && states.some(row => row.id === endingPeriodKey('final'));
+          const annual = activeMode === 'endingrating' && activeStage === 'final'
+            && (isAdmin() || states.some(row => row.id === endingPeriodKey('final')));
           const keys = states.filter(row => !annual || row.id === endingPeriodKey('final')).map(row => row.id).sort();
-          const ids = [...new Set(states.flatMap(row => [...(row.selectedOpeningIds || []), ...(row.semifinalOpeningIds || [])]).map(String))].sort();
+          const ids = [...new Set(states.flatMap(row => {
+            if (annual && row.id !== endingPeriodKey('final')) return isAdmin() ? row.semifinalOpeningIds || [] : [];
+            if (isGuest()) return row.selectedOpeningIds || [];
+            return [...(row.selectedOpeningIds || []), ...(row.semifinalOpeningIds || [])];
+          }).map(String))].sort();
           const catalogSignature = isAdmin() && activeStage === 'basket' ? 'current-year' : JSON.stringify(ids);
           use('catalog', catalogSignature, current => {
             return catalogSignature === 'current-year'
@@ -8811,14 +8834,20 @@
               : watchEventIds('openings', documentId(), ids, rows => applyOpeningRows(rows), current);
           });
           const ownFinal = annual && !isAdmin();
-          const voteKeys = ownFinal ? [endingPeriodKey('final') + '__' + personalEventUid()] : keys;
-          use('event-ratings', JSON.stringify(voteKeys), current => watchEventIds('eventRatings', ownFinal ? documentId() : 'seasonKey', voteKeys, rows => {
+          // Guests see only their own checkmarks and comments. Admin standings need the whole season.
+          const personal = ownFinal || isGuest();
+          const voteKeys = ownFinal ? [endingPeriodKey('final') + '__' + personalEventUid()]
+            : isGuest() ? states.flatMap(row => {
+              const name = normalizeNickname(getGuestNicknameForSeason(row));
+              return (row.selectedOpeningIds || []).map(id => row.id + '__' + name + '__' + id);
+            }).sort() : keys;
+          use('event-ratings', JSON.stringify([personal, voteKeys]), current => watchEventIds('eventRatings', personal ? documentId() : 'seasonKey', voteKeys, rows => {
             eventRatings = rows; scheduleFirebaseRender('other');
           }, current));
           use('alt-links', JSON.stringify(ids), current => watchEventIds('eventAltLinks', documentId(), ids, rows => {
             eventAltLinks = new Map(rows.map(row => [row.id, row])); scheduleFirebaseRender('other');
           }, current));
-          if (isAdmin()) {
+          if (isAdmin() && !(activeMode === 'endingrating' && activeStage === 'final')) {
             use('basket', 'year', current => watchEventIds('eventBasket', documentId(), seasonIds, rows => {
               eventBasket = Object.fromEntries(rows.map(row => [row.id, row]));
               eventBasketError = ''; scheduleFirebaseRender('other');
@@ -8828,8 +8857,8 @@
             }, current));
           }
         }
-      } else if (activeMode === 'guess' && window.OC_CATALOG_STORE) {
-        use('catalog', 'guess', current => {
+      } else if (window.OC_CATALOG_STORE && !predictions && activeMode !== 'tournaments') {
+        use('catalog', 'published-games', current => {
           void window.OC_CATALOG_STORE.read().then(current(snapshot => {
             if (snapshot?.rows?.length) applyOpeningRows(snapshot.rows);
             else current.fail(() => {})();
@@ -8846,13 +8875,22 @@
         const year = predictionYear;
         use('catalog', `prediction-year:${year}`, current => watchEventCatalogYear(year, current));
       } else {
-        // Random selection and game builders need the full pool, seasonal guests do not.
-        use('catalog', 'all', current => watchEventRows('openings', [], rows => applyOpeningRows(rows), current));
+        // A failed store script must never cause a live scan of the entire catalog.
+        use('catalog', 'static-fallback', current => {
+          void fetch('./catalog.snapshot.json', { cache: 'no-cache' })
+            .then(response => response.json())
+            .then(snapshot => {
+              if (!snapshot?.rows?.length) throw Error('Empty catalog');
+              current(applyOpeningRows)(snapshot.rows);
+            }).catch(current.fail(error => console.error('Game catalog unavailable', error)));
+        });
       }
       const games = activeMode === 'tournaments' ? ['profiles']
         : predictions ? ['profiles', 'predictions']
-        : rating ? (isAdmin() ? ['profiles'] : [])
-        : [...(activeMode !== 'guess' || !window.OC_CATALOG_STORE || guessFilters.source === 'ratings' ? ['ratings'] : []),
+        : rating ? (isAdmin() && !(activeMode === 'endingrating' && activeStage === 'final') ? ['profiles'] : [])
+        : [...((activeMode === 'bestworst' && eventRoomId('bestworst'))
+            || (activeMode === 'guess' && guessFilters.source === 'ratings')
+            || (activeMode === 'blindtier' && blindTierFilters.source === 'ratings') ? ['ratings'] : []),
            'profiles', ...(activeMode === 'guess' ? ['guess'] : []),
            ...(['bestworst','codenames','whoami'].includes(activeMode) ? [activeMode] : []),
            ...(activeMode === 'bestworst' ? ['submissions'] : [])];
@@ -8867,14 +8905,11 @@
     function startEventModeData(key, current) {
       const subscribe = (target, receive, fail) => onSnapshot(target, current(receive), current.fail(fail));
       if (key === 'ratings') {
-        return subscribe(collection(db, 'ratings'), snapshot => {
-        mainRatings = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-        scheduleFirebaseRender('other');
-      }, error => {
-        console.error('ratings snapshot error', error);
-        mainRatings = [];
-        scheduleFirebaseRender('other');
-      });
+        return watchPublicScores({
+          db, doc, getDocFromServer, collection, query, where, Timestamp, onSnapshot, setDoc,
+          store: window.OC_CATALOG_STORE, isAdmin
+        }, current(rows => { mainRatings = rows; scheduleFirebaseRender('other'); }),
+        current.fail(error => console.error('Game ratings unavailable', error)));
       }
       if (key === 'profiles') {
         return subscribe(collection(db, 'userProfiles'), snapshot => {

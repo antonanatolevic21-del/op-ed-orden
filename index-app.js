@@ -344,6 +344,8 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         coverageCatalogRequested: Boolean(coverageRequestedOwner && manualSameUser(coverageRequestedOwner, myName)),
         coverageCatalogReady: openingsScopeKey === 'all' && remoteDataState.openings.ready && !coverageCatalogError,
         ratings: firebaseRatings,
+        ratingsUsers: remoteDataState.ratings.ready && firebaseRatingsScope === 'user'
+          ? JSON.parse(ratingsUserKey)[0] : [],
         manualRanks,
         userProfiles: firebaseUserProfiles,
         currentUser: {
@@ -884,6 +886,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       }
       if (currentPersonalUid() !== ownerUid) throw new Error('Аккаунт изменился. Открой карточку ещё раз.');
       const write = ext.setDoc(ref, payload, { merge: true });
+      window.OPED_DB?.invalidateVotes?.(openingId);
       const result = await awaitWriteConfirmation(write);
       if (result.pending) {
         void write.catch(error => {
@@ -1074,6 +1077,15 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         await Promise.allSettled(deletes).then(results => {
           results.filter(r => r.status === 'rejected').forEach(r => { console.error('Profile delete failed', r.reason); errors.push(r.reason); });
         });
+        // Hard deletion has no updatedAt delta. Invalidate all previous score baselines.
+        const reset = ext.writeBatch(ext.db);
+        reset.set(ext.doc(ext.db, 'meta', 'publicScoresV1'), {
+          version: 0, invalidatedAt: ext.serverTimestamp()
+        });
+        reset.set(ext.doc(ext.db, 'meta', 'catalogRemovals'), {
+          ratingsResetAt: ext.serverTimestamp()
+        }, { merge: true });
+        await reset.commit();
       } catch (e) {
         console.error('Could not delete profile from Firebase', e);
         errors.push(e);
@@ -1124,22 +1136,37 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       return `${user || ''}|${tierModeValue(mode)}|${type}|${year}|${season}|${score}`;
     }
 
+    let tierOwner = '';
+    let tierGeneration = 0;
     async function startTierOrderWatcher() {
       const state = remoteDataState.tier;
-      if (state.started) return createRemoteDataPromise('tier');
+      const name = myName;
+      const uid = currentPersonalUid();
+      const owner = JSON.stringify([name, uid]);
+      if (state.started && tierOwner === owner) return createRemoteDataPromise('tier');
+      stopTierOrderWatcher();
+      tierOwner = owner;
+      const generation = ++tierGeneration;
       state.started = true;
       const readyPromise = createRemoteDataPromise('tier');
       try {
         const ext = await getExtendedDb();
-        if (firebaseUnsubTierOrders) firebaseUnsubTierOrders();
+        if (generation !== tierGeneration) return;
+        const constraints = [];
+        if (uid) constraints.push(ext.where('ownerUid', '==', uid));
+        if (name) constraints.push(ext.where('nicknameKey', '==', manualUserSafeKey(name)), ext.where('nickname', '==', name));
+        if (!constraints.length) { markRemoteDataReady('tier'); return; }
+        const filter = constraints.length === 1 ? constraints[0] : ext.or(...constraints);
+        const own = collection => ext.query(ext.collection(ext.db, collection), filter);
         const unsubs = [];
         const readyParts = new Set();
         const markPartReady = name => {
           readyParts.add(name);
-          if (readyParts.size === 3) markRemoteDataReady('tier');
+          if (generation === tierGeneration && readyParts.size === 3) markRemoteDataReady('tier');
         };
 
-        unsubs.push(ext.onSnapshot(ext.collection(ext.db, 'tierOrders'), snapshot => {
+        unsubs.push(ext.onSnapshot(own('tierOrders'), snapshot => {
+          if (generation !== tierGeneration) return;
           const next = {};
           snapshot.docs.forEach(d => {
             const row = { id: d.id, ...d.data() };
@@ -1153,7 +1180,8 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
           markPartReady('orders');
         }));
 
-        unsubs.push(ext.onSnapshot(ext.collection(ext.db, 'tierLabels'), snapshot => {
+        unsubs.push(ext.onSnapshot(own('tierLabels'), snapshot => {
+          if (generation !== tierGeneration) return;
           const next = {};
           snapshot.docs.forEach(d => {
             const row = { id: d.id, ...d.data() };
@@ -1169,7 +1197,8 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
           markPartReady('labels');
         }));
 
-        unsubs.push(ext.onSnapshot(ext.collection(ext.db, 'tierPlacements'), snapshot => {
+        unsubs.push(ext.onSnapshot(own('tierPlacements'), snapshot => {
+          if (generation !== tierGeneration) return;
           const next = {};
           snapshot.docs.forEach(d => {
             const row = { id: d.id, ...d.data() };
@@ -1186,6 +1215,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
 
         firebaseUnsubTierOrders = () => unsubs.forEach(unsub => { if (typeof unsub === 'function') unsub(); });
       } catch (e) {
+        if (generation !== tierGeneration) return;
         console.error('Could not watch tier data', e);
         markRemoteDataReady('tier', { error: true });
       }
@@ -1193,6 +1223,9 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     }
 
     function stopTierOrderWatcher() {
+      ++tierGeneration;
+      tierOwner = '';
+      tierOrders = {}; tierLabels = {}; tierPlacements = {};
       if (firebaseUnsubTierOrders) firebaseUnsubTierOrders();
       firebaseUnsubTierOrders = null;
       resetRemoteDataSubscription('tier');
@@ -2994,6 +3027,12 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     let openingsScopeGeneration = 0;
     let ratingsUserKey = '';
     let ratingsScopeGeneration = 0;
+    let personalRatingsSource = null;
+    function releasePersonalRatings() {
+      const previous = personalRatingsSource;
+      personalRatingsSource = null;
+      previous?.stop?.();
+    }
     let profileNicknameDirectory = [];
     const profileDirectoryAvatars = new Map();
     let profileNicknameDirectoryLoading = null;
@@ -3094,10 +3133,11 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
 
     function preferredRatingsScope(tab = activeTab) {
       if (tab === 'profile') return openedProfileUsers().length ? 'user' : 'none';
-      // Global statistics explicitly need other users' ratings. Missing
-      // aggregates in the daily catalog must not trigger an all-ratings read
-      // on every catalog, season or album visit.
-      if (tab === 'stats' || tab === 'discovery') return 'all';
+      // Category averages use the catalog's count/sum snapshot, not individual ballots.
+      if (tab === 'discovery') {
+        const section = window.OC_DISCOVERY_SECTION ?? new URLSearchParams(window.location?.search).get('section');
+        if (section === 'research' || (section !== 'collections' && myName)) return 'all';
+      }
       if (myName || authenticatedUid) return 'user';
       return 'none';
     }
@@ -3108,6 +3148,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       if (nextScope === 'none') {
         if (firebaseRatingsScope === 'none' && !firebaseUnsubRatings) return Promise.resolve();
         ++ratingsScopeGeneration;
+        releasePersonalRatings();
         if (firebaseUnsubRatings) firebaseUnsubRatings();
         firebaseUnsubRatings = null;
         firebaseRatings = [];
@@ -3117,8 +3158,8 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         return Promise.resolve();
       }
       const ratingNames = activeTab === 'profile' ? openedProfileUsers() : [myName];
-      const ratingName = ratingNames[0];
-      const nextUserKey = nextScope === 'user' ? JSON.stringify([ratingNames, currentPersonalUid()]) : '';
+      const uid = currentPersonalUid();
+      const nextUserKey = JSON.stringify([ratingNames, uid]);
       if (state.started && firebaseRatingsScope === nextScope && ratingsUserKey === nextUserKey) return createRemoteDataPromise('ratings');
       ratingsUserKey = nextUserKey;
       const generation = ++ratingsScopeGeneration;
@@ -3140,9 +3181,38 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         markRemoteDataReady('ratings', { count: firebaseRatings.length, scope: firebaseRatingsScope });
         refreshScopedProfileCatalog();
       };
-      firebaseUnsubRatings = nextScope === 'user'
-        ? db.watchRatingsForUsers(ratingNames.map(name => ({ uid: manualSameUser(name, myName) ? currentPersonalUid() : '', nickname: name })), callback)
-        : db.watchRatings(callback);
+      // Keep the user's existing listener across discovery / catalog transitions.
+      // Only this local merge includes private fields and comments.
+      if (personalRatingsSource?.key !== nextUserKey) releasePersonalRatings();
+      let publicRows = nextScope === 'all' ? null : [];
+      const combine = () => {
+        if (generation !== ratingsScopeGeneration || publicRows === null) return;
+        const personal = personalRatingsSource?.rows;
+        if (!personal) return;
+        if (!publicRows.length || !personal.length) return callback(publicRows.length ? publicRows : personal);
+        const merged = new Map(publicRows.map(row => [row.id, row]));
+        for (const row of personal) merged.set(row.id, row);
+        callback([...merged.values()]);
+      };
+      if (!personalRatingsSource) {
+        const users = ratingNames.filter(name => name || uid).map(name => ({
+          uid: !name || manualSameUser(name, myName) ? uid : '', nickname: name
+        }));
+        const source = { key: nextUserKey, rows: users.length ? null : [], emit: combine };
+        personalRatingsSource = source;
+        if (users.length) source.stop = db.watchRatingsForUsers(users, rows => {
+          if (personalRatingsSource !== source) return;
+          source.rows = rows || [];
+          source.emit();
+        });
+        else combine();
+      } else {
+        personalRatingsSource.emit = combine;
+        combine();
+      }
+      if (nextScope === 'all') {
+        firebaseUnsubRatings = db.watchRatings(rows => { publicRows = rows || []; combine(); });
+      }
       return readyPromise;
     }
 
@@ -3150,7 +3220,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     function ensureProfileWatcher(kind, db, apply) {
       const state = remoteDataState[kind];
       const names = activeTab === 'profile' ? openedProfileUsers()
-        : activeTab === 'discovery' ? null : [myName].filter(Boolean);
+        : activeTab === 'discovery' && kind === 'userProfiles' ? null : [myName].filter(Boolean);
       const key = JSON.stringify(names);
       if (state.started && profileWatcherKeys[kind] === key) return createRemoteDataPromise(kind);
       if (kind === 'manualRanks') stopManualRanksWatcher(); else stopUserProfilesWatcher();
@@ -3234,7 +3304,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       if (tab === 'profile') loadProfileNicknameDirectory();
       const needsProfileData = Boolean(myName) || tab === 'profile' || tab === 'discovery';
       const needsEntityCards = tab.startsWith('entity-');
-      const needsTierData = tab === 'tier';
+      const needsTierData = tab === 'tier' && Boolean(myName);
       const needsEventBasket = tab === 'season' && Boolean(accessLevel);
 
       if (!needsProfileData) {
@@ -7891,58 +7961,77 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
           ? '<span class="oc-chip">Из памяти браузера · возможны пропуски</span>' : '')
           + cardVotesMarkup(publicEntry, detailSettings, voterProfiles, voterIdentities);
       };
-      const stopRatings = db.watchOpeningVotes(entry.id, (rows, info) => {
-        if (!current()) return;
-        cachedVotes = Boolean(info?.cached);
-        publicEntry = { ...entry, scores: Object.create(null), songScores: Object.create(null), visualScores: Object.create(null) };
-        voterIdentities = new Map();
-        rows.forEach(row => {
-          const nickname = String(row.nickname || row.nicknameKey || '').trim();
-          if (!nickname) return;
-          for (const [field, source] of [['scores', 'score'], ['songScores', 'songScore'], ['visualScores', 'visualScore']]) {
-            const value = normalizeOptionalNumber(row[source]);
-            if (Number.isFinite(value)) publicEntry[field][nickname] = value;
-          }
-          if (Number.isFinite(normalizeOptionalNumber(row.score))) {
-            voterIdentities.set(nickname, {
-              key: manualUserSafeKey(row.nicknameKey || nickname),
-              avatar: String(row.avatar || '').trim()
-            });
-          }
-        });
-        if (cachedVotes) { renderVotes(); return; }
-        const count = openingModal.querySelector('[data-opening-rating-count]');
-        if (count) count.textContent = ratingCount(publicEntry.scores);
-        const strip = openingModal.querySelector('.oc-opening-score-strip .oc-detail-grid');
-        if (strip) strip.innerHTML = cardScoreRowsMarkup(publicEntry, detailSettings);
+      let stopRatings = null;
+      let observer = null;
+      const loadVotes = () => {
+        if (!current() || stopRatings) return;
+        observer?.disconnect();
+        stopRatings = db.watchOpeningVotes(entry.id, (rows, info) => {
+          if (!current()) return;
+          cachedVotes = Boolean(info?.cached);
+          publicEntry = { ...entry, scores: Object.create(null), songScores: Object.create(null), visualScores: Object.create(null) };
+          voterIdentities = new Map();
+          rows.forEach(row => {
+            const nickname = String(row.nickname || row.nicknameKey || '').trim();
+            if (!nickname) return;
+            for (const [field, source] of [['scores', 'score'], ['songScores', 'songScore'], ['visualScores', 'visualScore']]) {
+              const value = normalizeOptionalNumber(row[source]);
+              if (Number.isFinite(value)) publicEntry[field][nickname] = value;
+            }
+            if (Number.isFinite(normalizeOptionalNumber(row.score))) {
+              voterIdentities.set(nickname, {
+                key: manualUserSafeKey(row.nicknameKey || nickname),
+                avatar: String(row.avatar || '').trim()
+              });
+            }
+          });
+          if (cachedVotes) { renderVotes(); return; }
+          const count = openingModal.querySelector('[data-opening-rating-count]');
+          if (count) count.textContent = ratingCount(publicEntry.scores);
+          const strip = openingModal.querySelector('.oc-opening-score-strip .oc-detail-grid');
+          if (strip) strip.innerHTML = cardScoreRowsMarkup(publicEntry, detailSettings);
 
-        const keys = [...new Set([...voterIdentities.values()].map(voter => voter.key).filter(Boolean))].sort();
-        const signature = JSON.stringify(keys);
-        if (signature !== voterKeys) {
+          const keys = [...new Set([...voterIdentities.values()].map(voter => voter.key).filter(Boolean))].sort();
+          const signature = JSON.stringify(keys);
+          if (signature !== voterKeys) {
+            stopVoterProfiles?.();
+            voterKeys = signature;
+            voterProfiles = new Map(keys.filter(key => voterProfiles.has(key)).map(key => [key, voterProfiles.get(key)]));
+            const getProfiles = db.loadVoterProfiles || db.watchUserProfilesForUsers;
+            stopVoterProfiles = keys.length ? getProfiles?.(keys, profiles => {
+              if (!current() || signature !== voterKeys) return;
+              voterProfiles = new Map(profiles.map(profile => [manualUserSafeKey(profile.id || profile.nicknameKey || profile.nickname), profile]));
+              renderVotes();
+            }) : null;
+          }
+          renderVotes();
+        }, error => {
+          if (!current()) return;
+          publicEntry = null;
           stopVoterProfiles?.();
-          voterKeys = signature;
-          voterProfiles = new Map(keys.filter(key => voterProfiles.has(key)).map(key => [key, voterProfiles.get(key)]));
-          stopVoterProfiles = keys.length ? db.watchUserProfilesForUsers?.(keys, profiles => {
-            if (!current() || signature !== voterKeys) return;
-            voterProfiles = new Map(profiles.map(profile => [manualUserSafeKey(profile.id || profile.nicknameKey || profile.nickname), profile]));
-            renderVotes();
-          }) : null;
-        }
-        renderVotes();
-      }, error => {
-        if (!current()) return;
-        publicEntry = null;
-        stopVoterProfiles?.();
-        stopVoterProfiles = null;
-        voterKeys = '';
-        console.error('Track public ratings load failed', error);
-        const reason = /429|quota|resource.exhausted/i.test(error?.message || '')
-          ? 'Исчерпан лимит чтения базы.' : 'Нет связи с базой.';
-        if (votes) votes.innerHTML = '<span class="oc-chip">Не удалось загрузить все оценки. ' + reason + '</span>'
-          + (Object.keys(entry.scores || {}).length ? cardVotesMarkup(entry, detailSettings) : '');
-      });
+          stopVoterProfiles = null;
+          voterKeys = '';
+          console.error('Track public ratings load failed', error);
+          const reason = /429|quota|resource.exhausted/i.test(error?.message || '')
+            ? 'Исчерпан лимит чтения базы.' : 'Нет связи с базой.';
+          if (votes) votes.innerHTML = '<span class="oc-chip">Не удалось загрузить все оценки. ' + reason + '</span>'
+            + (Object.keys(entry.scores || {}).length ? cardVotesMarkup(entry, detailSettings) : '');
+        });
+      };
+      // On small screens the votes may be far below the video and rating form.
+      if (!votes) {
+        stopCardRatingsWatcher = stopComments;
+        return;
+      }
+      if (typeof IntersectionObserver === 'function') {
+        observer = new IntersectionObserver(items => {
+          if (items.some(item => item.isIntersecting)) loadVotes();
+        }, { rootMargin: '100px 0px' });
+        observer.observe(votes);
+      } else loadVotes();
       stopCardRatingsWatcher = () => {
-        stopRatings();
+        observer?.disconnect();
+        stopRatings?.();
         stopVoterProfiles?.();
         stopComments?.();
       };

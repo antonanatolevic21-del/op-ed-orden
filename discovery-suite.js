@@ -44,6 +44,14 @@
     return String(value || '').trim().toLocaleLowerCase('ru').replace(/ё/g, 'е');
   }
 
+  function updateRatingScope() {
+    const wasCollections = window.OC_DISCOVERY_SECTION === 'collections';
+    window.OC_DISCOVERY_SECTION = state.active;
+    if (wasCollections !== (state.active === 'collections') && snapshot().activeTab === 'discovery') {
+      void bridge()?.refreshRouteSubscriptions?.();
+    }
+  }
+
   function readDiscoveryRoute() {
     const params = new URL(window.location.href).searchParams;
     const section = String(params.get('section') || '');
@@ -57,6 +65,7 @@
   function applyDiscoveryRoute() {
     const route = readDiscoveryRoute();
     state.active = route.active;
+    updateRatingScope();
     state.collectionOwner = route.owner;
     state.openedCollectionId = route.collection;
   }
@@ -789,6 +798,7 @@
     const tab = event.target.closest('[data-discovery-tab]');
     if (tab) {
       state.active = String(tab.dataset.discoveryTab || 'recommendations');
+      updateRatingScope();
       state.openedCollectionId = '';
       syncDiscoveryRoute();
       render();

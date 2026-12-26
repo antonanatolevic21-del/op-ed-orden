@@ -704,14 +704,10 @@
         cachedOpenings = await window.OC_CATALOG_CACHE.load(force);
         return cachedOpenings;
       }
-      await waitForFirebase();
-      const [{ getApp, getApps }, { getFirestore, collection, getDocs }] = await Promise.all([
-        import('https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js'),
-        import('https://www.gstatic.com/firebasejs/12.15.0/firebase-firestore.js')
-      ]);
-      if (!getApps().length) throw new Error('Firebase ещё не инициализирован.');
-      const snapshot = await getDocs(collection(getFirestore(getApp()), 'openings'));
-      cachedOpenings = snapshot.docs.map(documentSnapshot => ({ id: documentSnapshot.id, ...documentSnapshot.data() }));
+      const store = window.OC_CATALOG_STORE;
+      const live = store?.peek?.();
+      cachedOpenings = live?.length ? live : (await store?.read?.({ refresh: force }))?.rows;
+      if (!cachedOpenings?.length) throw Error('Каталог ещё не загрузился. Повтори попытку.');
       return cachedOpenings;
     })();
 

@@ -59,7 +59,8 @@
       actionLabel: saved ? 'Отменить' : '',
       duration: 8000,
       onAction: saved ? async () => {
-        await api.setDoc(ref, saved, { merge: false });
+        await api.setDoc(ref, { ...saved, updatedAt: api.serverTimestamp() }, { merge: false });
+        window.OPED_DB.invalidateVotes?.(id);
         toast('Оценка восстановлена ✓', { type: 'success', force: true });
       } : null
     });
@@ -82,7 +83,10 @@
       actionLabel: 'Отменить',
       duration: 8000,
       onAction: async () => {
-        await api.setDoc(ref, saved, { merge: false });
+        const batch = api.writeBatch(api.db);
+        batch.set(ref, { ...saved, updatedAt: api.serverTimestamp() });
+        batch.set(api.doc(api.db, 'meta', 'catalogRemovals'), { ids: api.arrayRemove(id) }, { merge: true });
+        await batch.commit();
         window.OC_CATALOG_CACHE?.invalidate?.();
         toast('Трек восстановлен ✓', { type: 'success', force: true });
       }

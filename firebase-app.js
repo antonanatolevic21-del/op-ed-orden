@@ -1,3 +1,4 @@
+import { watchPublicScores } from './rating-index.js?v=quota1';
 import { normalizeCoverPosition } from './track-cover-position.js?v=1';
 import { getSiteFirestore } from './firestore-local-cache.js?v=1';
 import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
@@ -17,6 +18,7 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
       arrayUnion,
       getDocs,
       getDocsFromServer,
+      getDocFromServer,
       getDocsFromCache,
       setDoc,
       updateDoc,
@@ -357,47 +359,66 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
     }
 
     async function listCatalogUpdates(since) {
-      const changed = query(collection(db, "openings"), where("updatedAt", ">", Timestamp.fromMillis(since)));
+      const changed = query(collection(db, "openings"), where("updatedAt", ">=", Timestamp.fromMillis(since - 120000)));
       const [snapshot, removals] = await Promise.all([
         getDocsFromServer(changed),
         getDoc(doc(db, 'meta', 'catalogRemovals')).catch(() => null)
       ]);
       const deleted = (removals?.data()?.ids || []).map(id => ({ id, removed: true }));
-      return deleted.concat(catalogCacheRows(snapshot.docs.map(row => ({ id: row.id, ...row.data() }))));
+      return catalogCacheRows(snapshot.docs.map(row => ({ ...row.data(), id: row.id }))).concat(deleted);
     }
 
     function watchOpenings(callback, { progressive = false } = {}) {
       let active = true;
       let deliveredCachedRows = false;
       let cachedRowsById = new Map();
+      let since = 0;
       let unsubscribe = () => {};
       let stopProgressive = () => {};
       const roomInvite = new URL(window.location.href).searchParams.has('seasonRoom');
       const startLiveWatcher = () => {
         if (!active) return;
-        unsubscribe = onSnapshot(collection(db, "openings"), snapshot => {
-          const rows = snapshot.docs.map(d => {
-            const row = { id: d.id, ...d.data() };
-            const cached = cachedRowsById.get(String(d.id));
-            if (cached && !row.ratingAggregateVersion && cached.ratingAggregateVersion) {
-              Object.keys(cached).filter(key => /rating/i.test(key)).forEach(key => {
-                if (!(key in row)) row[key] = cached[key];
-              });
-            }
-            return row;
-          });
-          callback(rows, { cached: false, fromCache: snapshot.metadata.fromCache });
-          void window.OC_CATALOG_STORE?.write?.(catalogCacheRows(rows));
-        }, error => {
-          console.error("watchOpenings error", error);
+        // A missing file must not turn a failed request into an 8k-document scan.
+        if (!(since > 0)) {
           if (!deliveredCachedRows) callback([], { cached: false, error: true });
-        });
+          return;
+        }
+        // Keep the published catalog in memory and listen only for later edits.
+        const target = query(collection(db, 'openings'), where('updatedAt', '>=', Timestamp.fromMillis(since - 120000)));
+        let deleted = new Set();
+        const emit = () => {
+          if (!active) return;
+          const rows = [...cachedRowsById.values()].filter(row => !deleted.has(row.id));
+          callback(rows, { cached: false });
+          void window.OC_CATALOG_STORE?.write?.(catalogCacheRows(rows));
+        };
+        const edits = onSnapshot(target, snapshot => {
+          for (const change of snapshot.docChanges()) {
+            const item = change.doc;
+            if (change.type === 'removed') cachedRowsById.delete(item.id);
+            else {
+              const previous = cachedRowsById.get(item.id);
+              const row = { ...item.data({ serverTimestamps: 'estimate' }), id: item.id };
+              if (previous?.ratingAggregateVersion && !row.ratingAggregateVersion) {
+                for (const key of Object.keys(previous)) if (/rating/i.test(key)) row[key] = previous[key];
+              }
+              cachedRowsById.set(item.id, row);
+            }
+          }
+          emit();
+        }, error => console.warn('Catalog edits unavailable', error));
+        const removals = onSnapshot(doc(db, 'meta', 'catalogRemovals'), snapshot => {
+          deleted = new Set(snapshot.data()?.ids || []);
+          emit();
+        }, error => console.warn('Catalog removals unavailable', error));
+        unsubscribe = () => { edits(); removals(); };
       };
 
       const receiveSnapshot = snapshot => {
         if (!active || !snapshot?.rows?.length) return;
         deliveredCachedRows = true;
         if (window.OC_CATALOG_ADMIN_WORKSPACE && !roomInvite) {
+          since = Number(snapshot.since || 0);
           cachedRowsById = new Map(snapshot.rows.map(row => [String(row.id || ''), row]));
         }
         callback(snapshot.rows, { cached: true, stale: Boolean(snapshot.stale), inviteOptimized: roomInvite });
@@ -415,7 +436,7 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
         if (!active) return;
         // Гостю по ссылке комнаты достаточно ежедневного статического снимка.
         // Не читаем всю коллекцию openings ради одного приглашения.
-        // Only the catalog editing workspace needs the full live collection.
+        // Only the catalog editing workspace needs live updates.
         // A normal visit must not spend ~8,000 document reads after the
         // published snapshot has already supplied exactly the same catalog.
         if (window.OC_CATALOG_ADMIN_WORKSPACE && !roomInvite) startLiveWatcher();
@@ -430,28 +451,30 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
     }
 
     function watchOpeningsByIds(ids, callback) {
-      if (!window.OC_CATALOG_ADMIN_WORKSPACE) {
-        let active = true;
-        let stopMissing = () => {};
-        const wanted = new Set((ids || []).map(String).filter(Boolean));
-        Promise.resolve(window.OC_CATALOG_STORE?.read?.()).then(snapshot => {
-          if (!active) return;
-          const known = new Map((snapshot?.rows || []).filter(row => wanted.has(String(row.id))).map(row => [String(row.id), row]));
-          const missing = [...wanted].filter(id => !known.has(id));
-          if (!missing.length) { callback([...known.values()], { cached: true }); return; }
-          // Newly added songs can be absent from the daily file: fetch just
-          // those IDs, without resubscribing to every saved/rated song.
-          stopMissing = watchLiveOpeningsByIds(missing, (rows, meta = {}) => {
-            if (!active) return;
-            callback([...known.values(), ...rows], meta);
-          });
-        }).catch(error => {
-          console.error('catalog snapshot read failed', error);
-          if (active) callback([], { error: true });
-        });
-        return () => { active = false; stopMissing(); };
+      if (window.OC_CATALOG_ADMIN_WORKSPACE) {
+        const wanted = new Set((ids || []).map(String));
+        return watchOpenings((rows, meta) => callback(rows.filter(row => wanted.has(String(row.id))), meta));
       }
-      return watchLiveOpeningsByIds(ids, callback);
+      let active = true;
+      let stopMissing = () => {};
+      const wanted = new Set((ids || []).map(String).filter(Boolean));
+      Promise.resolve(window.OC_CATALOG_STORE?.read?.()).then(snapshot => {
+        if (!active) return;
+        if (!snapshot?.rows?.length) { callback([], { error: true }); return; }
+        const known = new Map(snapshot.rows.filter(row => wanted.has(String(row.id))).map(row => [String(row.id), row]));
+        const missing = [...wanted].filter(id => !known.has(id));
+        if (!missing.length) { callback([...known.values()], { cached: true }); return; }
+        // Newly added songs can be absent from the daily file: fetch just
+        // those IDs, without resubscribing to every saved/rated song.
+        stopMissing = watchLiveOpeningsByIds(missing, (rows, meta = {}) => {
+          if (!active) return;
+          callback([...known.values(), ...rows], meta);
+        });
+      }).catch(error => {
+        console.error('catalog snapshot read failed', error);
+        if (active) callback([], { error: true });
+      });
+      return () => { active = false; stopMissing(); };
     }
 
     function watchLiveOpeningsByIds(ids, callback) {
@@ -474,11 +497,32 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
     }
 
     function watchRatings(callback) {
-      let delivered = false;
-      return onSnapshot(collection(db, "ratings"), snapshot => { delivered = true; callback(snapshot.docs.map(d => ({ id: d.id, ...d.data() }))); }, error => {
-        console.error("watchRatings error", error);
-        if (!delivered) callback([]);
+      return watchPublicScores({
+        db, doc, getDocFromServer, collection, query, where, Timestamp, onSnapshot, setDoc,
+        store: window.OC_CATALOG_STORE, isAdmin: () => adminUids.includes(auth.currentUser?.uid)
+      }, callback, error => { console.error('Public scores unavailable', error); callback([]); });
+    }
+
+    function invalidateVotes(id) {
+      try { localStorage.removeItem('oc-public-votes-v1:' + id); } catch (_) {}
+    }
+
+    const voterProfiles = new Map();
+    function loadVoterProfiles(names, callback) {
+      let active = true;
+      const profiles = names.map(name => {
+        const key = normalizeNickname(name);
+        const cached = voterProfiles.get(key);
+        if (cached?.expires > Date.now()) return cached.promise;
+        const promise = getDoc(doc(db, 'userProfiles', key)).then(snapshot => {
+          const data = snapshot.data() || {};
+          return { id: key, avatar: data.avatar, avatarImage: data.avatarImage };
+        }).catch(() => { voterProfiles.delete(key); return { id: key }; });
+        voterProfiles.set(key, { expires: Date.now() + 300000, promise });
+        return promise;
       });
+      void Promise.all(profiles).then(rows => { if (active) callback(rows); });
+      return () => { active = false; };
     }
 
     function watchOpeningVotes(openingId, callback, onError = () => {}) {
@@ -491,6 +535,11 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
         cached = JSON.parse(localStorage.getItem(cacheKey));
         retryAfter = Number(localStorage.getItem(backoffKey));
       } catch (_) {}
+      const age = Date.now() - cached?.at;
+      if (Array.isArray(cached?.rows) && age >= 0 && age < 60000) {
+        void Promise.resolve().then(() => { if (!controller.signal.aborted) callback(cached.rows); });
+        return () => controller.abort();
+      }
       const load = async () => {
         if (Date.now() < retryAfter) throw new Error('Firestore ratings query: 429');
         const headers = { 'Content-Type': 'application/json' };
@@ -1084,6 +1133,7 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
       const safeOpeningId = String(openingId || "").trim();
       if (!safeName) throw new Error("Никнейм обязателен");
       if (!safeOpeningId) throw new Error("Не найден id трека");
+      invalidateVotes(safeOpeningId);
       return setDoc(doc(db, "ratings", `${safeName}__${safeOpeningId}`), {
         openingId: safeOpeningId,
         nickname: displayName,
@@ -1102,6 +1152,7 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
       if (!safeOpeningId) throw new Error("Не найден id трека");
       const payload = { openingId: safeOpeningId, nickname: displayName, nicknameKey: safeName, ownerUid: requirePersonalUid(), updatedAt: serverTimestamp() };
       fields.forEach(field => { payload[field] = deleteField(); });
+      invalidateVotes(safeOpeningId);
       return setDoc(doc(db, "ratings", `${safeName}__${safeOpeningId}`), payload, { merge: true });
     }
 
@@ -1113,6 +1164,8 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
       watchRatings,
       watchRatingsForUser,
       watchOpeningVotes,
+      invalidateVotes,
+      loadVoterProfiles,
       watchRatingsForOpening,
       watchRatingsForUsers,
       listProfileNicknames,
