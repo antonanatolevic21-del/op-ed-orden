@@ -284,3 +284,89 @@ test('fast start delivers the first 256 KiB immediately, even when CORS hides th
   assert.equal(file.size, size);
   assert.deepEqual(events, [0,262144,524288,786432,1048576,2097152]);
 });
+
+const sample = Uint8Array.from([...bytes, ...bytes, ...bytes]);
+function sampleRange(start, end = start + 4) {
+  end = Math.min(end, sample.length - 1);
+  return new Response(sample.slice(start, end + 1), {status:206, headers:{
+    'Content-Range': 'bytes ' + start + '-' + end + '/' + sample.length
+  }});
+}
+const rangeStart = req => Number(req.headers.Range.slice(6).split('-')[0]);
+
+test('at most four ranges ahead, ordered decoder and progress despite a delayed second range', async () => {
+  const starts = [], seen = [], updates = [];
+  let release;
+  const pending = bufferWebm(url, options(async (_,req) => {
+    const start = rangeStart(req);
+    starts.push(start);
+    if (start === 5) await new Promise(resolve => { release = resolve; });
+    return sampleRange(start);
+  }, {concurrency: 20, onPart(_,info) { seen.push(info.offset); },
+    progress({loaded}) { updates.push(loaded); }}));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(starts,[0,5,10,15,20]);
+  assert.deepEqual(seen,[0]);
+  assert.equal(updates.at(-1),5);
+  release();
+  await matches(await pending,sample);
+  assert.deepEqual(seen,[0,5,10,15,20,25,30,35,40]);
+  assert.deepEqual(starts,seen);
+  assert.equal(updates.at(-1),sample.length);
+  assert.deepEqual(updates,[...updates].sort((a,b)=>a-b));
+});
+
+test('closing the player cancels all four pending ranges', async () => {
+  const controller = new AbortController();
+  let active = 0, aborted = 0;
+  const pending = bufferWebm(url, options(async (_,req) => {
+    if (!rangeStart(req)) return sampleRange(0);
+    active++;
+    return new Promise((_,reject) => {
+      req.signal.addEventListener('abort', () => { aborted++; reject(req.signal.reason); });
+    });
+  }, {concurrency:4,signal:controller.signal}));
+  await new Promise(resolve => setImmediate(resolve));
+  controller.abort();
+  await assert.rejects(pending,{name:'AbortError'});
+  assert.equal(active,4);
+  assert.equal(aborted,4);
+});
+
+test('parallel transfer retries one broken range without re-fetching completed neighbours',async()=>{
+  const starts=[];
+  await matches(await bufferWebm(url,options(async(_,req)=>{
+    const start=rangeStart(req);
+    if(start===10 && !starts.includes(start)){
+      starts.push(start);
+      return new Response(null,{status:500});
+    }
+    starts.push(start);
+    return sampleRange(start);
+  },{concurrency:4})),sample);
+  assert.deepEqual(starts.sort((a,b)=>a-b),[0,5,10,10,15,20,25,30,35,40]);
+});
+
+test('short ranges, throttling or ignored Range after startup cannot corrupt parallel playback',async()=>{
+  for(const mode of ['short','throttle','whole']) {
+    let encountered=false, active=0, peakAfter=0;
+    const file=await bufferWebm(url,options(async(_,req)=>{
+      const start=rangeStart(req);
+      if(start===10 && !encountered){
+        encountered=true;
+        if(mode==='short')return sampleRange(10,12);
+        if(mode==='throttle')return new Response(null,{status:429});
+      }
+      if(mode==='whole' && start>=10)return new Response(sample);
+      if(start>=25){
+        peakAfter=Math.max(peakAfter,++active);
+        await new Promise(resolve=>setImmediate(resolve));
+        active--;
+      }
+      return sampleRange(start);
+    },{concurrency:4}));
+    assert(encountered);
+    await matches(file,sample);
+    assert(peakAfter<=1,mode);
+  }
+});

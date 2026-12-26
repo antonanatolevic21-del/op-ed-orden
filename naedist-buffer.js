@@ -63,27 +63,29 @@ async function request(fetcher, url, options, signal, timeoutMs, consume) {
 
 export async function bufferWebm(url, {
   signal, progress = () => {}, onPart, fetcher = fetch, fastStart = false,
-  chunkSize = MB, timeoutMs = 12000, retryMs = 600
+  chunkSize = MB, timeoutMs = 12000, retryMs = 600, concurrency = 1
 }) {
   if (!isNaedist(url)) throw new InvalidVideo('Неподдерживаемая ссылка.');
   const parts = [];
-  let offset = 0, total = 0, validator = '';
-  while (!total || offset < total) {
-    // Feed the first MiB to the decoder incrementally, then use full ranges.
-    const span = fastStart && offset < MB ? Math.min(chunkSize, MB / 4) : chunkSize;
-    const end = Math.min(offset + span, total || MAX_SIZE) - 1;
-    if (offset > end) throw new InvalidVideo('Видео слишком большое для буфера.');
-    let part;
+  let committed = 0, total = 0, validator = '';
+  let width = Number.isInteger(concurrency) ? Math.min(4, Math.max(1, concurrency)) : 1;
+
+  async function readPart(offset, end, signal) {
     for (let attempt = 0; attempt < 3; attempt++) {
       signal.throwIfAborted();
-      progress({ loaded: offset, total, attempt });
+      if (offset === committed) progress({ loaded: offset, total, attempt });
       try {
-        part = await request(fetcher, url, { headers: { Range: 'bytes=' + offset + '-' + end } },
+        return await request(fetcher, url, { headers: { Range: 'bytes=' + offset + '-' + end } },
           signal, timeoutMs, async (response, touch) => {
             const { status, headers } = response;
             if (status === 416 && offset && !total) {
               const length = /^bytes \*\/(\d+)$/i.exec(headers.get('Content-Range') || '');
               if (!length || Number(length[1]) === offset) return null;
+            }
+            if (status === 429 || status === 503) {
+              width = 1;
+              // Defer speculative retries until all earlier ranges are consumed.
+              if (offset !== committed) return { serial: true, delay: retryMs };
             }
             if (status === 408 || status === 429 || status >= 500) throw Error('Сервер временно недоступен.');
             if (status !== 206 && status !== 200) throw new InvalidVideo('Сервер не отдал видео (HTTP ' + status + ').');
@@ -97,6 +99,8 @@ export async function bufferWebm(url, {
 
             // A 200 response replaces all prior pieces if the server ignores Range.
             const whole = status === 200;
+            // Never download several full copies if Range suddenly stops working.
+            if (whole && offset !== committed) return { serial: true };
             const size = positiveSize(headers.get('Content-Length'));
             let expected = size;
             let fileSize = whole ? size || total : total;
@@ -108,6 +112,7 @@ export async function bufferWebm(url, {
               }
               expected = Number(match[2]) - offset + 1;
               fileSize = positiveSize(match[3]) || total;
+              if (Number(match[2]) < Math.min(end + 1, fileSize || MAX_SIZE) - 1) width = 1;
               if (size && expected !== size) throw Error('Часть видео загружена не полностью.');
             }
             if (total && fileSize !== total) throw new InvalidVideo('Размер видео изменился.');
@@ -126,7 +131,7 @@ export async function bufferWebm(url, {
               received += value.byteLength;
               if (received > limit) throw new InvalidVideo('Превышен размер буфера.');
               chunks.push(value);
-              progress({ loaded: base + received, total: fileSize, attempt });
+              if (offset === committed) progress({ loaded: base + received, total: fileSize, attempt });
             }
             if (!received || (expected && received !== expected) || (whole && fileSize && received !== fileSize)) {
               throw Error('Соединение прервалось.');
@@ -140,41 +145,86 @@ export async function bufferWebm(url, {
             }
             return { blob, whole, fileSize };
           });
-        break;
       } catch (error) {
         signal.throwIfAborted();
         if (error instanceof InvalidVideo || attempt === 2) throw error;
         await wait(retryMs * (2 ** attempt), signal);
       }
     }
+  }
 
-    signal.throwIfAborted();
-    if (!part) break;
-    if (part.whole) {
-      if (onPart) await onPart(part.blob, { offset: 0, whole: true });
+  // Bounded sliding window. The first request runs alone to discover size
+  // and deliver the first frame. Unknown-length responses stay sequential.
+  const queue = [];
+  let next = 0, batch = new AbortController();
+  const cancel = () => batch.abort(signal.reason);
+  function resetQueue() {
+    batch.abort();
+    queue.length = 0;
+    batch = new AbortController();
+  }
+  signal.addEventListener('abort', cancel, { once: true });
+  try {
+    while (!total || committed < total) {
       signal.throwIfAborted();
-      return new Blob([part.blob], { type: 'video/webm' });
-    }
-    // Only validated, complete pieces reach the decoder. Keep append failures
-    // out of the network retry loop, and apply backpressure between requests.
-    if (onPart) await onPart(part.blob, { offset, whole: false });
-    signal.throwIfAborted();
-    total = part.fileSize;
-    if (!offset && !total) {
-      // CORS may hide Content-Range. A 206 Content-Length is only the piece
-      // length. A separate plain HEAD can provide the full length instead.
-      const size = await request(fetcher, url, { method: 'HEAD' }, signal, Math.min(3500, timeoutMs),
-        async response => response.status === 200 ? response.headers.get('Content-Length') : null
-      ).catch(() => null);
+      while (queue.length < (total ? width : 1) && (!total || next < total)) {
+        const span = fastStart && next < MB ? Math.min(chunkSize, MB / 4) : chunkSize;
+        const end = Math.min(next + span, total || MAX_SIZE) - 1;
+        if (next > end) throw new InvalidVideo('Видео слишком большое для буфера.');
+        // Settle failures immediately even if an earlier range is still pending.
+        const result = readPart(next, end, batch.signal).then(part => ({ part }), error => ({ error }));
+        queue.push({ offset: next, end, span, result });
+        next = end + 1;
+      }
+      const { offset, end, span, result } = queue.shift();
+      const outcome = await result;
       signal.throwIfAborted();
-      total = positiveSize(size);
-      if (total && total < part.blob.size) throw new InvalidVideo('Неверный размер видео.');
+      if ('error' in outcome) throw outcome.error;
+      const part = outcome.part;
+      if (part?.serial) {
+        resetQueue();
+        width = 1;
+        next = committed;
+        if (part.delay) await wait(part.delay, signal);
+        continue;
+      }
+      if (!part) break;
+      if (part.whole) {
+        if (onPart) await onPart(part.blob, { offset: 0, whole: true });
+        signal.throwIfAborted();
+        return new Blob([part.blob], { type: 'video/webm' });
+      }
+      // A server can cap the returned range. Discard lookahead and resume at
+      // the actual boundary rather than skipping the missing bytes.
+      if (total && offset + part.blob.size !== end + 1) {
+        resetQueue();
+        width = 1;
+        next = offset + part.blob.size;
+      }
+      if (onPart) await onPart(part.blob, { offset, whole: false });
+      signal.throwIfAborted();
+      total = part.fileSize;
+      if (!offset && !total) {
+        // CORS may hide Content-Range. A 206 Content-Length is only the piece
+        // length. A separate plain HEAD can provide the full length instead.
+        const size = await request(fetcher, url, { method: 'HEAD' }, signal, Math.min(3500, timeoutMs),
+          async response => response.status === 200 ? response.headers.get('Content-Length') : null
+        ).catch(() => null);
+        signal.throwIfAborted();
+        total = positiveSize(size);
+        if (total && total < part.blob.size) throw new InvalidVideo('Неверный размер видео.');
+      }
+      parts.push(part.blob);
+      committed += part.blob.size;
+      if (concurrency > 1) progress({ loaded: committed, total, attempt: 0 });
+      if (!total && part.blob.size < span) break;
+      if (!queue.length) next = committed;
     }
-    parts.push(part.blob);
-    offset += part.blob.size;
-    if (!total && part.blob.size < span) break;
+  } finally {
+    signal.removeEventListener('abort', cancel);
+    batch.abort();
   }
   signal.throwIfAborted();
-  if (!offset || (total && offset !== total)) throw Error('Видео загружено не полностью.');
+  if (!committed || (total && committed !== total)) throw Error('Видео загружено не полностью.');
   return new Blob(parts, { type: 'video/webm' });
 }

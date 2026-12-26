@@ -1,4 +1,4 @@
-import { bufferWebm, isNaedist } from './naedist-buffer.js?v=5';
+import { bufferWebm, isNaedist } from './naedist-buffer.js?v=6';
 import { createStream, aheadAt, reserveSeconds } from './aboba-stream.js?v=4';
 import { setupControls } from './aboba-controls.js?v=5';
 
@@ -260,6 +260,7 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
       const completed = await bufferWebm(url, {
         signal: controller.signal,
         timeoutMs: 8000,
+        concurrency: 4,
         fastStart: !!stream,
         async onPart(part, { whole }) {
           if (controller.signal.aborted || !stream) return;
