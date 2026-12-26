@@ -5284,17 +5284,23 @@
       });
     }
 
+    function guessFieldsMatch(fields, needle) {
+      if (normalizeGuessAnswer(fields.join(' ')).includes(needle)) return true;
+      const compact = guessSearchKey(needle);
+      return Boolean(compact) && fields.some(field => guessSearchKey(field).includes(compact));
+    }
+
     function guessOpeningMatches(opening, ratingContext = null) {
       const search = normalizeGuessAnswer(guessFilters.search || '');
       if (search) {
-        const haystack = normalizeGuessAnswer([
+        const fields = [
           ...getOpeningSearchTitles(opening),
           ...(opening.studios || []),
           ...(opening.directors || []),
           ...(opening.performers || []),
           ...(opening.franchises || [])
-        ].join(' '));
-        if (!haystack.includes(search)) return false;
+        ];
+        if (!guessFieldsMatch(fields, search)) return false;
       }
       if (guessFilters.type && opening.type !== guessFilters.type) return false;
       if (!openingInSeasonRange(opening, guessFilters)) return false;
@@ -5386,23 +5392,64 @@
       return [...byKey.values()].sort(compareNatural);
     }
 
-    function guessSongSuggestionCatalog() {
-      const byKey = new Map();
-      const titleOpenings = guessFilters.type
-        ? openings.filter(opening => opening.type === guessFilters.type)
-        : openings;
-      titleOpenings.forEach(opening => {
-        const value = getMixedOpeningTitle(opening, !guessFilters.type).trim();
+    // Keep display labels and game IDs intact. Only search ignores separators.
+    function guessSearchKey(value) {
+      return normalizeGuessAnswer(value).normalize('NFC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '');
+    }
+
+    let guessSearchIndex;
+    function guessSuggestions() {
+      const mode = [guessFilters.answerTarget, guessFilters.type].join(':');
+      if (guessSearchIndex?.source === openings && guessSearchIndex.mode === mode) return guessSearchIndex;
+      const byTitle = new Map(), spellings = new Map();
+      function add(value, labels) {
         const key = normalizeGuessAnswer(value);
-        if (!value || !key || byKey.has(key)) return;
-        const labels = getOpeningSearchTitles(opening);
-        byKey.set(key, {
-          value,
-          searchLabels: labels,
-          searchText: normalizeGuessAnswer(labels.join(' '))
-        });
-      });
-      return [...byKey.values()];
+        if (!key) return;
+        if (!byTitle.has(key)) byTitle.set(key, { value, labels: new Map() });
+        const item = byTitle.get(key);
+        for (const label of [value, ...labels]) {
+          const raw = normalizeGuessAnswer(label);
+          if (!raw || item.labels.has(raw)) continue;
+          const compact = guessSearchKey(raw);
+          item.labels.set(raw, compact);
+          // Different spellings can mean different seasons (Кэйон! / Кэйон!!).
+          if (compact && !spellings.has(compact)) spellings.set(compact, raw);
+          else if (compact && spellings.get(compact) !== raw) spellings.set(compact, null);
+        }
+      }
+      if (guessFilters.answerTarget === 'franchise') {
+        for (const value of guessFranchiseCatalog()) add(value, []);
+      } else {
+        for (const opening of openings) {
+          if (guessFilters.type && opening.type !== guessFilters.type) continue;
+          const labels = getOpeningSearchTitles(opening);
+          if (opening.sameSongTitle) labels.push(opening.sameSongTitle);
+          add(getMixedOpeningTitle(opening, !guessFilters.type).trim(), labels);
+        }
+      }
+      const items = [...byTitle.values()].sort((a,b) => compareNatural(a.value,b.value));
+      guessSearchIndex = { source: openings, mode, items, spellings };
+      return guessSearchIndex;
+    }
+
+    function matchingGuessSuggestions(query) {
+      const needle = normalizeGuessAnswer(query);
+      if (!needle) return [];
+      const compact = guessSearchKey(needle);
+      const ranked = Array.from({ length: 6 }, () => []);
+      for (const item of guessSuggestions().items) {
+        let rank = ranked.length;
+        for (const [label, key] of item.labels) {
+          if (label === needle) { rank = 0; break; }
+          if (compact && key === compact) rank = Math.min(rank, 1);
+          else if (label.startsWith(needle)) rank = Math.min(rank, 2);
+          else if (compact && key.startsWith(compact)) rank = Math.min(rank, 3);
+          else if (label.includes(needle)) rank = Math.min(rank, 4);
+          else if (compact && key.includes(compact)) rank = Math.min(rank, 5);
+        }
+        if (rank < ranked.length && ranked[rank].length < 8) ranked[rank].push(item);
+      }
+      return ranked.flat().slice(0, 8);
     }
 
     function guessFranchiseCatalog() {
@@ -5499,6 +5546,13 @@
       }
       if (guessFilters.answerTarget === 'song' && normalizedLabels.includes(answer)) {
         return { correct: true, exact: false, quality: 'accepted-alias' };
+      }
+      if (guessFilters.answerMode === 'manual') {
+        const compact = guessSearchKey(answer);
+        if (compact && normalizedLabels.some(label => guessSearchKey(label) === compact)
+            && guessSuggestions().spellings.get(compact) !== null) {
+          return { correct: true, exact: false, quality: 'accepted-alias' };
+        }
       }
       if (guessFilters.answerTarget === 'song') {
         const versionLabels = labels.filter(label => /версия/iu.test(label));
@@ -6083,23 +6137,8 @@
     function renderGuessSuggestions(query) {
       const box = guessGameEl?.querySelector('#ev-guess-suggestions');
       if (!box) return;
-      const needle = normalizeGuessAnswer(query);
       guessSuggestionIndex = -1;
-      if (!needle) {
-        box.classList.remove('open');
-        box.innerHTML = '';
-        return;
-      }
-      const matches = (guessFilters.answerTarget === 'franchise'
-        ? guessFranchiseCatalog().map(value => ({ value, searchLabels: [value], searchText: normalizeGuessAnswer(value) }))
-        : guessSongSuggestionCatalog())
-        .filter(item => item.searchText.includes(needle))
-        .sort((a, b) => {
-          const aStarts = a.searchLabels.some(label => normalizeGuessAnswer(label).startsWith(needle)) ? 0 : 1;
-          const bStarts = b.searchLabels.some(label => normalizeGuessAnswer(label).startsWith(needle)) ? 0 : 1;
-          return aStarts - bStarts || compareNatural(a.value, b.value);
-        })
-        .slice(0, 8);
+      const matches = matchingGuessSuggestions(query);
       box.innerHTML = matches.map((item, index) => `<button type="button" class="ev-guess-suggestion" role="option" aria-selected="false" data-guess-suggestion-index="${index}" data-guess-suggestion="${escapeHtml(item.value)}">${escapeHtml(item.value)}</button>`).join('');
       box.classList.toggle('open', matches.length > 0);
       box.querySelectorAll('[data-guess-suggestion]').forEach(button => {
@@ -6453,9 +6492,7 @@
         .filter(opening => !selected.has(String(opening.id)))
         .filter(opening => {
           if (!needle) return false;
-          const haystack = [...getOpeningSearchTitles(opening), ...(opening.franchises || []), ...(opening.performers || [])]
-            .join(' ');
-          return normalizeGuessAnswer(haystack).includes(needle);
+          return guessFieldsMatch([...getOpeningSearchTitles(opening), ...(opening.franchises || []), ...(opening.performers || [])], needle);
         })
         .sort((a, b) => compareNatural(getOpeningTitle(a), getOpeningTitle(b)))
         .slice(0, 10);
