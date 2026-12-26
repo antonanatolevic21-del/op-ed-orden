@@ -1,276 +1,137 @@
-(() => {
-	const SELECT_IDS = ['ev-guess-excluded', 'ev-bw-excluded', 'ev-blind-excluded'];
-	const GROUPS = [
-		{ kind: 'performer', label: 'Исполнители' },
-		{ kind: 'studio', label: 'Студии' },
-		{ kind: 'director', label: 'Режиссёры' },
-		{ kind: 'franchise', label: 'Франшизы' }
-	];
-	const states = new Map();
-	let scheduled = false;
+import { suggest } from './filter-picker.js?v=1';
 
-	function normalize(value) {
-		return String(value || '')
-			.trim()
-			.toLocaleLowerCase('ru')
-			.replace(/ё/g, 'е')
-			.replace(/\s+/g, ' ');
-	}
+export const GAME_ENTITY_GROUPS = [
+  { kind: 'performer', field: 'performers', label: 'Исполнители' },
+  { kind: 'studio', field: 'studios', label: 'Студии' },
+  { kind: 'director', field: 'directors', label: 'Режиссёры' },
+  { kind: 'franchise', field: 'franchises', label: 'Франшизы' }
+];
 
-	function stateFor(id) {
-		if (!states.has(id)) {
-			states.set(id, {
-				active: 'performer',
-				search: { performer: '', studio: '', director: '', franchise: '' },
-				scroll: { performer: 0, studio: 0, director: 0, franchise: 0 },
-				restoreY: null
-			});
-		}
-		return states.get(id);
-	}
+// Keep the active tab when a game's settings form is rebuilt after a pick.
+const activeTabs = new Map();
 
-	function optionInfo(option) {
-		const raw = String(option.value || '');
-		const separator = raw.indexOf('::');
-		if (separator < 1) return null;
-		return {
-			kind: raw.slice(0, separator),
-			name: raw.slice(separator + 2),
-			token: raw,
-			option
-		};
-	}
+export function bindExclusions(select, getNames, onChange) {
+  const field = select.closest('.ev-exclusion-field');
+  const selected = new Set(Array.from(select.selectedOptions, option => option.value));
+  let active = activeTabs.get(select.id) || GAME_ENTITY_GROUPS[0];
 
-	function optionsByKind(select) {
-		const grouped = new Map(GROUPS.map(group => [group.kind, []]));
-		Array.from(select.options).forEach(option => {
-			const info = optionInfo(option);
-			if (info && grouped.has(info.kind)) grouped.get(info.kind).push(info);
-		});
-		return grouped;
-	}
+  const picker = document.createElement('div');
+  picker.className = 'ev-exclusion-picker';
+  picker.dataset.exclusionFor = select.id;
+  picker.innerHTML = `
+    <div class="ev-exclusion-tabs"></div>
+    <div class="ev-exclusion-panel active">
+      <div class="ev-exclusion-tools">
+        <input type="search" class="ev-exclusion-search" autocomplete="off">
+        <button type="button" class="ev-exclusion-reset">Сбросить</button>
+      </div>
+      <div class="ev-exclusion-list"></div>
+    </div>`;
+  const tabs = picker.querySelector('.ev-exclusion-tabs');
+  const search = picker.querySelector('input');
+  const reset = picker.querySelector('.ev-exclusion-reset');
+  const list = picker.querySelector('.ev-exclusion-list');
+  search.disabled = select.disabled;
 
-	function enhance(select) {
-		if (!select || select.dataset.exclusionEnhanced === '1') return;
-		select.dataset.exclusionEnhanced = '1';
-		select.classList.add('ev-exclusion-native');
+  function commit() {
+    // The blind tier builder also reads option:checked on other form changes.
+    select.replaceChildren(...Array.from(selected, token => new Option(token, token, true, true)));
+    const y = window.scrollY;
+    search.value = '';
+    render();
+    onChange([...selected]);
+    if (!select.isConnected) requestAnimationFrame(() => {
+      if (document.getElementById(select.id)) window.scrollTo(0, y);
+    });
+  }
 
-		const state = stateFor(select.id);
-		const grouped = optionsByKind(select);
-		const field = select.closest('.ev-exclusion-field') || select.parentElement;
-		if (!field) return;
-		field.classList.add('ev-exclusion-enhanced');
+  function row(name, checked) {
+    const token = active.kind + '::' + name;
+    const label = document.createElement('label');
+    label.className = 'ev-exclusion-item';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = checked;
+    box.disabled = select.disabled;
+    box.dataset.exclusionToken = token;
+    const text = document.createElement('span');
+    text.textContent = name;
+    label.append(box, text);
+    box.addEventListener('change', () => {
+      if (select.disabled) return;
+      if (box.checked) selected.add(token);
+      else selected.delete(token);
+      commit();
+    });
+    return label;
+  }
 
-		const picker = document.createElement('div');
-		picker.className = 'ev-exclusion-picker';
-		picker.dataset.exclusionFor = select.id;
+  function render() {
+    const names = [];
+    const counts = new Map();
+    for (const token of selected) {
+      const split = token.indexOf('::');
+      const kind = token.slice(0, split);
+      counts.set(kind, (counts.get(kind) || 0) + 1);
+      if (kind === active.kind) names.push(token.slice(split + 2));
+    }
+    for (const tab of tabs.children) {
+      const kind = tab.dataset.exclusionTab;
+      tab.classList.toggle('active', kind === active.kind);
+      tab.setAttribute('aria-pressed', String(kind === active.kind));
+      tab.lastElementChild.textContent = counts.get(kind) || 0;
+    }
+    search.placeholder = 'Поиск · ' + active.label.toLowerCase();
+    search.setAttribute('aria-label', 'Поиск исключений · ' + active.label);
+    reset.disabled = select.disabled || !names.length;
+    reset.title = 'Сбросить исключения · ' + active.label;
+    list.dataset.exclusionList = active.kind;
+    const query = search.value.trim();
+    const matches = query ? suggest(getNames(active.field), query, names) : [];
+    const rows = [...matches.map(name => row(name, false)), ...names.map(name => row(name, true))];
+    if (query && !matches.length) {
+      const empty = document.createElement('div');
+      empty.className = 'ev-exclusion-empty';
+      empty.textContent = 'Нет новых совпадений';
+      rows.unshift(empty);
+    }
+    list.replaceChildren(...rows);
+    list.scrollTop = 0;
+  }
 
-		const tabs = document.createElement('div');
-		tabs.className = 'ev-exclusion-tabs';
-		picker.append(tabs);
-
-		const panels = new Map();
-		const lists = new Map();
-
-		GROUPS.forEach(group => {
-			const entries = grouped.get(group.kind) || [];
-			const selectedCount = entries.filter(entry => entry.option.selected).length;
-
-			const tab = document.createElement('button');
-			tab.type = 'button';
-			tab.className = `ev-exclusion-tab${state.active === group.kind ? ' active' : ''}`;
-			tab.dataset.exclusionTab = group.kind;
-			tab.disabled = select.disabled;
-			tab.innerHTML = `<span>${group.label}</span><span class="ev-exclusion-tab-count">${selectedCount}</span>`;
-			tabs.append(tab);
-			const tabCount = tab.querySelector('.ev-exclusion-tab-count');
-
-			const panel = document.createElement('div');
-			panel.className = `ev-exclusion-panel${state.active === group.kind ? ' active' : ''}`;
-			panel.dataset.exclusionPanel = group.kind;
-
-			const tools = document.createElement('div');
-			tools.className = 'ev-exclusion-tools';
-
-			const search = document.createElement('input');
-			search.type = 'search';
-			search.className = 'ev-exclusion-search';
-			search.placeholder = 'Введите название…';
-			search.autocomplete = 'off';
-			search.value = state.search[group.kind] || '';
-			search.disabled = select.disabled;
-
-			const reset = document.createElement('button');
-			reset.type = 'button';
-			reset.className = 'ev-exclusion-reset';
-			reset.textContent = 'Сбросить';
-			reset.title = `Сбросить выбранные исключения: ${group.label.toLocaleLowerCase('ru')}`;
-			reset.disabled = select.disabled || selectedCount === 0;
-
-			tools.append(search, reset);
-			panel.append(tools);
-
-			const list = document.createElement('div');
-			list.className = 'ev-exclusion-list';
-			list.dataset.exclusionList = group.kind;
-			panel.append(list);
-
-			const updateGroupMeta = () => {
-				const count = entries.filter(entry => entry.option.selected).length;
-				if (tabCount) tabCount.textContent = String(count);
-				reset.disabled = select.disabled || count === 0;
-			};
-
-			entries.forEach(entry => {
-				const item = document.createElement('div');
-				item.className = 'ev-exclusion-item';
-				item.dataset.searchText = normalize(entry.name);
-
-				const checkbox = document.createElement('input');
-				checkbox.type = 'checkbox';
-				checkbox.checked = entry.option.selected;
-				checkbox.disabled = select.disabled;
-				checkbox.dataset.exclusionToken = entry.token;
-
-				const title = document.createElement('span');
-				title.textContent = entry.name;
-				item.append(checkbox, title);
-				list.append(item);
-
-				const commit = checked => {
-					entry.option.selected = checked;
-					state.scroll[group.kind] = list.scrollTop;
-					state.restoreY = window.scrollY;
-					updateGroupMeta();
-					select.dispatchEvent(new Event('change', { bubbles: true }));
-				};
-
-				checkbox.addEventListener('click', event => event.stopPropagation());
-				checkbox.addEventListener('change', () => commit(checkbox.checked));
-				item.addEventListener('click', event => {
-					if (select.disabled || event.target === checkbox) return;
-					event.preventDefault();
-					event.stopPropagation();
-					checkbox.checked = !checkbox.checked;
-					commit(checkbox.checked);
-				});
-			});
-
-			if (!entries.length) {
-				const empty = document.createElement('div');
-				empty.className = 'ev-exclusion-empty';
-				empty.textContent = 'Нет вариантов.';
-				list.append(empty);
-			}
-
-			const applySearch = () => {
-				const query = normalize(search.value);
-				state.search[group.kind] = search.value;
-				let visible = 0;
-				list.querySelectorAll('.ev-exclusion-item').forEach(item => {
-					const show = !query || item.dataset.searchText.includes(query);
-					item.hidden = !show;
-					if (show) visible += 1;
-				});
-				let empty = list.querySelector('.ev-exclusion-search-empty');
-				if (!visible && entries.length) {
-					if (!empty) {
-						empty = document.createElement('div');
-						empty.className = 'ev-exclusion-empty ev-exclusion-search-empty';
-						empty.textContent = 'Ничего не найдено.';
-						list.append(empty);
-					}
-					empty.hidden = false;
-				} else if (empty) {
-					empty.hidden = true;
-				}
-			};
-
-			search.addEventListener('click', event => event.stopPropagation());
-			search.addEventListener('input', applySearch);
-			reset.addEventListener('click', event => {
-				event.preventDefault();
-				event.stopPropagation();
-				if (select.disabled || reset.disabled) return;
-				state.scroll[group.kind] = list.scrollTop;
-				state.restoreY = window.scrollY;
-				entries.forEach(entry => {
-					entry.option.selected = false;
-				});
-				list.querySelectorAll('input[data-exclusion-token]').forEach(checkbox => {
-					checkbox.checked = false;
-				});
-				updateGroupMeta();
-				select.dispatchEvent(new Event('change', { bubbles: true }));
-			});
-			list.addEventListener('scroll', () => {
-				state.scroll[group.kind] = list.scrollTop;
-			}, { passive: true });
-			applySearch();
-
-			panels.set(group.kind, panel);
-			lists.set(group.kind, list);
-			picker.append(panel);
-		});
-
-		function activate(kind) {
-			const currentList = lists.get(state.active);
-			if (currentList) state.scroll[state.active] = currentList.scrollTop;
-			state.active = kind;
-			picker.querySelectorAll('[data-exclusion-tab]').forEach(tab => {
-				tab.classList.toggle('active', tab.dataset.exclusionTab === kind);
-			});
-			panels.forEach((panel, key) => panel.classList.toggle('active', key === kind));
-			requestAnimationFrame(() => {
-				const target = lists.get(kind);
-				if (target) target.scrollTop = state.scroll[kind] || 0;
-				panels.get(kind)?.querySelector('.ev-exclusion-search')?.focus({ preventScroll: true });
-			});
-		}
-
-		tabs.querySelectorAll('[data-exclusion-tab]').forEach(tab => {
-			tab.addEventListener('click', event => {
-				event.preventDefault();
-				event.stopPropagation();
-				activate(tab.dataset.exclusionTab);
-			});
-		});
-
-		const note = field.querySelector('.ev-guess-note');
-		if (note) field.insertBefore(picker, note);
-		else field.append(picker);
-
-		requestAnimationFrame(() => {
-			const list = lists.get(state.active);
-			if (list) list.scrollTop = state.scroll[state.active] || 0;
-			if (Number.isFinite(state.restoreY)) {
-				window.scrollTo(0, state.restoreY);
-				state.restoreY = null;
-			}
-		});
-	}
-
-	function enhanceAll() {
-		SELECT_IDS.forEach(id => enhance(document.getElementById(id)));
-	}
-
-	function scheduleEnhance() {
-		if (scheduled) return;
-		scheduled = true;
-		requestAnimationFrame(() => {
-			scheduled = false;
-			enhanceAll();
-		});
-	}
-
-	new MutationObserver(scheduleEnhance).observe(document.documentElement, {
-		childList: true,
-		subtree: true
-	});
-
-	if (document.readyState === 'loading') {
-		document.addEventListener('DOMContentLoaded', scheduleEnhance, { once: true });
-	} else {
-		scheduleEnhance();
-	}
-})();
+  for (const group of GAME_ENTITY_GROUPS) {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.className = 'ev-exclusion-tab';
+    tab.dataset.exclusionTab = group.kind;
+    tab.innerHTML = `<span>${group.label}</span><span class="ev-exclusion-tab-count"></span>`;
+    tab.onclick = () => {
+      active = group;
+      activeTabs.set(select.id, group);
+      search.value = '';
+      render();
+      search.focus({ preventScroll: true });
+    };
+    tabs.append(tab);
+  }
+  search.addEventListener('input', render);
+  search.addEventListener('keydown', event => {
+    if (event.isComposing) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      list.querySelector('input:not(:checked)')?.click();
+    } else if (event.key === 'Escape') {
+      search.value = '';
+      render();
+    }
+  });
+  reset.onclick = () => {
+    if (select.disabled) return;
+    for (const token of selected) {
+      if (token.startsWith(active.kind + '::')) selected.delete(token);
+    }
+    commit();
+  };
+  field.insertBefore(picker, field.querySelector('.ev-guess-note'));
+  render();
+}

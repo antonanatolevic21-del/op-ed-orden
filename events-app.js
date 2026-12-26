@@ -1,3 +1,4 @@
+    import { bindExclusions, GAME_ENTITY_GROUPS } from './event-exclusion-ui.js?v=2';
     import { linksReady, popularity, animeLinks } from './anime-links.js?v=2';
     import { levels, weekInfo, fraction, statistics, difficulty, lineup } from './weekly-quiz.js?v=2';
     import { initializeApp, getApp, getApps } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js";
@@ -3073,9 +3074,6 @@
       const me = players.find(player => player.key === meKey);
       const typeCandidates = openings.filter(row => settings.typeFilter === 'both' || row.type === settings.typeFilter);
       const years = [...new Set(typeCandidates.map(row => Number(row.year)).filter(Number.isFinite))].sort((a, b) => b - a);
-      const studios = guessUniqueValues('studios');
-      const directors = guessUniqueValues('directors');
-      const performers = guessUniqueValues('performers');
       const users = guessUserOptions();
       const selectedUsers = new Set((settings.users || []).map(normalizeNickname).filter(Boolean));
       const candidates = getBestWorstCandidates(settings);
@@ -3116,7 +3114,7 @@
                 <div class="ev-guess-field wide"><span class="ev-guess-label">Начало диапазона</span><div class="ev-season-range-pair"><select id="ev-bw-from-year" ${hostDisabled}>${seasonRangeYearOptions(years, settings.fromYear, 'С самого раннего года')}</select><select id="ev-bw-from-season" ${hostDisabled}>${seasonRangeSeasonOptions(settings.fromSeason)}</select></div></div>
                 <div class="ev-guess-field wide"><span class="ev-guess-label">Конец диапазона</span><div class="ev-season-range-pair"><select id="ev-bw-to-year" ${hostDisabled}>${seasonRangeYearOptions(years, settings.toYear, 'По самый поздний год')}</select><select id="ev-bw-to-season" ${hostDisabled}>${seasonRangeSeasonOptions(settings.toSeason)}</select></div><span class="ev-guess-note">Обе границы включаются в выборку.</span></div>
                 <label class="ev-guess-field wide"><span class="ev-guess-label">Китайские, фильмы и укороченные</span><select id="ev-bw-content" ${hostDisabled}><option value="all" ${settings.content === 'all' ? 'selected' : ''}>Все</option><option value="default" ${settings.content === 'default' ? 'selected' : ''}>Без китайских, фильмов и укороченных</option><option value="chinese" ${settings.content === 'chinese' ? 'selected' : ''}>С китайскими</option><option value="movie" ${settings.content === 'movie' ? 'selected' : ''}>С фильмами</option><option value="shortened" ${settings.content === 'shortened' ? 'selected' : ''}>С укороченными</option><option value="chinese-movie" ${settings.content === 'chinese-movie' ? 'selected' : ''}>С китайскими и фильмами</option><option value="chinese-shortened" ${settings.content === 'chinese-shortened' ? 'selected' : ''}>С китайскими и укороченными</option><option value="movie-shortened" ${settings.content === 'movie-shortened' ? 'selected' : ''}>С фильмами и укороченными</option></select></label>
-                <label class="ev-guess-field full ev-exclusion-field"><span class="ev-guess-label">Кого НЕ будет в игре</span><select id="ev-bw-excluded" class="ev-exclusion-select" multiple size="8" ${hostDisabled}>${gameExcludedEntityOptions(settings.excludedEntities)}</select><span class="ev-guess-note">Можно исключить сразу несколько студий, режиссёров, исполнителей и франшиз. Все связанные с ними OP/ED не попадут в игру.</span></label>
+                <div class="ev-guess-field full ev-exclusion-field"><span class="ev-guess-label">Кого НЕ будет в игре</span><select id="ev-bw-excluded" class="ev-exclusion-native" multiple hidden ${hostDisabled}>${gameExcludedEntityOptions(settings.excludedEntities)}</select><span class="ev-guess-note">Можно исключить сразу несколько студий, режиссёров, исполнителей и франшиз. Все связанные с ними OP/ED не попадут в игру.</span></div>
                 <label class="ev-guess-field wide"><span class="ev-guess-label">Откуда брать OP/ED</span><select id="ev-bw-source" ${hostDisabled}><option value="all" ${settings.source === 'all' ? 'selected' : ''}>Из всей базы</option><option value="ratings" ${settings.source === 'ratings' ? 'selected' : ''}>По оценкам пользователей</option></select></label>
                 <div class="ev-guess-field wide" style="${sourceDisabled ? 'opacity:.58;' : ''}"><span class="ev-guess-label">Пользователи для фильтра оценок</span><div class="ev-guess-users" id="ev-bw-users">${users.length ? users.map(user => { const active = selectedUsers.has(user.key); return `<label class="ev-guess-user ${active ? 'active' : ''}"><input type="checkbox" value="${escapeHtml(user.key)}" ${active ? 'checked' : ''} ${sourceDisabled || !bwIsHost() ? 'disabled' : ''}/><span>${escapeHtml(user.avatar ? `${user.avatar} ` : '')}${escapeHtml(user.nickname)}</span></label>`; }).join('') : '<span class="ev-guess-note">Пользователи ещё не загрузились.</span>'}</div><span class="ev-guess-note">Это только фильтр выборки OP/ED по оценкам выбранных пользователей. Сами правильные ответы игроки задают своими флажками в раунде.</span></div>
                 <div class="ev-guess-field full" style="${sourceDisabled ? 'opacity:.58;' : ''}"><span class="ev-guess-label">Фильтры по оценкам</span><div class="ev-guess-segmented"><button type="button" data-bw-score-logic="and" class="${settings.scoreLogic !== 'or' ? 'active' : ''}" ${sourceDisabled || !isAdmin() ? 'disabled' : ''}>И — выполнить все</button><button type="button" data-bw-score-logic="or" class="${settings.scoreLogic === 'or' ? 'active' : ''}" ${sourceDisabled || !isAdmin() ? 'disabled' : ''}>ИЛИ — достаточно одного</button></div>${[['overall','Общая оценка',settings.scoreOverallCmp,settings.scoreOverallValue],['song','Оценка песни',settings.scoreSongCmp,settings.scoreSongValue],['visual','Оценка визуала',settings.scoreVisualCmp,settings.scoreVisualValue]].map(([key,label,cmp,value]) => `<div class="ev-guess-rating-row"><div class="ev-guess-rating-name">${escapeHtml(label)}</div><select id="ev-bw-score-${key}-cmp" ${sourceDisabled || !isAdmin() ? 'disabled' : ''}><option value="gte" ${cmp === 'gte' ? 'selected' : ''}>Больше или равно</option><option value="gt" ${cmp === 'gt' ? 'selected' : ''}>Больше</option><option value="eq" ${cmp === 'eq' ? 'selected' : ''}>Равно</option><option value="lte" ${cmp === 'lte' ? 'selected' : ''}>Меньше или равно</option><option value="lt" ${cmp === 'lt' ? 'selected' : ''}>Меньше</option></select><input id="ev-bw-score-${key}-value" type="number" min="0.5" max="10" step="0.5" value="${escapeHtml(value ?? '')}" placeholder="не учитывать" ${sourceDisabled || !isAdmin() ? 'disabled' : ''}/></div>`).join('')}</div>
@@ -4189,7 +4187,7 @@
           <label class="ev-guess-field"><span class="ev-guess-label">Тип</span><select data-blind-field="type"><option value="" ${!blindTierFilters.type?'selected':''}>OP и ED</option><option value="OP" ${blindTierFilters.type==='OP'?'selected':''}>Только OP</option><option value="ED" ${blindTierFilters.type==='ED'?'selected':''}>Только ED</option></select></label>
           <div class="ev-guess-field wide"><span class="ev-guess-label">Начало диапазона</span><div class="ev-season-range-pair"><select data-blind-field="fromYear">${seasonRangeYearOptions(years,blindTierFilters.fromYear,'С самого раннего')}</select><select data-blind-field="fromSeason">${seasonRangeSeasonOptions(blindTierFilters.fromSeason)}</select></div></div>
           <div class="ev-guess-field wide"><span class="ev-guess-label">Конец диапазона</span><div class="ev-season-range-pair"><select data-blind-field="toYear">${seasonRangeYearOptions(years,blindTierFilters.toYear,'По самый поздний')}</select><select data-blind-field="toSeason">${seasonRangeSeasonOptions(blindTierFilters.toSeason)}</select></div></div>
-          <label class="ev-guess-field full ev-exclusion-field"><span class="ev-guess-label">Кого НЕ будет в игре</span><select id="ev-blind-excluded" class="ev-exclusion-select" multiple size="8">${gameExcludedEntityOptions(blindTierFilters.excludedEntities)}</select><span class="ev-guess-note">Можно исключить несколько студий, режиссёров, исполнителей и франшиз одновременно.</span></label>
+          <div class="ev-guess-field full ev-exclusion-field"><span class="ev-guess-label">Кого НЕ будет в игре</span><select id="ev-blind-excluded" class="ev-exclusion-native" multiple hidden>${gameExcludedEntityOptions(blindTierFilters.excludedEntities)}</select><span class="ev-guess-note">Можно исключить несколько студий, режиссёров, исполнителей и франшиз одновременно.</span></div>
           <label class="ev-guess-field"><span class="ev-guess-label">Контент</span><select data-blind-field="content"><option value="all" ${blindTierFilters.content==='all'?'selected':''}>Всё</option><option value="default" ${blindTierFilters.content==='default'?'selected':''}>Без китайских, фильмов и укороченных</option><option value="chinese" ${blindTierFilters.content==='chinese'?'selected':''}>С китайскими</option><option value="movie" ${blindTierFilters.content==='movie'?'selected':''}>С фильмами</option><option value="shortened" ${blindTierFilters.content==='shortened'?'selected':''}>С укороченными</option></select></label>
           <div class="ev-guess-field full"><span class="ev-guess-label">Пользователи</span><div class="ev-guess-users">${users.map(user=>`<label><input type="checkbox" data-blind-user="${escapeHtml(user.key)}" ${selectedUsers.has(user.key)?'checked':''}> ${escapeHtml(user.avatar||'')} ${escapeHtml(user.nickname)}</label>`).join('')||'<span class="ev-hint">Оценок пользователей пока нет.</span>'}</div></div>
           <div class="ev-guess-field full"><span class="ev-guess-label">Условия оценок</span><div class="ev-guess-segmented"><button type="button" data-blind-score-logic="and" class="${blindTierFilters.scoreLogic!=='or'?'active':''}">И — выполнить все</button><button type="button" data-blind-score-logic="or" class="${blindTierFilters.scoreLogic==='or'?'active':''}">ИЛИ — достаточно одного</button></div>${scoreRows}</div>
@@ -5139,7 +5137,9 @@
     }
 
 
+    const gameNameCache = new Map();
     function guessUniqueValues(field) {
+      if (gameNameCache.has(field)) return gameNameCache.get(field);
       const values = [];
       const seen = new Set();
       openings.forEach(opening => {
@@ -5153,7 +5153,9 @@
           values.push(text);
         });
       });
-      return values.sort(compareNatural);
+      values.sort(compareNatural);
+      gameNameCache.set(field, values);
+      return values;
     }
 
     function guessUserOptions() {
@@ -5174,32 +5176,14 @@
       return [...byKey.values()].sort((a, b) => compareNatural(a.nickname, b.nickname));
     }
 
-    function guessSelectOptions(values, selected, allLabel = 'Все') {
-      return `<option value="">${escapeHtml(allLabel)}</option>${values.map(value => `<option value="${escapeHtml(value)}" ${String(selected) === String(value) ? 'selected' : ''}>${escapeHtml(value)}</option>`).join('')}`;
-    }
-
-
-
-    const GAME_ENTITY_GROUPS = [
-      { kind:'studio', field:'studios', label:'Студия' },
-      { kind:'director', field:'directors', label:'Режиссёр' },
-      { kind:'performer', field:'performers', label:'Исполнитель' },
-      { kind:'franchise', field:'franchises', label:'Франшиза' }
-    ];
-
     function gameExcludedEntityOptions(selected = []) {
-      const selectedSet = new Set(normalizeGameExclusions({ excludedEntities:selected }));
-      return GAME_ENTITY_GROUPS.map(group => {
-        const values = guessUniqueValues(group.field);
-        if (!values.length) return '';
-        return `<optgroup label="${escapeHtml(group.label)}">${values.map(value => {
-          const token = `${group.kind}::${value}`;
-          return `<option value="${escapeHtml(token)}" ${selectedSet.has(token) ? 'selected' : ''}>${escapeHtml(group.label)} · ${escapeHtml(value)}</option>`;
-        }).join('')}</optgroup>`;
-      }).join('');
+      return normalizeGameExclusions({ excludedEntities: selected }).map(token =>
+        `<option value="${escapeHtml(token)}" selected>${escapeHtml(token)}</option>`
+      ).join('');
     }
 
     function openingHasExcludedEntity(opening, selected = []) {
+      if (!selected?.length) return false;
       const exclusions = new Set(normalizeGameExclusions({ excludedEntities:selected }));
       if (!exclusions.size) return false;
       return GAME_ENTITY_GROUPS.some(group => (opening?.[group.field] || []).some(value => exclusions.has(`${group.kind}::${value}`)));
@@ -5207,16 +5191,7 @@
 
     function bindGameExclusionSelect(selector, onChange, root = document) {
       const select = root.querySelector(selector);
-      if (!select) return;
-      const commit = () => onChange([...select.selectedOptions].map(option => option.value));
-      select.addEventListener('mousedown', event => {
-        const option = event.target?.closest?.('option');
-        if (!option || option.disabled || select.disabled) return;
-        event.preventDefault();
-        option.selected = !option.selected;
-        commit();
-      });
-      select.addEventListener('change', commit);
+      if (select) bindExclusions(select, guessUniqueValues, onChange);
     }
 
     function guessContentFlags(mode) {
@@ -6793,9 +6768,6 @@
 
     function renderGuessBuilder() {
       const years = [...new Set(openings.map(opening => Number(opening.year)).filter(Number.isFinite))].sort((a, b) => b - a);
-      const studios = guessUniqueValues('studios');
-      const directors = guessUniqueValues('directors');
-      const performers = guessUniqueValues('performers');
       const users = guessUserOptions();
       const selectedUsers = new Set((guessFilters.users || []).map(normalizeNickname).filter(Boolean));
       const candidates = getGuessCandidates();
@@ -6921,11 +6893,11 @@
                 </select>
               </label>
 
-              <label class="ev-guess-field full ev-exclusion-field">
+              <div class="ev-guess-field full ev-exclusion-field">
                 <span class="ev-guess-label">Кого НЕ будет в игре</span>
-                <select id="ev-guess-excluded" class="ev-exclusion-select" multiple size="8">${gameExcludedEntityOptions(guessFilters.excludedEntities)}</select>
+                <select id="ev-guess-excluded" class="ev-exclusion-native" multiple hidden>${gameExcludedEntityOptions(guessFilters.excludedEntities)}</select>
                 <span class="ev-guess-note">Выбранные студии, режиссёры, исполнители и франшизы полностью исключаются из подборки.</span>
-              </label>
+              </div>
 
 
               <label class="ev-guess-field wide">
@@ -8715,6 +8687,7 @@
         previousSignatures.get(String(opening.id)) !== openingGameSignature(opening)
       );
       openings = nextOpenings;
+      gameNameCache.clear();
       openingsById = new Map(openings.map(opening => [String(opening.id), opening]));
       if (gameDataChanged) scheduleFirebaseRender(firstOpeningLoad ? `${source}-initial` : source);
     }
