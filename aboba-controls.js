@@ -24,6 +24,20 @@ const label = (button, value, name) => {
   if (name) button.innerHTML = icon(name);
 };
 
+const soundKey = 'aboba.player.sound.v1';
+let preference = { volume: 0.2, muted: false, audible: 0.2 };
+function restoreSound(video) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(soundKey));
+    if (Number.isFinite(saved?.volume) && saved.volume >= 0 && saved.volume <= 1 && typeof saved.muted === 'boolean') {
+      preference = { volume: saved.volume, muted: saved.muted,
+        audible: saved.volume || (Number.isFinite(saved.audible) && saved.audible > 0 && saved.audible <= 1 ? saved.audible : 0.2) };
+    }
+  } catch { /* Keep the tab's preference if storage is unavailable. */ }
+  video.volume = preference.volume;
+  video.muted = preference.muted;
+}
+
 // All controls operate on the same decoder, including when switching to a Blob.
 export function setupControls(frame, video, listen, signal, notify) {
   const bar = frame.querySelector('.abp-bar');
@@ -85,7 +99,15 @@ export function setupControls(frame, video, listen, signal, notify) {
     else label(play, 'Пауза (K)', 'pause');
     reveal();
   }
+  restoreSound(video);
+  let previousVolume = video.volume, previousMute = video.muted;
   function sound() {
+    if (video.volume !== previousVolume || video.muted !== previousMute) {
+      previousVolume = video.volume;
+      previousMute = video.muted;
+      preference = { volume: video.volume, muted: video.muted, audible: video.volume || preference.audible };
+      try { localStorage.setItem(soundKey, JSON.stringify(preference)); } catch { /* Tab only. */ }
+    }
     const silent = video.muted || !video.volume;
     label(mute, silent ? 'Включить звук (M)' : 'Выключить звук (M)', silent ? 'mute' : 'volume');
     volume.value = silent ? 0 : video.volume;
@@ -98,8 +120,8 @@ export function setupControls(frame, video, listen, signal, notify) {
     sound();
   }
   function toggleMute() {
-    if (!video.volume) setVolume(0.5);
-    else video.muted = !video.muted;
+    if (!video.volume) setVolume(preference.audible);
+    else { video.muted = !video.muted; sound(); }
   }
   function toggle() {
     if (!video.paused) { video.pause(); return; }

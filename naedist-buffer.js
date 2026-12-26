@@ -1,5 +1,5 @@
 // The transport is deliberately limited to direct HTTPS WebM files from the
-// existing catalog host. No proxy, persistent media cache or background prefetch.
+// two catalog hosts. No proxy, persistent media cache or background prefetch.
 const MB = 1024 * 1024;
 const MAX_SIZE = 128 * MB;
 const TIMEOUT = 'Сервер долго не отвечает.';
@@ -7,7 +7,8 @@ const TIMEOUT = 'Сервер долго не отвечает.';
 export function isNaedist(link) {
   try {
     const url = new URL(link);
-    return url.protocol === 'https:' && url.origin === 'https://naedist.animemusicquiz.com'
+    return url.protocol === 'https:'
+      && (url.origin === 'https://naedist.animemusicquiz.com' || url.origin === 'https://nawdist.animemusicquiz.com')
       && !url.username && !url.password && /\.webm$/i.test(url.pathname);
   } catch { return false; }
 }

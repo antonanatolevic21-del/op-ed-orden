@@ -1,10 +1,10 @@
-import { bufferWebm, isNaedist } from './naedist-buffer.js?v=4';
+import { bufferWebm, isNaedist } from './naedist-buffer.js?v=5';
 import { createStream, aheadAt, reserveSeconds } from './aboba-stream.js?v=4';
-import { setupControls } from './aboba-controls.js?v=2';
+import { setupControls } from './aboba-controls.js?v=5';
 
 const megabytes = bytes => (bytes / (1024 * 1024)).toFixed(1).replace('.', ',') + ' МБ';
 
-export function mount(target, url, type, frameClass = '') {
+export function mount(target, url, type, frameClass = '', cover = target?.querySelector('img')) {
   if (!target?.isConnected || !isNaedist(url)) return false;
   const frame = document.createElement('div');
   frame.className = 'ab-player ' + frameClass;
@@ -56,6 +56,31 @@ export function mount(target, url, type, frameClass = '') {
   }
   const controls = setupControls(frame, video, listen, lifetime.signal, notify);
 
+  // Cutout from https://tenor.com/ru/view/yuru-camp-shima-rin-anime-gif-25741595
+  const loader = new Image(), still = new Image();
+  loader.className = 'abp-rin';
+  still.className = 'abp-still';
+  loader.alt = still.alt = '';
+  still.referrerPolicy = 'no-referrer';
+  listen(still, 'error', () => still.remove());
+  listen(loader, 'error', () => loader.remove());
+  function intro() {
+    frame.classList.add('abp-intro');
+    const src = typeof cover === 'string' ? cover : cover?.currentSrc || cover?.src;
+    if (src) {
+      still.src = src;
+      still.style.objectPosition = 'center ' + (cover.style?.getPropertyValue('--oc-cover-y') || '50%');
+      frame.append(still);
+    }
+    loader.src = new URL('./player/rin.webp?v=5', import.meta.url);
+    frame.append(loader);
+  }
+  function finishIntro() {
+    frame.classList.remove('abp-intro');
+    still.remove();
+    loader.remove();
+  }
+
   function setPhase(next, message = '') {
     const moveFocus = frame.contains(document.activeElement);
     phase = frame.dataset.phase = next;
@@ -92,6 +117,7 @@ export function mount(target, url, type, frameClass = '') {
     objectUrl = '';
   }
   function stop() {
+    finishIntro();
     transfer?.abort();
     transfer = null;
     file = null;
@@ -146,6 +172,7 @@ export function mount(target, url, type, frameClass = '') {
       if (current !== revision || error.name === 'AbortError') return;
       if (error.name === 'NotAllowedError') {
         resume = false;
+        finishIntro();
         notify('Нажми ▶ для воспроизведения');
         controls.reveal();
         return;
@@ -210,6 +237,7 @@ export function mount(target, url, type, frameClass = '') {
     if (lifetime.signal.aborted) return;
     resume = phase !== 'direct' || !video.paused || video.ended || !!video.error;
     stop();
+    if (!fullOnly) intro();
     stalls = 0;
     startedAt = performance.now();
     const controller = transfer = new AbortController();
@@ -273,7 +301,7 @@ export function mount(target, url, type, frameClass = '') {
       useFile();
     } catch (error) {
       if (controller.signal.aborted) return;
-      interrupt(error instanceof TypeError ? 'Не удалось соединиться с Naedist.' : error.message);
+      interrupt(error instanceof TypeError ? 'Не удалось соединиться с видеосервером.' : error.message);
     }
   }
 
@@ -283,11 +311,16 @@ export function mount(target, url, type, frameClass = '') {
     position = 0;
   });
   listen(video, 'loadeddata', () => {
+    if (video.readyState >= 2) {
+      still.remove();
+      if (video.paused) finishIntro();
+    }
     if (phase === 'starting' && stream && video.readyState >= 2) {
       setPhase('stream');
     }
     if (playable() && !video.paused) watch();
   });
+  listen(video, 'playing', finishIntro);
   listen(video, 'waiting', () => {
     if (phase !== 'stream' || !transfer || video.seeking || video.paused || video.ended || video.currentTime < 0.1) return;
     // Decoder scheduling can emit waiting even with several seconds available.
@@ -301,7 +334,10 @@ export function mount(target, url, type, frameClass = '') {
   listen(video, 'play', () => {
     if (playable()) { releaseReserve(); if (!video.paused) watch(); }
   });
-  listen(video, 'pause', () => { if (video.paused && !filling) notify(''); });
+  listen(video, 'pause', () => {
+    if (video.paused && video.readyState >= 2) finishIntro();
+    if (video.paused && !filling) notify('');
+  });
   listen(video, 'error', () => { if (video.error && video.hasAttribute('src')) mediaError(); });
   listen(button('buffer'), 'click', () => {
     if (phase === 'stream') waitForFile(false);
@@ -357,7 +393,7 @@ function openThumbnail(event) {
   dialog.showModal();
   event.preventDefault();
   const kind = link.dataset.trackType || (link.parentElement.querySelector('.oc-type-tag.ED') ? 'ED' : 'OP');
-  mount(dialog.querySelector('div'), link.href, kind);
+  mount(dialog.querySelector('div'), link.href, kind, '', link.querySelector('img'));
 }
 
 window.AbobaPlayer = { mount, isNaedist };

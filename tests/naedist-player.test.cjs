@@ -20,8 +20,10 @@ async function matches(blob, data=bytes) {
   assert.deepEqual(new Uint8Array(await blob.arrayBuffer()),data);
 }
 
-test('only direct HTTPS Naedist WebM can run the fallback, with explicit CSP on both pages', async()=>{
+test('only direct HTTPS Naedist and Nawdist WebM can run the fallback, with explicit CSP on both pages', async()=>{
   assert(isNaedist(url));
+  assert(isNaedist(url.replace('naedist','nawdist')));
+  assert(!isNaedist(url.replace('naedist','other')));
   for (const link of ['javascript:x','blob:'+url,'https://naedist.animemusicquiz.com.evil.example/a.webm',
     'https://user@naedist.animemusicquiz.com/a.webm',url.replace('https','http'),url.replace('webm','mp4')]) {
     assert(!isNaedist(link));
@@ -30,6 +32,7 @@ test('only direct HTTPS Naedist WebM can run the fallback, with explicit CSP on 
   for(const file of ['index.html','events.html']){
     const source=fs.readFileSync(file,'utf8');
     assert.match(source,/connect-src [^;]* https:\/\/naedist\.animemusicquiz\.com[ ;]/);
+    assert.match(source,/connect-src [^;]* https:\/\/nawdist\.animemusicquiz\.com[ ;]/);
     assert.match(source,/media-src [^;]*blob:/);
     assert.match(source,/src="aboba-player\.js\?/);
   }
