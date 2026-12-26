@@ -15,7 +15,6 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
   frame.innerHTML = `
     <video playsinline preload="none" aria-label="Видео ${frame.dataset.kind}"></video>
     <div class="abp-tools">
-      <button type="button" data-abp="parts" title="Перейти на последовательную загрузку частями">Частями</button>
       <button type="button" data-abp="buffer" title="Дождаться полной загрузки и смотреть без остановок">
         <span>В буфер</span><span class="abp-percent"></span>
       </button>
@@ -30,8 +29,8 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
         <span class="abp-size"></span>
         <div class="abp-actions">
           <button type="button" data-abp="cancel">Отменить</button>
-          <button type="button" data-abp="retry">Повторить частями</button>
-          <button type="button" data-abp="direct">Через браузер</button>
+          <button type="button" data-abp="retry">Повторить</button>
+          <button type="button" data-abp="direct">Напрямую</button>
         </div>
       </div>
     </div>`;
@@ -46,9 +45,7 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
   const listen = (element, event, fn) => element.addEventListener(event, fn, { signal: lifetime.signal });
   let phase = '', transfer, stream, file, objectUrl = '', revision = 0;
   let position = 0, resume = true, watchTimer, noticeTimer, lastMovement, lastTime;
-  let connectionTimer, slowTimer, fallbackAllowed = true;
   let filling = false, stalls = 0, startedAt = 0;
-  let reserveTimer, lastUnderrun = -Infinity;
   const playable = () => ['stream', 'buffered', 'direct'].includes(phase);
   function notify(message) {
     if (lifetime.signal.aborted) return;
@@ -88,15 +85,13 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
     const moveFocus = frame.contains(document.activeElement);
     phase = frame.dataset.phase = next;
     notify('');
-    const loading = next === 'loading' || next === 'starting' || next === 'connecting';
-    button('parts').hidden = !['connecting', 'direct'].includes(next);
+    const loading = next === 'loading' || next === 'starting';
     overlay.hidden = playable();
     bar.hidden = !overlay.hidden;
     button('buffer').hidden = !(next === 'direct' || (next === 'stream' && transfer));
     button('cancel').hidden = !loading;
-    button('retry').hidden = loading;
-    button('direct').hidden = next === 'connecting';
-    progress.hidden = !loading || next === 'connecting';
+    button('retry').hidden = button('direct').hidden = loading;
+    progress.hidden = !loading;
     status.textContent = message;
     if (moveFocus && (!frame.contains(document.activeElement) || document.activeElement?.closest('[hidden]'))) {
       (loading ? button('cancel') : playable() ? frame : button('retry')).focus({ preventScroll: true });
@@ -105,16 +100,8 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
     controls.timeline();
   }
 
-  function clearConnection() {
-    clearTimeout(connectionTimer);
-    clearTimeout(slowTimer);
-    frame.classList.remove('abp-slow');
-  }
-
   function detach() {
-    clearConnection();
     revision++;
-    clearTimeout(reserveTimer);
     filling = false;
     delete pending.dataset.stall;
     clearInterval(watchTimer);
@@ -145,7 +132,7 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
   }
   function mediaError() {
     if (stream) waitForFile(true);
-    else if (phase === 'direct' || phase === 'connecting') fallback();
+    else if (phase === 'direct') start(true);
     else if (phase === 'buffered') interrupt('Браузер не смог воспроизвести WebM.');
   }
 
@@ -161,7 +148,7 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
         lastMovement = performance.now();
         if (pending.dataset.stall) { delete pending.dataset.stall; notify(''); controls.reveal(); }
       } else if (idle >= 8000) {
-        if (phase === 'direct') fallback();
+        if (phase === 'direct') start(true);
         else if (stream) waitForFile(true);
         else interrupt('Не удалось запустить видео из буфера.');
       } else if (idle >= 1200 && pending.hidden) {
@@ -170,33 +157,6 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
         controls.reveal();
       }
     }, 500);
-  }
-
-  // Let the browser demux the original WebM progressively, without waiting
-  // for a complete cluster or issuing concurrent Range requests at startup.
-  function connect(automatic = true) {
-    if (lifetime.signal.aborted) return;
-    stop();
-    fallbackAllowed = automatic;
-    lastUnderrun = -Infinity;
-    intro();
-    setPhase('connecting', 'Подключение к видеосерверу');
-    slowTimer = setTimeout(() => {
-      frame.classList.add('abp-slow');
-      controls.reveal();
-    }, 3000);
-    // The playback watchdog starts after loadeddata. An unresponsive server
-    // may never produce that event, so bound the initial connection separately.
-    connectionTimer = setTimeout(fallback, 8000);
-    source(null, true);
-  }
-
-  function fallback() {
-    if (!fallbackAllowed) {
-      interrupt('Браузер не смог загрузить видео. Попробуй загрузку частями.');
-      return;
-    }
-    void start(false, true);
   }
 
   function source(value, autoplay) {
@@ -212,10 +172,6 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
       if (current !== revision || error.name === 'AbortError') return;
       if (error.name === 'NotAllowedError') {
         resume = false;
-        if (phase === 'connecting') {
-          clearConnection();
-          setPhase('direct');
-        }
         finishIntro();
         notify('Нажми ▶ для воспроизведения');
         controls.reveal();
@@ -228,22 +184,19 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
   // Keep the existing download and decoder. Only resume a pause we initiated.
   function releaseReserve() {
     if (!filling) return;
-    clearTimeout(reserveTimer);
     filling = false;
     notify('');
   }
 
   function checkReserve() {
-    if (!filling) return;
+    if (!filling || !stream || phase !== 'stream') return;
     const at = video.currentTime;
     const ahead = aheadAt(video.buffered, at);
-    const native = phase === 'direct';
-    const remaining = video.duration > at ? video.duration - at : Infinity;
-    const target = native ? Math.min(remaining, 4 * video.playbackRate) : reserveSeconds({
+    const target = reserveSeconds({
       duration: video.duration, at, rate: video.playbackRate, stalls,
       elapsed: (performance.now() - startedAt) / 1000, delivered: at + ahead
     });
-    if ((!native && !transfer) || ahead >= target) {
+    if (!transfer || ahead >= target) {
       releaseReserve();
       play();
       return;
@@ -255,15 +208,6 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
 
   function buildReserve() {
     filling = true;
-    if (phase === 'direct') {
-      // Some browsers suspend native downloads during pause. Bound our own
-      // pause so the browser can resume or the stall watchdog can take over.
-      reserveTimer = setTimeout(() => {
-        if (!filling) return;
-        releaseReserve();
-        play();
-      }, 6000);
-    }
     video.pause();
     clearInterval(watchTimer);
     delete pending.dataset.stall;
@@ -285,32 +229,38 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
     if (file) { useFile(); return; }
     if (!transfer) return;
     detach();
-    finishIntro();
-    setPhase('loading', automatic ? 'Загружаем файл целиком' : 'Загружаем видео в буфер');
+    setPhase('loading', 'Загружаем видео в буфер');
     if (frame.contains(document.activeElement)) button('cancel').focus({ preventScroll: true });
   }
 
-  async function start(fullOnly = false, automatic = false) {
+  async function start(fullOnly = false) {
     if (lifetime.signal.aborted) return;
-    resume = automatic || filling || phase !== 'direct' || !video.paused || video.ended || !!video.error;
+    resume = phase !== 'direct' || !video.paused || video.ended || !!video.error;
     stop();
+    if (!fullOnly) intro();
     stalls = 0;
     startedAt = performance.now();
     const controller = transfer = new AbortController();
-    if (!fullOnly && typeof MediaSource !== 'undefined') {
+    if (!fullOnly && typeof MediaSource === 'undefined') {
+      transfer = null;
+      setPhase('direct');
+      source(null, true);
+      return;
+    }
+    if (!fullOnly) {
       try {
         stream = createStream();
-        setPhase('starting', 'Загружаем видео частями');
+        setPhase('starting', 'Загружаем начало видео');
         // Request playback in the click handler. Only a later underrun
         // should cause an intentional wait for a reserve.
-        source(stream.media, resume);
+        source(stream.media, true);
       } catch { waitForFile(true); }
     } else setPhase('loading', 'Загружаем видео в буфер');
     try {
       const completed = await bufferWebm(url, {
         signal: controller.signal,
         timeoutMs: 8000,
-        concurrency: 1,
+        concurrency: 4,
         fastStart: !!stream,
         async onPart(part, { whole }) {
           if (controller.signal.aborted || !stream) return;
@@ -325,7 +275,7 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
         },
         progress({ loaded, total, attempt }) {
           if (controller.signal.aborted) return;
-          const title = phase === 'starting' ? 'Загружаем видео частями' : 'Загружаем файл целиком';
+          const title = phase === 'starting' ? 'Загружаем начало видео' : 'Загружаем видео в буфер';
           const text = attempt ? 'Повтор загрузки части · ' + attempt + ' из 2' : title;
           if (status.textContent !== text) status.textContent = text;
           if (total) {
@@ -361,40 +311,24 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
     if (position > 0 && position < video.duration) video.currentTime = position;
     position = 0;
   });
-  function firstFrame() {
-    if (video.readyState < 2 || !video.hasAttribute('src')) return;
-    if (phase === 'connecting') {
-      clearConnection();
-      finishIntro();
-      setPhase('direct');
-    } else if (phase === 'starting' && stream) {
+  listen(video, 'loadeddata', () => {
+    if (video.readyState >= 2) {
+      still.remove();
+      if (video.paused) finishIntro();
+    }
+    if (phase === 'starting' && stream && video.readyState >= 2) {
       setPhase('stream');
     }
     if (playable() && !video.paused) watch();
-  }
-  listen(video, 'loadeddata', firstFrame);
-  listen(video, 'playing', firstFrame);
+  });
+  listen(video, 'playing', finishIntro);
   listen(video, 'waiting', () => {
-    if (video.seeking || video.paused || video.ended || video.currentTime < 0.1) return;
-    if (phase !== 'direct' && !(phase === 'stream' && transfer)) return;
+    if (phase !== 'stream' || !transfer || video.seeking || video.paused || video.ended || video.currentTime < 0.1) return;
     // Decoder scheduling can emit waiting even with several seconds available.
     // Only extend the reserve when playback has actually reached the data edge.
     if (aheadAt(video.buffered, video.currentTime) > 0.5 * video.playbackRate) return;
-    if (phase === 'direct') {
-      const now = performance.now();
-      const repeated = now - lastUnderrun < 10000;
-      lastUnderrun = now;
-      if (!repeated) return;
-      lastUnderrun = -Infinity;
-    } else stalls++;
+    stalls++;
     buildReserve();
-  });
-  // A slow but advancing native download is worth preserving, especially
-  // after seeking. Do not start over just because playback is still waiting.
-  listen(video, 'progress', () => {
-    if (phase !== 'direct') return;
-    if (filling) checkReserve();
-    else if (!video.paused && video.buffered.length) lastMovement = performance.now();
   });
   listen(video, 'ratechange', checkReserve);
   listen(video, 'seeking', releaseReserve);
@@ -406,14 +340,13 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
     if (video.paused && !filling) notify('');
   });
   listen(video, 'error', () => { if (video.error && video.hasAttribute('src')) mediaError(); });
-  listen(button('parts'), 'click', () => start());
   listen(button('buffer'), 'click', () => {
     if (phase === 'stream') waitForFile(false);
     else if (phase === 'direct') start(true);
   });
   listen(button('cancel'), 'click', () => interrupt('Загрузка отменена'));
   listen(button('retry'), 'click', () => start());
-  listen(button('direct'), 'click', () => connect(false));
+  listen(button('direct'), 'click', () => { stop(); setPhase('direct'); source(null, true); });
   target.replaceWith(frame);
   // Cards and queues replace their contents, while the events dialog is hidden.
   // Observe only the ancestor chain, never every mutation in the catalog.
@@ -434,7 +367,7 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
     if (event.persisted) interrupt('Воспроизведение остановлено');
     else dispose();
   });
-  connect();
+  void start();
   frame.focus({ preventScroll: true });
   return true;
 }

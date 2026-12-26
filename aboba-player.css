@@ -167,9 +167,3 @@ dialog.abp-dialog {
 }
 .ab-player.abp-intro :is(progress, .abp-size, .abp-tools) { display: none; }
 .ab-player.abp-intro:not(:hover):not(:focus-within) .abp-actions { opacity: 0; }
-.ab-player.abp-intro.abp-slow .abp-tools { display: flex; }
-.ab-player.abp-slow .abp-panel strong {
-  position: static; clip-path: none; display: block; width: auto; height: auto;
-  margin-bottom: 5px; background: #100e19e6; border-radius: 8px; padding: 5px 8px; font-size: 12px;
-}
-.ab-player.abp-slow .abp-actions { justify-content: flex-end; }
