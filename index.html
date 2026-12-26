@@ -25,7 +25,7 @@
   <link rel="stylesheet" href="index.css?v=20260818-season-rerate1" />
   <link rel="stylesheet" href="primary-enhancements.css?v=20261225-redesign1" />
   <link rel="stylesheet" href="performance.css?v=20260729-performance1" />
-  <link rel="stylesheet" href="profile-redesign.css?v=10" />
+  <link rel="stylesheet" href="profile-redesign.css?v=11" />
   <link rel="stylesheet" href="site-background.css?v=2" />
   <link rel="stylesheet" href="track-covers.css?v=1" />
   <link rel="stylesheet" href="winter.css?v=6" />
@@ -338,23 +338,23 @@
         <div class="oc-filter-advanced">
         <div class="oc-field">
           <label for="oc-f-studio">Студии <span>можно несколько</span></label>
-          <div class="oc-filter-suggest"><input type="text" data-filter-suggest="studios" list="oc-dl-studios" placeholder="вписать и выбрать из вариантов" autocomplete="off" /></div>
-          <select id="oc-f-studio" multiple></select>
+          <div class="oc-filter-suggest"><input type="text" data-filter-suggest="studios" placeholder="Начни вводить название студии" autocomplete="off" /></div>
+          <select id="oc-f-studio" multiple hidden></select>
         </div>
         <div class="oc-field">
           <label for="oc-f-director">Режиссёры <span>можно несколько</span></label>
-          <div class="oc-filter-suggest"><input type="text" data-filter-suggest="directors" list="oc-dl-directors" placeholder="вписать и выбрать из вариантов" autocomplete="off" /></div>
-          <select id="oc-f-director" multiple></select>
+          <div class="oc-filter-suggest"><input type="text" data-filter-suggest="directors" placeholder="Начни вводить имя режиссёра" autocomplete="off" /></div>
+          <select id="oc-f-director" multiple hidden></select>
         </div>
         <div class="oc-field">
           <label for="oc-f-performer">Исполнители <span>можно несколько</span></label>
-          <div class="oc-filter-suggest"><input type="text" data-filter-suggest="performers" list="oc-dl-performers" placeholder="вписать и выбрать из вариантов" autocomplete="off" /></div>
-          <select id="oc-f-performer" multiple></select>
+          <div class="oc-filter-suggest"><input type="text" data-filter-suggest="performers" placeholder="Начни вводить имя или группу" autocomplete="off" /></div>
+          <select id="oc-f-performer" multiple hidden></select>
         </div>
         <div class="oc-field">
           <label for="oc-f-franchise">Франшизы <span>можно несколько</span></label>
-          <div class="oc-filter-suggest"><input type="text" data-filter-suggest="franchises" list="oc-dl-franchises" placeholder="вписать и выбрать из вариантов" autocomplete="off" /></div>
-          <select id="oc-f-franchise" multiple></select>
+          <div class="oc-filter-suggest"><input type="text" data-filter-suggest="franchises" placeholder="Начни вводить название франшизы" autocomplete="off" /></div>
+          <select id="oc-f-franchise" multiple hidden></select>
         </div>
         </div>
         <div class="oc-filter-actions">
@@ -475,23 +475,23 @@
           </div>
           <div class="oc-field">
             <label for="oc-p-studio">Студии</label>
-            <div class="oc-filter-suggest"><input type="text" data-filter-suggest="studios" list="oc-dl-studios" placeholder="вписать и выбрать из вариантов" autocomplete="off" /></div>
-            <select id="oc-p-studio" multiple></select>
+            <div class="oc-filter-suggest"><input type="text" data-filter-suggest="studios" placeholder="Начни вводить название студии" autocomplete="off" /></div>
+            <select id="oc-p-studio" multiple hidden></select>
           </div>
           <div class="oc-field">
             <label for="oc-p-director">Режиссёры</label>
-            <div class="oc-filter-suggest"><input type="text" data-filter-suggest="directors" list="oc-dl-directors" placeholder="вписать и выбрать из вариантов" autocomplete="off" /></div>
-            <select id="oc-p-director" multiple></select>
+            <div class="oc-filter-suggest"><input type="text" data-filter-suggest="directors" placeholder="Начни вводить имя режиссёра" autocomplete="off" /></div>
+            <select id="oc-p-director" multiple hidden></select>
           </div>
           <div class="oc-field">
             <label for="oc-p-performer">Исполнители</label>
-            <div class="oc-filter-suggest"><input type="text" data-filter-suggest="performers" list="oc-dl-performers" placeholder="вписать и выбрать из вариантов" autocomplete="off" /></div>
-            <select id="oc-p-performer" multiple></select>
+            <div class="oc-filter-suggest"><input type="text" data-filter-suggest="performers" placeholder="Начни вводить имя или группу" autocomplete="off" /></div>
+            <select id="oc-p-performer" multiple hidden></select>
           </div>
           <div class="oc-field">
             <label for="oc-p-franchise">Франшизы</label>
-            <div class="oc-filter-suggest"><input type="text" data-filter-suggest="franchises" list="oc-dl-franchises" placeholder="вписать и выбрать из вариантов" autocomplete="off" /></div>
-            <select id="oc-p-franchise" multiple></select>
+            <div class="oc-filter-suggest"><input type="text" data-filter-suggest="franchises" placeholder="Начни вводить название франшизы" autocomplete="off" /></div>
+            <select id="oc-p-franchise" multiple hidden></select>
           </div>
           <button class="oc-reset-btn" id="oc-p-copy-catalog-filters" type="button">Взять фильтры каталога</button>
           <button class="oc-reset-btn" id="oc-p-reset-filters">Сбросить фильтры профиля</button>
@@ -864,9 +864,9 @@
   </div>
 
   <script src="catalog-store.js?v=quota1" defer></script>
-  <script type="module" src="index-app.js?v=player1"></script>
+  <script type="module" src="index-app.js?v=filter1"></script>
   <script type="module" src="firebase-app.js?v=avatars2"></script>
-  <script src="sw-register.js?v=player5" defer></script>
+  <script src="sw-register.js?v=filter1" defer></script>
   <script type="module" src="season-entry-notice.js?v=quota1"></script>
 </body>
 </html>

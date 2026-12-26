@@ -140,7 +140,7 @@
 
   function loadStatsPackage() {
     if (statsPromise) return statsPromise;
-    statsPromise = addScript('stats-lite.js', '20261225-category-stats', true).catch(error => { console.error('Stats-lite package load failed', error); throw error; });
+    statsPromise = addScript('stats-lite.js', '20261226-filter1', true).catch(error => { console.error('Stats-lite package load failed', error); throw error; });
     return statsPromise;
   }
 

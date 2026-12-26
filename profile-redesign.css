@@ -402,3 +402,17 @@
 }
 .oc-stats-catalog-link:hover { text-decoration: underline; }
 .oc-profile-category-grid > .oc-empty { grid-column: 1 / -1; }
+
+#opedchart-root .oc-field select[multiple][hidden] { display: none; }
+#opedchart-root .oc-filter-suggest input[data-filter-suggest] { width: 100%; min-width: 0; box-sizing: border-box; }
+.oc-filter-matches:empty, .oc-filter-tags:empty { display: none; }
+.oc-filter-matches { margin-top: 5px; background: #100e18; border: 1px solid #423950; border-radius: 9px; overflow: hidden; }
+.oc-filter-matches [role="option"] { cursor: pointer; color: #eeeaf6; font-size: 13px; padding: 8px 10px; overflow-wrap: anywhere; }
+.oc-filter-matches [role="option"]:hover, .oc-filter-matches [aria-selected="true"] { background: #263547; color: #8de6ff; }
+.oc-filter-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+#opedchart-root .oc-filter-tags button {
+  max-width: 100%; padding: 5px 9px; border: 1px solid #345469; color: #91ddff;
+  background: #182638; border-radius: 12px; font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.35; cursor: pointer;
+  overflow-wrap: anywhere; white-space: normal; text-align: left;
+}
+#opedchart-root .oc-filter-tags button:hover { border-color: #91ddff; }

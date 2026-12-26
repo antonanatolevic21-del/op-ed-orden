@@ -1,3 +1,4 @@
+import { bindPicker } from './filter-picker.js?v=1';
 import { attachMatcher } from './anime-match.js?v=1';
 import { difficulty, levels, statistics, weekInfo } from './weekly-quiz.js?v=2';
 import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
@@ -322,7 +323,8 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     let searchRelevanceCache = new WeakMap();
     let filterOptionsVersion = -1;
     let categoryCacheVersion = -1;
-    let categoryCache = { studios: [], directors: [], performers: [], franchises: [], years: [] };
+    let categoryCache = {};
+    const filterPickers = new Map();
     let profileUsersCache = { key: '', names: [] };
     let filteredCache = { key: '', value: null };
     let sortedCache = { key: '', input: null, value: null };
@@ -3403,13 +3405,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     function buildCategoryCache(force = false) {
       if (!force && categoryCacheVersion === catalogVersion) return categoryCache;
       const years = uniqueSorted(entries.map(e => e.year ? String(e.year) : '')).sort((a, b) => b - a);
-      categoryCache = {
-        years,
-        studios: uniqueSorted(entries.flatMap(e => e.studios || [])),
-        directors: uniqueSorted(entries.flatMap(e => e.directors || [])),
-        performers: uniqueSorted(entries.flatMap(e => e.performers || [])),
-        franchises: uniqueSorted(entries.flatMap(e => e.franchises || []))
-      };
+      categoryCache = { years };
       categoryCacheVersion = catalogVersion;
       return categoryCache;
     }
@@ -3426,15 +3422,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       fillRangeYearSelect('#oc-p-to-year', groups.years, 'toYear', 'По самый поздний');
       fillTierYearSelect(groups.years);
 
-      fillMultiSelect('#oc-f-studio', groups.studios, filters.studios);
-      fillMultiSelect('#oc-f-director', groups.directors, filters.directors);
-      fillMultiSelect('#oc-f-performer', groups.performers, filters.performers);
-      fillMultiSelect('#oc-f-franchise', groups.franchises, filters.franchises);
-      fillMultiSelect('#oc-p-studio', groups.studios, filters.studios);
-      fillMultiSelect('#oc-p-director', groups.directors, filters.directors);
-      fillMultiSelect('#oc-p-performer', groups.performers, filters.performers);
-      fillMultiSelect('#oc-p-franchise', groups.franchises, filters.franchises);
-      refreshDatalists(groups);
+      refreshDatalists();
       filterOptionsVersion = catalogVersion;
       syncFilterControls();
     }
@@ -3473,26 +3461,11 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       pairs.forEach(([selector, value]) => { const el = $(selector); if (el) el.value = value; });
       const catalogMissing = $('#oc-f-missing'); if (catalogMissing) catalogMissing.checked = Boolean(catalogFilters.missingOnly);
       const profileMissing = $('#oc-p-missing'); if (profileMissing) profileMissing.checked = Boolean(profileFilters.missingOnly);
-      const multiPairs = [
-        ['#oc-f-studio', catalogFilters.studios], ['#oc-p-studio', profileFilters.studios],
-        ['#oc-f-director', catalogFilters.directors], ['#oc-p-director', profileFilters.directors],
-        ['#oc-f-performer', catalogFilters.performers], ['#oc-p-performer', profileFilters.performers],
-        ['#oc-f-franchise', catalogFilters.franchises], ['#oc-p-franchise', profileFilters.franchises]
-      ];
       syncContentFilterSelect();
-      multiPairs.forEach(([selector, selected]) => {
-        const el = $(selector);
-        if (!el) return;
-        const selectedSet = new Set(selected || []);
-        Array.from(el.options).forEach(opt => { opt.selected = selectedSet.has(opt.value); });
-      });
-    }
-
-    function fillMultiSelect(selector, values, currentSelection) {
-      const el = $(selector);
-      if (!el) return;
-      el.innerHTML = values.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');
-      Array.from(el.options).forEach(opt => { opt.selected = currentSelection.includes(opt.value); });
+      for (const [select, picker] of filterPickers) {
+        const source = select.id.startsWith('oc-p-') ? profileFilters : catalogFilters;
+        picker.sync(source[picker.key] || []);
+      }
     }
 
     function fillDatalist(selector, values) {
@@ -3556,21 +3529,22 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       }).join('');
     }
 
-    function refreshDatalists(groups) {
+    function refreshDatalists() {
       // Подсказки обновляются динамически по введённому тексту, чтобы список не зависал
       // и варианты за пределами первых 500 значений тоже всегда находились.
       fillDatalist('#oc-dl-titles', []);
       fillDatalist('#oc-dl-search', []);
-      fillDatalist('#oc-dl-studios', groups.studios || []);
-      fillDatalist('#oc-dl-directors', groups.directors || []);
-      fillDatalist('#oc-dl-performers', groups.performers || []);
-      fillDatalist('#oc-dl-franchises', groups.franchises || []);
+      fillDatalist('#oc-dl-studios', []);
+      fillDatalist('#oc-dl-directors', []);
+      fillDatalist('#oc-dl-performers', []);
+      fillDatalist('#oc-dl-franchises', []);
       fillDatalist('#oc-dl-same-songs', entries.map(entry => entry.sameSongTitle).filter(Boolean));
     }
 
     function allCategoryValues(key) {
       const groups = buildCategoryCache(false);
-      return groups[key] || [];
+      if (!groups[key]) groups[key] = uniqueSorted(entries.flatMap(entry => entry[key] || []));
+      return groups[key];
     }
 
     function entrySearchText(entry) {
@@ -3602,25 +3576,6 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       let end = filters.toYear ? Number(filters.toYear) * 4 + SEASON_ORDER.indexOf(filters.toSeason) : null;
       if (start !== null && end !== null && start > end) [start, end] = [end, start];
       return (start === null || point >= start) && (end === null || point <= end);
-    }
-
-    function addFilterValueFromInput(input) {
-      const key = input.getAttribute('data-filter-suggest');
-      const raw = String(input.value || '').trim();
-      if (!key || raw.length < 2) return;
-      const values = allCategoryValues(key);
-      const exact = values.find(v => v.toLowerCase() === raw.toLowerCase());
-      const partial = values.find(v => v.toLowerCase().includes(raw.toLowerCase()));
-      const chosen = exact || partial || raw;
-      filters[key] = filters[key] || [];
-      if (filters[key].includes(chosen)) {
-        filters[key] = filters[key].filter(v => v !== chosen);
-      } else {
-        filters[key].push(chosen);
-      }
-      input.value = '';
-      populateFilterOptions();
-      applyFilterChange();
     }
 
     function allVoterNames() {
@@ -9548,36 +9503,17 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       render();
     });
 
-    function bindMultiFilter(selector, filterKey, targetFilters) {
-      const el = $(selector);
-      if (!el) return;
-      const apply = () => {
-        targetFilters[filterKey] = Array.from(el.selectedOptions).map(o => o.value);
-        filters = activeTab === 'profile' ? profileFilters : catalogFilters;
-        applyFilterChange(targetFilters);
-      };
-      el.addEventListener('mousedown', (e) => {
-        const option = e.target && e.target.closest ? e.target.closest('option') : null;
-        if (!option || !el.contains(option)) return;
-        e.preventDefault();
-        option.selected = !option.selected;
-        apply();
-        el.focus();
-      });
-      el.addEventListener('change', apply);
-    }
-    bindMultiFilter('#oc-f-studio', 'studios', catalogFilters);
-    bindMultiFilter('#oc-f-director', 'directors', catalogFilters);
-    bindMultiFilter('#oc-f-performer', 'performers', catalogFilters);
-    bindMultiFilter('#oc-f-franchise', 'franchises', catalogFilters);
-    bindMultiFilter('#oc-p-studio', 'studios', profileFilters);
-    bindMultiFilter('#oc-p-director', 'directors', profileFilters);
-    bindMultiFilter('#oc-p-performer', 'performers', profileFilters);
-    bindMultiFilter('#oc-p-franchise', 'franchises', profileFilters);
-
     document.querySelectorAll('[data-filter-suggest]').forEach(input => {
-      input.addEventListener('change', () => addFilterValueFromInput(input));
-      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addFilterValueFromInput(input); } });
+      const key = input.dataset.filterSuggest;
+      const select = input.closest('.oc-field').querySelector('select[multiple]');
+      const target = select.id.startsWith('oc-p-') ? profileFilters : catalogFilters;
+      const picker = bindPicker(select, () => allCategoryValues(key), selected => {
+        target[key] = selected;
+        filters = activeTab === 'profile' ? profileFilters : catalogFilters;
+        applyFilterChange(target);
+      });
+      filterPickers.set(select, { ...picker, key });
+      picker.sync(target[key] || []);
     });
 
     document.addEventListener('input', (e) => {
@@ -9590,6 +9526,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     });
 
     function resetAllFilters() {
+      filterPickers.forEach(picker => picker.clear());
       filters.search = ''; filters.type = ''; filters.fromYear = ''; filters.fromSeason = 'winter'; filters.toYear = ''; filters.toSeason = 'fall'; filters.scoreCmp = ''; filters.scoreValue = ''; filters.missingOnly = false;
       // Режим показа китайских / фильмов / укороченных не считаем обычным фильтром.
       // Он сохраняется отдельно и не должен сбрасываться кнопкой «Сбросить фильтры».

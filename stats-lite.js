@@ -23,14 +23,8 @@
   function setMultiSelect(selector, value) {
     const select = document.querySelector(selector);
     if (!select) return;
-    const wanted = String(value || '').trim().toLowerCase().replace(/ё/g, 'е');
-    let found = false;
-    [...select.options].forEach(option => {
-      const optionValue = String(option.value || '').trim().toLowerCase().replace(/ё/g, 'е');
-      const optionText = String(option.textContent || '').trim().toLowerCase().replace(/ё/g, 'е');
-      option.selected = !found && (optionValue === wanted || optionText === wanted);
-      if (option.selected) found = true;
-    });
+    if (!value) return;
+    select.replaceChildren(new Option(value, value, false, true));
     fireChange(select);
   }
 
