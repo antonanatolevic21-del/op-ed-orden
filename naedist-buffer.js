@@ -1,4 +1,4 @@
-// The fallback is deliberately limited to direct HTTPS WebM files from the
+// The transport is deliberately limited to direct HTTPS WebM files from the
 // existing catalog host. No proxy, persistent media cache or background prefetch.
 const MB = 1024 * 1024;
 const MAX_SIZE = 128 * MB;
@@ -61,7 +61,7 @@ async function request(fetcher, url, options, signal, timeoutMs, consume) {
 }
 
 export async function bufferWebm(url, {
-  signal, progress = () => {}, fetcher = fetch, chunkSize = MB, timeoutMs = 12000, retryMs = 600
+  signal, progress = () => {}, onPart, fetcher = fetch, chunkSize = MB, timeoutMs = 12000, retryMs = 600
 }) {
   if (!isNaedist(url)) throw new InvalidVideo('Неподдерживаемая ссылка.');
   const parts = [];
@@ -146,7 +146,15 @@ export async function bufferWebm(url, {
 
     signal.throwIfAborted();
     if (!part) break;
-    if (part.whole) return new Blob([part.blob], { type: 'video/webm' });
+    if (part.whole) {
+      if (onPart) await onPart(part.blob, { offset: 0, whole: true });
+      signal.throwIfAborted();
+      return new Blob([part.blob], { type: 'video/webm' });
+    }
+    // Only validated, complete pieces reach the decoder. Keep append failures
+    // out of the network retry loop, and apply backpressure between requests.
+    if (onPart) await onPart(part.blob, { offset, whole: false });
+    signal.throwIfAborted();
     total = part.fileSize;
     if (!offset && !total) {
       // CORS may hide Content-Range. A 206 Content-Length is only the piece

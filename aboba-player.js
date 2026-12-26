@@ -1,26 +1,28 @@
-import { bufferWebm, isNaedist } from './naedist-buffer.js?v=1';
+import { bufferWebm, isNaedist } from './naedist-buffer.js?v=2';
+import { createStream } from './aboba-stream.js?v=2';
+import { setupControls } from './aboba-controls.js?v=2';
 
-const stallMs = 8000;
 const megabytes = bytes => (bytes / (1024 * 1024)).toFixed(1).replace('.', ',') + ' МБ';
 
-// Keep native media controls, inline playback, PiP, and the site's space shortcut.
-// The same video element survives a change of source, including its volume.
 export function mount(target, url, type, frameClass = '') {
   if (!target?.isConnected || !isNaedist(url)) return false;
   const frame = document.createElement('div');
   frame.className = 'ab-player ' + frameClass;
   frame.dataset.kind = type === 'ED' ? 'ED' : 'OP';
+  frame.tabIndex = 0;
+  frame.setAttribute('role', 'group');
+  frame.setAttribute('aria-label', 'Плеер АБОБА · ' + frame.dataset.kind);
   frame.innerHTML = `
-    <video controls playsinline preload="none" aria-label="Видео ${frame.dataset.kind}"></video>
+    <video playsinline preload="none" aria-label="Видео ${frame.dataset.kind}"></video>
     <div class="abp-tools">
-      <button type="button" data-abp="buffer" title="Загрузить видео по частям и смотреть без остановок">
-        <svg width="15" height="15" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v10m-4-4 4 4 4-4M3 12v4h14v-4"/></svg>
-        <span>В буфер</span>
+      <button type="button" data-abp="buffer" title="Дождаться полной загрузки и смотреть без остановок">
+        <span>В буфер</span><span class="abp-percent"></span>
       </button>
-      <a target="_blank" rel="noopener noreferrer" aria-label="Открыть оригинал в новой вкладке">Оригинал ↗</a>
+      <a target="_blank" rel="noopener noreferrer" aria-label="Открыть оригинал в новой вкладке">Оригинал</a>
     </div>
-    <div class="abp-wait" role="status" hidden>Ждём видео. Если оно не запустится за 8 секунд, загрузим его по частям.</div>
-    <div class="abp-overlay" hidden>
+    <div class="abp-bar" hidden></div>
+    <div class="abp-wait" role="status" hidden></div>
+    <div class="abp-overlay">
       <div class="abp-panel">
         <strong role="status"></strong>
         <progress aria-label="Загружено"></progress>
@@ -33,70 +35,75 @@ export function mount(target, url, type, frameClass = '') {
       </div>
     </div>`;
   const find = selector => frame.querySelector(selector);
-  const video = find('video');
-  const tools = find('.abp-tools');
-  const pending = find('.abp-wait');
-  const overlay = find('.abp-overlay');
-  const status = overlay.querySelector('[role=status]');
-  const progress = find('progress');
-  const size = find('.abp-size');
+  const video = find('video'), bar = find('.abp-bar'), pending = find('.abp-wait');
+  const overlay = find('.abp-overlay'), status = overlay.querySelector('[role=status]');
+  const progress = find('progress'), size = find('.abp-size'), percent = find('.abp-percent');
   const button = name => find('[data-abp="' + name + '"]');
   find('a').href = url;
 
-  let phase = '', generation = 0, stream = null, blobUrl = '';
-  let position = 0, speed = 1, watchTimer, fadeTimer, lastMovement, lastTime;
   const lifetime = new AbortController();
   const listen = (element, event, fn) => element.addEventListener(event, fn, { signal: lifetime.signal });
-  const playingSource = () => phase === 'direct' || phase === 'buffered';
+  let phase = '', transfer, stream, file, objectUrl = '', revision = 0;
+  let position = 0, resume = true, watchTimer, noticeTimer, lastMovement, lastTime;
+  const playable = () => ['stream', 'buffered', 'direct'].includes(phase);
+  function notify(message) {
+    if (lifetime.signal.aborted) return;
+    clearTimeout(noticeTimer);
+    pending.textContent = message;
+    pending.hidden = !message;
+    if (message) noticeTimer = setTimeout(() => { pending.hidden = true; }, 2200);
+  }
+  const controls = setupControls(frame, video, listen, lifetime.signal, notify);
 
-  function reveal() {
-    clearTimeout(fadeTimer);
-    tools.classList.remove('abp-idle');
-    if (playingSource() && !video.paused && pending.hidden) {
-      fadeTimer = setTimeout(() => tools.classList.add('abp-idle'), 2800);
+  function setPhase(next, message = '') {
+    const moveFocus = frame.contains(document.activeElement);
+    phase = frame.dataset.phase = next;
+    notify('');
+    const loading = next === 'loading' || next === 'starting';
+    overlay.hidden = playable();
+    bar.hidden = !overlay.hidden;
+    button('buffer').hidden = !(next === 'direct' || (next === 'stream' && transfer));
+    button('cancel').hidden = !loading;
+    button('retry').hidden = button('direct').hidden = loading;
+    progress.hidden = !loading;
+    status.textContent = message;
+    if (moveFocus && (!frame.contains(document.activeElement) || document.activeElement?.closest('[hidden]'))) {
+      (loading ? button('cancel') : playable() ? frame : button('retry')).focus({ preventScroll: true });
     }
+    controls.reveal();
+    controls.timeline();
   }
 
-  function stopMedia() {
-    if (playingSource()) {
-      if (Number.isFinite(video.currentTime) && video.readyState >= 1) position = video.currentTime;
-      speed = video.playbackRate || speed;
-    }
-    generation++;
+  function detach() {
+    revision++;
     clearInterval(watchTimer);
-    clearTimeout(fadeTimer);
-    stream?.abort();
+    if (video.readyState >= 1 && Number.isFinite(video.currentTime)) {
+      position = video.ended ? 0 : video.currentTime;
+    }
+    stream?.close();
     stream = null;
     video.pause();
     video.removeAttribute('src');
     video.load();
-    if (blobUrl) URL.revokeObjectURL(blobUrl);
-    blobUrl = '';
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = '';
   }
-
-  function setPhase(next, message = '') {
-    phase = frame.dataset.phase = next;
-    pending.hidden = true;
-    overlay.hidden = playingSource();
-    video.controls = playingSource();
-    button('buffer').hidden = next !== 'direct';
-    button('cancel').hidden = next !== 'loading';
-    button('retry').hidden = button('direct').hidden = next === 'loading';
-    progress.hidden = next !== 'loading';
+  function stop() {
+    transfer?.abort();
+    transfer = null;
+    file = null;
+    detach();
     progress.removeAttribute('value');
-    size.textContent = '';
-    status.textContent = message;
-    reveal();
+    size.textContent = percent.textContent = '';
   }
-
   function interrupt(message) {
-    stopMedia();
+    stop();
     setPhase('stopped', message);
     if (frame.contains(document.activeElement)) button('retry').focus({ preventScroll: true });
   }
-
   function mediaError() {
-    if (phase === 'direct') void buffer(true);
+    if (stream) waitForFile(true);
+    else if (phase === 'direct') start(true);
     else if (phase === 'buffered') interrupt('Браузер не смог воспроизвести WebM.');
   }
 
@@ -105,103 +112,147 @@ export function mount(target, url, type, frameClass = '') {
     lastTime = video.currentTime;
     lastMovement = performance.now();
     watchTimer = setInterval(() => {
-      if (!playingSource() || video.ended || video.paused) {
-        clearInterval(watchTimer);
-        pending.hidden = true;
-        return;
-      }
+      if (!playable() || video.ended || video.paused) { clearInterval(watchTimer); return; }
       const idle = performance.now() - lastMovement;
       if (video.currentTime !== lastTime) {
         lastTime = video.currentTime;
         lastMovement = performance.now();
-        if (!pending.hidden) { pending.hidden = true; reveal(); }
-      } else if (idle >= stallMs) {
-        if (phase === 'direct') void buffer(true);
+        if (pending.dataset.stall) { delete pending.dataset.stall; notify(''); controls.reveal(); }
+      } else if (idle >= 8000) {
+        if (phase === 'direct') start(true);
+        else if (stream) waitForFile(true);
         else interrupt('Не удалось запустить видео из буфера.');
-      } else if (phase === 'direct' && idle >= 1400 && pending.hidden) {
-        pending.hidden = false;
-        reveal();
+      } else if (idle >= 1200 && pending.hidden) {
+        pending.dataset.stall = 'true';
+        notify(transfer ? 'Буферизация ' + (percent.textContent || size.textContent) : 'Ждём видео…');
+        controls.reveal();
       }
-    }, 750);
+    }, 500);
   }
 
-  function playSource(blob, autoplay) {
-    const current = generation;
-    if (blob) blobUrl = URL.createObjectURL(blob);
-    setPhase(blob ? 'buffered' : 'direct');
-    video.preload = 'metadata';
-    video.src = blobUrl || url;
-    video.playbackRate = speed;
-    if (autoplay) {
-      watch();
-      video.play().catch(error => {
-        if (current !== generation || error.name === 'AbortError') return;
-        // A browser can require a second tap after an asynchronous download.
-        if (error.name === 'NotAllowedError') { clearInterval(watchTimer); reveal(); return; }
-        mediaError();
-      });
-    }
+  function source(value, autoplay) {
+    const current = revision;
+    if (value) objectUrl = URL.createObjectURL(value);
+    video.preload = 'auto';
+    video.src = objectUrl || url;
+    if (!autoplay) return;
+    video.play().catch(error => {
+      if (current !== revision || error.name === 'AbortError') return;
+      if (error.name === 'NotAllowedError') {
+        resume = false;
+        controls.reveal();
+        return;
+      }
+      mediaError();
+    });
   }
 
-  async function buffer(automatic) {
-    if (lifetime.signal.aborted || phase === 'loading') return;
-    const resume = automatic || !video.paused || phase === 'stopped' || video.ended;
-    stopMedia();
-    const current = generation;
-    const controller = new AbortController();
-    stream = controller;
-    const title = automatic ? 'Соединение прервалось. Загружаем по частям' : 'Загружаем видео в буфер';
-    setPhase('loading', title);
-    if (!automatic || frame.contains(document.activeElement)) button('cancel').focus({ preventScroll: true });
+  function useFile() {
+    const completed = file;
+    file = null;
+    detach();
+    setPhase('buffered');
+    source(completed, resume);
+  }
+
+  // Switch decoders without restarting the transfer, even on a SourceBuffer
+  // error or when the user explicitly chooses to wait for the full file.
+  function waitForFile(automatic) {
+    if (phase === 'stream') resume = automatic && video.error ? true : !video.paused || video.ended;
+    if (file) { useFile(); return; }
+    if (!transfer) return;
+    detach();
+    setPhase('loading', 'Загружаем видео в буфер');
+    if (frame.contains(document.activeElement)) button('cancel').focus({ preventScroll: true });
+  }
+
+  async function start(fullOnly = false) {
+    if (lifetime.signal.aborted) return;
+    resume = phase !== 'direct' || !video.paused || video.ended || !!video.error;
+    stop();
+    const controller = transfer = new AbortController();
+    if (!fullOnly && typeof MediaSource !== 'undefined') {
+      try {
+        stream = createStream();
+        setPhase('starting', 'Загружаем начало видео');
+        source(stream.media, true);
+      } catch { waitForFile(true); }
+    } else setPhase('loading', 'Загружаем видео в буфер');
     try {
-      const file = await bufferWebm(url, {
+      const completed = await bufferWebm(url, {
         signal: controller.signal,
+        timeoutMs: 8000,
+        async onPart(part, { whole }) {
+          if (controller.signal.aborted || !stream) return;
+          if (whole) { waitForFile(true); return; }
+          const current = stream;
+          try {
+            await current.append(part);
+            if (stream === current) controls.timeline();
+          } catch {
+            if (stream === current) waitForFile(true);
+          }
+        },
         progress({ loaded, total, attempt }) {
-          if (current !== generation) return;
+          if (controller.signal.aborted) return;
+          const title = phase === 'starting' ? 'Загружаем начало видео' : 'Загружаем видео в буфер';
           const text = attempt ? 'Повтор загрузки части · ' + attempt + ' из 2' : title;
           if (status.textContent !== text) status.textContent = text;
           if (total) {
             progress.max = total;
             progress.value = loaded;
-            size.textContent = Math.floor(100 * loaded / total) + '% · ' + megabytes(loaded) + ' из ' + megabytes(total);
+            percent.textContent = Math.floor(100 * loaded / total) + '%';
+            size.textContent = percent.textContent + ' · ' + megabytes(loaded) + ' из ' + megabytes(total);
           } else size.textContent = megabytes(loaded);
         }
       });
-      if (current !== generation || !frame.isConnected) return;
-      stream = null;
-      playSource(file, resume);
+      if (controller.signal.aborted || !frame.isConnected) return;
+      transfer = null;
+      file = completed;
+      button('buffer').hidden = true;
+      if (stream) {
+        try {
+          stream.finish();
+          if (phase === 'starting') setPhase('stream');
+          controls.timeline();
+          return;
+        } catch { /* An unsupported WebM layout still works as one Blob. */ }
+      }
+      useFile();
     } catch (error) {
-      if (current !== generation || controller.signal.aborted) return;
+      if (controller.signal.aborted) return;
       interrupt(error instanceof TypeError ? 'Не удалось соединиться с Naedist.' : error.message);
     }
   }
 
   listen(video, 'loadedmetadata', () => {
-    if (!playingSource() || !video.readyState) return;
+    if (!video.readyState || !video.hasAttribute('src')) return;
     if (position > 0 && position < video.duration) video.currentTime = position;
     position = 0;
   });
-  listen(video, 'play', () => { if (playingSource()) { watch(); reveal(); } });
-  listen(video, 'pause', () => { pending.hidden = true; reveal(); });
-  listen(video, 'error', () => { if (video.error && video.hasAttribute('src')) mediaError(); });
-  listen(frame, 'pointermove', reveal);
-  listen(frame, 'pointerdown', reveal);
-  listen(frame, 'keydown', event => {
-    if (event.code === 'Space' && event.target.closest('button, a, video')) event.stopPropagation();
+  listen(video, 'loadeddata', () => {
+    if (phase === 'starting' && stream && video.readyState >= 2) setPhase('stream');
+    if (playable() && !video.paused) watch();
   });
-  listen(button('buffer'), 'click', () => void buffer(false));
+  listen(video, 'play', () => { if (playable()) watch(); });
+  listen(video, 'pause', () => { if (video.paused) notify(''); });
+  listen(video, 'error', () => { if (video.error && video.hasAttribute('src')) mediaError(); });
+  listen(button('buffer'), 'click', () => {
+    if (phase === 'stream') waitForFile(false);
+    else if (phase === 'direct') start(true);
+  });
   listen(button('cancel'), 'click', () => interrupt('Загрузка отменена'));
-  listen(button('retry'), 'click', () => void buffer(false));
-  listen(button('direct'), 'click', () => { stopMedia(); playSource(null, true); });
+  listen(button('retry'), 'click', () => start());
+  listen(button('direct'), 'click', () => { stop(); setPhase('direct'); source(null, true); });
   target.replaceWith(frame);
-
   // Cards and queues replace their contents, while the events dialog is hidden.
   // Observe only the ancestor chain, never every mutation in the catalog.
   function dispose() {
     if (lifetime.signal.aborted) return;
     lifetime.abort();
     observer.disconnect();
-    stopMedia();
+    clearTimeout(noticeTimer);
+    stop();
   }
   const observer = new MutationObserver(() => {
     if (!frame.isConnected || frame.closest('.hidden, [hidden], dialog:not([open])')) dispose();
@@ -213,7 +264,8 @@ export function mount(target, url, type, frameClass = '') {
     if (event.persisted) interrupt('Воспроизведение остановлено');
     else dispose();
   });
-  playSource(null, true);
+  void start();
+  frame.focus({ preventScroll: true });
   return true;
 }
 

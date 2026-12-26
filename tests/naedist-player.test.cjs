@@ -168,3 +168,67 @@ test('late route restoration keeps an open video card, Back still closes it', as
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(closed, 1);
 });
+
+test('the decoder sees complete parts before EOF, never a partial attempt', async () => {
+  const events = [];
+  let call = 0;
+  const file = await bufferWebm(url, options(async () => {
+    events.push('fetch');
+    switch (++call) {
+      case 1: return range(0,4);
+      case 2: return new Response(bytes.slice(5,7),{status:206,headers:{'Content-Range':'bytes 5-9/14'}});
+      case 3: return range(5,9);
+      default: return range(10,13);
+    }
+  }, {
+    async onPart(blob, { offset }) {
+      assert.deepEqual(new Uint8Array(await blob.arrayBuffer()), bytes.slice(offset,offset+5));
+      events.push(offset);
+    }
+  }));
+  assert.deepEqual(events, ['fetch',0,'fetch','fetch',5,'fetch',10]);
+  await matches(file);
+});
+
+test('cancellation while appending stops the next range, and ignored Range is signaled', async () => {
+  const controller = new AbortController();
+  let requests = 0, whole = false;
+  await assert.rejects(bufferWebm(url, options(async () => {
+    requests++;
+    return range(0,4);
+  }, { signal: controller.signal, onPart() { controller.abort(); } })), { name:'AbortError' });
+  assert.equal(requests, 1);
+  await matches(await bufferWebm(url, options(async () => new Response(bytes), {
+    onPart(part, info) { whole = info.whole; assert.equal(info.offset,0); }
+  })));
+  assert(whole);
+});
+
+test('WebM track hints stop before media payload, unsupported video takes file fallback', async () => {
+  const { webmType } = await import('../aboba-stream.js');
+  const bytes = s => new Uint8Array(Buffer.from(s, 'latin1'));
+  assert.equal(webmType(bytes('V_VP9 A_OPUS')), 'video/webm; codecs="vp9,opus"');
+  assert.equal(webmType(bytes('V_VP8 A_VORBIS')), 'video/webm; codecs="vp8,vorbis"');
+  assert.equal(webmType(bytes('V_VP9\x1f\x43\xb6\x75A_OPUS')), 'video/webm; codecs="vp9"');
+  assert.equal(webmType(bytes('V_AV1 A_OPUS')), '');
+});
+
+test('interleaved cluster is ordered for MSE across every split without changing original bytes', async () => {
+  const { clusterReader } = await import('../webm-clusters.js');
+  const header = [0x18,0x53,0x80,0x67,0xff, 0x1f,0x43,0xb6,0x75,0x91, 0xe7,0x81,0];
+  const audio = [0xa3,0x85,0x82,0,12,0x80,8], video = [0xa3,0x85,0x81,0,7,0x80,7];
+  const original = [...header,...audio,...video], expected = [...header,...video,...audio];
+  const bytes = Uint8Array.from(original);
+  for (let split=0; split<=bytes.length; split++) {
+    const reader=clusterReader();
+    const parts=[...reader.push(bytes.subarray(0,split)),...reader.push(bytes.subarray(split))];
+    reader.finish();
+    assert.deepEqual(parts,expected);
+    assert.deepEqual([...bytes],original);
+  }
+  const short=clusterReader();
+  short.push(bytes.slice(0,-1));
+  assert.throws(()=>short.finish(),/structure/);
+  const sameTrack=clusterReader();
+  assert.throws(()=>sameTrack.push(Uint8Array.from([...header,...audio,0xa3,0x85,0x82,0,1,0x80,1])),/structure/);
+});
