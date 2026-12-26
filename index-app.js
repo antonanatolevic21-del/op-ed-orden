@@ -7885,11 +7885,15 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       let voterProfiles = new Map();
       let voterIdentities = new Map();
       let publicEntry = null;
+      let cachedVotes = false;
       const renderVotes = () => {
-        if (current() && votes && publicEntry) votes.innerHTML = cardVotesMarkup(publicEntry, detailSettings, voterProfiles, voterIdentities);
+        if (current() && votes && publicEntry) votes.innerHTML = (cachedVotes
+          ? '<span class="oc-chip">Из памяти браузера · возможны пропуски</span>' : '')
+          + cardVotesMarkup(publicEntry, detailSettings, voterProfiles, voterIdentities);
       };
-      const stopRatings = db.watchOpeningVotes(entry.id, rows => {
+      const stopRatings = db.watchOpeningVotes(entry.id, (rows, info) => {
         if (!current()) return;
+        cachedVotes = Boolean(info?.cached);
         publicEntry = { ...entry, scores: Object.create(null), songScores: Object.create(null), visualScores: Object.create(null) };
         voterIdentities = new Map();
         rows.forEach(row => {
@@ -7906,6 +7910,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
             });
           }
         });
+        if (cachedVotes) { renderVotes(); return; }
         const count = openingModal.querySelector('[data-opening-rating-count]');
         if (count) count.textContent = ratingCount(publicEntry.scores);
         const strip = openingModal.querySelector('.oc-opening-score-strip .oc-detail-grid');
@@ -7931,7 +7936,10 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         stopVoterProfiles = null;
         voterKeys = '';
         console.error('Track public ratings load failed', error);
-        if (votes) votes.innerHTML = '<span class="oc-chip">Не удалось загрузить оценки пользователей. Попробуй открыть карточку ещё раз.</span>';
+        const reason = /429|quota|resource.exhausted/i.test(error?.message || '')
+          ? 'Исчерпан лимит чтения базы.' : 'Нет связи с базой.';
+        if (votes) votes.innerHTML = '<span class="oc-chip">Не удалось загрузить все оценки. ' + reason + '</span>'
+          + (Object.keys(entry.scores || {}).length ? cardVotesMarkup(entry, detailSettings) : '');
       });
       stopCardRatingsWatcher = () => {
         stopRatings();

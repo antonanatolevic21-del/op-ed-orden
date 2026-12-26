@@ -17,6 +17,7 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
       arrayUnion,
       getDocs,
       getDocsFromServer,
+      getDocsFromCache,
       setDoc,
       updateDoc,
       deleteDoc,
@@ -473,16 +474,25 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
     }
 
     function watchRatings(callback) {
-      return onSnapshot(collection(db, "ratings"), snapshot => callback(snapshot.docs.map(d => ({ id: d.id, ...d.data() }))), error => {
+      let delivered = false;
+      return onSnapshot(collection(db, "ratings"), snapshot => { delivered = true; callback(snapshot.docs.map(d => ({ id: d.id, ...d.data() }))); }, error => {
         console.error("watchRatings error", error);
-        callback([]);
+        if (!delivered) callback([]);
       });
     }
 
     function watchOpeningVotes(openingId, callback, onError = () => {}) {
       const controller = new AbortController();
       const fields = ['nickname', 'nicknameKey', 'avatar', 'score', 'songScore', 'visualScore'];
+      const cacheKey = 'oc-public-votes-v1:' + openingId;
+      const backoffKey = 'oc-votes-retry-after';
+      let cached, retryAfter = 0;
+      try {
+        cached = JSON.parse(localStorage.getItem(cacheKey));
+        retryAfter = Number(localStorage.getItem(backoffKey));
+      } catch (_) {}
       const load = async () => {
+        if (Date.now() < retryAfter) throw new Error('Firestore ratings query: 429');
         const headers = { 'Content-Type': 'application/json' };
         if (auth.currentUser) headers.Authorization = `Bearer ${await auth.currentUser.getIdToken()}`;
         if (appCheckInstance) headers['X-Firebase-AppCheck'] = (await getAppCheckToken(appCheckInstance)).token;
@@ -498,10 +508,14 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
             } }
           } })
         });
+        if (response.status === 429) {
+          try { localStorage.setItem(backoffKey, String(Date.now() + 60000)); } catch (_) {}
+        }
         if (!response.ok) throw new Error(`Firestore ratings query: ${response.status}`);
         const rows = await response.json();
+        if (rows.some(row => row.error)) throw new Error('Firestore ratings query: ' + rows.find(row => row.error).error.code);
         if (controller.signal.aborted) return;
-        callback(rows.flatMap(({ document }) => {
+        return rows.flatMap(({ document }) => {
           if (!document) return [];
           const row = { id: document.name.split('/').pop() };
           for (const field of fields) {
@@ -509,9 +523,35 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
             if (value) row[field] = value.stringValue ?? value.doubleValue ?? value.integerValue;
           }
           return [row];
-        }));
+        });
       };
-      void load().catch(error => { if (!controller.signal.aborted) onError(error); });
+      const fallback = async error => {
+        if (controller.signal.aborted) return;
+        let local = [];
+        try {
+          const snapshot = await getDocsFromCache(query(collection(db, 'ratings'), where('openingId', '==', String(openingId))));
+          local = snapshot.docs.map(doc => {
+            const data = doc.data();
+            return { id: doc.id, ...Object.fromEntries(fields.map(key => [key, data[key]])) };
+          });
+        } catch (_) {}
+        if (controller.signal.aborted) return;
+        const saved = Array.isArray(cached?.rows) && Date.now() - cached.at < 7 * 86400000 ? cached.rows : [];
+        const rows = new Map([...local, ...saved].map(row => [row.id, row]));
+        if (rows.size) callback([...rows.values()], { cached: true, partial: true });
+        else onError(error);
+      };
+      void load().then(rows => {
+        if (!rows || controller.signal.aborted) return;
+        try {
+          const recentKey = 'oc-public-votes-recent';
+          const recent = [cacheKey, ...JSON.parse(localStorage.getItem(recentKey) || '[]').filter(key => key !== cacheKey)];
+          for (const key of recent.splice(100)) if (key.startsWith('oc-public-votes-v1:')) localStorage.removeItem(key);
+          localStorage.setItem(recentKey, JSON.stringify(recent));
+          localStorage.setItem(cacheKey, JSON.stringify({ at: Date.now(), rows }));
+        } catch (_) {}
+        callback(rows);
+      }, fallback).catch(error => { if (!controller.signal.aborted) onError(error); });
       return () => controller.abort();
     }
 
@@ -541,13 +581,13 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
       }
       // One query reads a rating once even if it matches all three identifiers.
       const constraint = constraints.length === 1 ? constraints[0] : or(...constraints);
-      let active = true;
+      let active = true, delivered = false;
       const stop = onSnapshot(query(collection(db, 'ratings'), constraint), snapshot => {
-        if (active) callback(snapshot.docs.map(row => ({ id: row.id, ...row.data() })));
+        if (active) { delivered = true; callback(snapshot.docs.map(row => ({ id: row.id, ...row.data() }))); }
       }, error => {
         if (!active) return;
         console.error('watchRatingsForUser error', error);
-        callback([]);
+        if (!delivered) callback([]);
       });
       return () => { active = false; stop(); };
     }

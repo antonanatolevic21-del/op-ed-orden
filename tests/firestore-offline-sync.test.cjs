@@ -116,3 +116,36 @@ test('opening a card fetches vote fields without requesting comments', async () 
   assert.equal(rows[0].score, '8');
   assert.equal(rows[0].comment, undefined);
 });
+
+test('quota fallback keeps only public vote fields, limits retries and isolates tracks', async () => {
+  const script = source('firebase-app.js');
+  const storage = new Map();
+  let requests = 0;
+  const context = vm.createContext({
+    AbortController, auth: { currentUser: null }, appCheckInstance: null, firebaseConfig: { projectId: 'test' },
+    localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
+    db: {}, collection: () => 'ratings', query: (_, id) => id, where: (_, op, id) => id,
+    getDocsFromCache: async id => ({ docs: id === 'other' ? [{
+      id: 'local', data: () => ({ nickname: 'Local', score: 6, comment: 'private', personalScore: 4 })
+    }] : [] }),
+    async fetch() {
+      if (++requests > 1) return { ok: false, status: 429 };
+      return { ok: true, json: async () => [{ document: { name: 'ratings/user', fields: {
+        nickname: { stringValue: 'First' }, score: { integerValue: '8' }
+      } } }] };
+    }
+  });
+  vm.runInContext(script.slice(script.indexOf('    function watchOpeningVotes('), script.indexOf('    function watchRatingsForOpening(')), context);
+  const load = id => new Promise((resolve, reject) => context.watchOpeningVotes(id, (rows, info) => resolve({ rows, info }), reject));
+  assert.equal((await load('first')).info, undefined);
+  const prior = await load('first');
+  assert.equal(prior.info.cached, true);
+  assert.equal(prior.rows[0].nickname, 'First');
+  const other = await load('other');
+  assert.equal(other.rows.length, 1);
+  assert.equal(other.rows[0].nickname, 'Local');
+  assert.equal(other.rows[0].comment, undefined);
+  assert.equal(other.rows[0].personalScore, undefined);
+  await assert.rejects(load('unknown'), /429/);
+  assert.equal(requests, 2);
+});
