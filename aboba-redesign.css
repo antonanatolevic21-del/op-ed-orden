@@ -515,3 +515,30 @@
   #oc-tier-list .oc-tier-dropzone { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 #oc-tier-download-link[hidden] { display: none; }
+
+.anime-links { display:inline-flex; gap:4px; vertical-align:middle; align-items:center; }
+.anime-links .anime-ref {
+  display:inline-flex; align-items:center; justify-content:center; height:23px; min-width:23px;
+  padding:0 4px; box-sizing:border-box; border-radius:5px; font:800 10px/1 system-ui;
+  color:#fff; text-decoration:none; letter-spacing:-.3px;
+}
+.anime-links .ref-shiki { background:#394659; font-size:14px; }
+.anime-links .ref-mal { background:#2e51a2; }
+.anime-links .ref-al { background:#113052; color:#6bceff; font-size:12px; }
+.anime-ref sup { font-size:12px; margin-left:2px; }
+.anime-links a:is(:hover,:focus-visible) { outline:2px solid #ff99ba; outline-offset:1px; }
+#oc-opening-modal .oc-opening-title-block .oc-eval-progress { flex-wrap:wrap; }
+.oc-continue, .weekly-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.oc-continue[hidden] { display:none; }
+.oc-continue { margin:0 0 16px; }
+.oc-continue :is(button,a), .weekly-actions button {
+  background:#251d31; border:1px solid #58415f; border-radius:9px; color:#f7ecff;
+  padding:10px 14px; font:600 14px/1.35 system-ui; cursor:pointer; text-decoration:none;
+}
+.oc-continue :is(button,a):hover, .weekly-actions button:hover { border-color:#ff84ac; background:#39233d; }
+.weekly-quiz { padding:18px; border:1px solid #65405f; border-radius:14px; background:#21182c; color:#f8ecff; }
+.weekly-quiz h2 { margin:0 0 6px; font-size:21px; }
+.weekly-quiz p { margin:6px 0 13px; font-size:14px; color:#d5c6e0; }
+.weekly-actions button { background:#502b46; border-color:#935577; }
+.weekly-quiz details { margin-top:12px; font-size:14px; }
+.weekly-quiz summary { cursor:pointer; }

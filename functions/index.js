@@ -60,6 +60,11 @@ exports.updateRatingAggregates = onDocumentWritten('ratings/{ratingId}', async e
 
   await Promise.all([...openingIds].map(openingId => db.runTransaction(async transaction => {
     const openingRef = db.doc(`openings/${openingId}`);
+    // Delivery can repeat. The receipt and the delta must commit together.
+    const receipt = db.collection('processedRatingEvents').doc(
+      encodeURIComponent(event.id) + ':' + encodeURIComponent(openingId)
+    );
+    if ((await transaction.get(receipt)).exists) return;
     const openingSnapshot = await transaction.get(openingRef);
     if (!openingSnapshot.exists) return;
     const opening = openingSnapshot.data() || {};
@@ -74,6 +79,7 @@ exports.updateRatingAggregates = onDocumentWritten('ratings/{ratingId}', async e
       patch[change.keys.sum] = sum;
       patch[change.keys.average] = count ? sum / count : null;
     }
+    transaction.create(receipt, { processedAt: FieldValue.serverTimestamp() });
     transaction.set(openingRef, patch, { merge: true });
   })));
 });

@@ -1,6 +1,9 @@
+    import { linksReady, popularity, animeLinks } from './anime-links.js';
+    import { levels, weekInfo, fraction, statistics, difficulty, lineup } from './weekly-quiz.js';
     import { initializeApp, getApp, getApps } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js";
     import {
       getFirestore,
+      runTransaction,
       collection,
       doc,
       setDoc,
@@ -4639,7 +4642,7 @@
           activeEndingPeriod,
           predictionYear,
           predictionSeason,
-          guessFilters,
+          guessFilters: guessGameState?.weekly?.original || guessFilters,
           bestWorstFilters,
           blindSettings: blindTierState?.settings || savedEventUiPreferences.blindSettings || null,
           blindTierFilters,
@@ -5278,7 +5281,7 @@
           <div>
             <div class="ev-guess-result-title">${index + 1}. ${escapeHtml(getMixedOpeningTitle(opening, !guessFilters.type))}</div>
             <div class="ev-guess-result-meta">${escapeHtml(opening.type)} · ${escapeHtml(opening.year ?? '—')} · ${escapeHtml(season)}<br>${escapeHtml(studio)}</div>
-            ${status}
+            ${status} ${animeLinks(opening)}
           </div>
         </article>
       `;
@@ -5442,6 +5445,17 @@
 
     function buildGuessOptions(opening) {
       const correct = openingGuessLabels(opening)[0] || getOpeningTitle(opening);
+      if (guessGameState?.weekly) {
+        const seed = guessGameState.weekly.key + opening.id;
+        const accepted = new Set(acceptedGuessAnswers(opening).map(stripGuessVersion));
+        const candidates = guessAnswerCatalog().filter(value => !accepted.has(stripGuessVersion(value)));
+        const picked = [correct];
+        while (picked.length < 4 && candidates.length) {
+          const index = Math.floor(fraction(seed + picked.length) * candidates.length);
+          picked.push(candidates.splice(index, 1)[0]);
+        }
+        return picked.sort((a, b) => fraction(seed + a) - fraction(seed + b));
+      }
       const distractors = guessShuffle(guessAnswerCatalog().filter(value => !evaluateGuessAnswer(opening, value).correct)).slice(0, 3);
       return guessShuffle([correct, ...distractors]);
     }
@@ -5710,7 +5724,8 @@
       const allowedEnd = Math.max(0.1, Math.min(90, safeDuration));
       const actualLength = Math.min(clipSeconds, allowedEnd);
       if (!Number.isFinite(guessGameState.segmentStarts[index])) {
-        guessGameState.segmentStarts[index] = Math.random() * Math.max(0, allowedEnd - actualLength);
+        const random = guessGameState.weekly ? fraction(guessGameState.weekly.key + guessGameState.ids[index]) : Math.random();
+        guessGameState.segmentStarts[index] = random * Math.max(0, allowedEnd - actualLength);
       }
       guessGameState.segmentLengths[index] = actualLength;
       button.dataset.ready = '1';
@@ -5726,15 +5741,18 @@
       const media = guessGameEl?.querySelector('#ev-guess-media');
       const button = guessGameEl?.querySelector('#ev-guess-play');
       if (!media || !button) return;
-      const markReady = () => setGuessSegmentReady(media.duration, 'прямая ссылка');
+      const markReady = () => {
+        if (media.isConnected) setGuessSegmentReady(media.duration, 'прямая ссылка');
+      };
       media.addEventListener('loadedmetadata', markReady, { once: true });
       media.addEventListener('canplay', () => {
         if (button.dataset.ready !== '1') markReady();
       }, { once: true });
       media.addEventListener('error', () => {
+        if (!media.isConnected) return;
         button.dataset.ready = '0';
         button.disabled = true;
-        setGuessMediaStatus('Источник перестал открываться. Этот вопрос не должен был попасть в выборку; пересоздай угадайку, чтобы заменить его.', true);
+        if (!replaceFailedQuestion(button)) setGuessMediaStatus('Источник перестал открываться. Этот вопрос не должен был попасть в выборку; пересоздай угадайку, чтобы заменить его.', true);
       }, { once: true });
       if (media.readyState >= 1) markReady();
       else {
@@ -5777,7 +5795,7 @@
               if (pollTimer) clearInterval(pollTimer);
               button.dataset.ready = '0';
               button.disabled = true;
-              setGuessMediaStatus('YouTube не разрешил встроенное воспроизведение этого ролика. Пересоздай угадайку — такая песня будет исключена при повторной проверке.', true);
+              if (!replaceFailedQuestion(button)) setGuessMediaStatus('YouTube не разрешил встроенное воспроизведение этого ролика. Пересоздай угадайку — такая песня будет исключена при повторной проверке.', true);
               guessPlayableSourceCache.set(source.key, Promise.resolve({ ok: false, duration: 0, source }));
             }
           }
@@ -5786,13 +5804,13 @@
           if (!readyMarked && button.dataset.ready !== '1') {
             if (pollTimer) clearInterval(pollTimer);
             button.disabled = true;
-            setGuessMediaStatus('YouTube-плеер не успел подготовить ролик. Пересоздай угадайку для повторной проверки источника.', true);
+            if (!replaceFailedQuestion(button)) setGuessMediaStatus('YouTube-плеер не успел подготовить ролик. Пересоздай угадайку для повторной проверки источника.', true);
           }
         }, 10000);
       } catch (error) {
         console.error('youtube guess player failed', error);
         button.disabled = true;
-        setGuessMediaStatus('Не удалось загрузить YouTube-плеер.', true);
+        if (!replaceFailedQuestion(button)) setGuessMediaStatus('Не удалось загрузить YouTube-плеер.', true);
       }
     }
 
@@ -5821,6 +5839,7 @@
       const length = Number(guessGameState.segmentLengths[index]) || guessClamp(guessFilters.clipSeconds, 1, 90, 10);
       try {
         guessGameState.listensLeft -= 1;
+        saveWeeklyProgress();
         guessGameState.isPlaying = true;
         updateGuessPlaybackUi();
         if (source.kind === 'youtube') {
@@ -5837,6 +5856,8 @@
           updateGuessPlaybackUi();
         }, Math.max(300, length * 1000));
       } catch (error) {
+        if (!button.isConnected || !guessGameState) return;
+        if (error.name !== 'NotAllowedError' && replaceFailedQuestion(button)) return;
         console.error('guess playback failed', error);
         guessGameState.listensLeft += 1;
         guessGameState.isPlaying = false;
@@ -5850,12 +5871,13 @@
       return openingsById.get(String(guessGameState.ids[guessGameState.index])) || null;
     }
 
-    function beginGuessGame(ids = guessResultIds) {
+    function beginGuessGame(ids = guessResultIds, weekly = null, saved = null) {
       const cleanIds = (ids || []).map(String).filter(id => openingsById.has(id));
       if (!cleanIds.length) return;
       stopGuessPlayback();
       guessGameState = {
-        ids: cleanIds,
+        weekly,
+        ids: weekly ? ids : cleanIds,
         playMode: guessFilters.playMode === 'lives' ? 'lives' : 'standard',
         lives: guessFilters.playMode === 'lives' ? 3 : null,
         maxLives: 3,
@@ -5875,6 +5897,11 @@
         completed: false,
         isPlaying: false
       };
+      if (saved) {
+        Object.assign(guessGameState, saved, { weekly, isPlaying: false });
+        if (saved.answered) { advanceGuessGame(); return; }
+      }
+      saveWeeklyProgress();
       renderGuessGame();
     }
 
@@ -5885,6 +5912,12 @@
         guessYouTubePlayer = null;
       }
       guessGameEl?.classList.add('hidden');
+      if (guessGameState?.weekly) {
+        saveWeeklyProgress();
+        Object.assign(guessFilters, guessGameState.weekly.original);
+        guessGameState = null;
+        render();
+      }
     }
 
     function advanceGuessGame() {
@@ -5903,7 +5936,9 @@
         guessGameState.answerQuality = 'wrong';
         guessGameState.breakingLife = null;
       }
-      render();
+      saveWeeklyProgress();
+      if (guessGameState.completed && guessGameState.weekly) void publishWeekly(guessGameState);
+      if (!guessGameState.weekly) render();
       renderGuessGame();
     }
 
@@ -5936,9 +5971,13 @@
         quality: verdict.quality,
         skipped: !!skipped
       });
-      render();
+      if (!guessGameState.weekly) render();
       renderGuessGame();
-      setTimeout(advanceGuessGame, 1250);
+      saveWeeklyProgress();
+      const answeredGame = guessGameState;
+      setTimeout(() => {
+        if (guessGameState === answeredGame && answeredGame.answered) advanceGuessGame();
+      }, 1250);
     }
 
     function getGuessSuggestionButtons() {
@@ -6015,8 +6054,10 @@
         const total = guessGameState.ids.length;
         const livesMode = guessGameState.playMode === 'lives';
         const attempted = guessGameState.answers.length;
-        const summaryTitle = guessGameState.gameOver ? 'Жизни закончились' : 'Угадайка завершена';
-        const summaryNote = livesMode
+        const summaryTitle = guessGameState.weekly ? 'Угадайка недели · ' + guessFilters.type : guessGameState.gameOver ? 'Жизни закончились' : 'Угадайка завершена';
+        const summaryNote = guessGameState.weekly
+          ? (guessGameState.weekly.practice ? 'Тренировочный результат' : 'Верных ответов: ' + guessGameState.correct + ' из 30')
+          : livesMode
           ? `${guessGameState.gameOver ? `Пройдено песен: ${attempted} из ${total}. ` : ''}Ошибок: ${guessGameState.wrong}. Осталось HP: ${guessGameState.lives} из ${guessGameState.maxLives}.`
           : `Ошибок: ${guessGameState.wrong}. Результаты отмечены в списке песен под конструктором.`;
         guessGameEl.innerHTML = `
@@ -6033,7 +6074,10 @@
               </div>
             </div>
           </div>`;
-        $('#ev-guess-replay')?.addEventListener('click', () => beginGuessGame(guessGameState.ids));
+        $('#ev-guess-replay')?.addEventListener('click', () => {
+          const weekly = guessGameState.weekly;
+          beginGuessGame([...guessGameState.ids], weekly ? { ...weekly, practice: true } : null);
+        });
         $('#ev-guess-finish')?.addEventListener('click', closeGuessGame);
         return;
       }
@@ -6096,6 +6140,7 @@
             <div>
               <div class="ev-progress">Песня ${currentNumber} из ${total} · правильных: ${guessGameState.correct}</div>
               <h2 class="ev-guess-game-title">${guessFilters.answerTarget === 'franchise' ? 'Угадай франшизу' : 'Угадай песню'}</h2>
+              ${guessGameState.weekly ? `<div class="ev-hint">Угадайка недели · ${guessFilters.type} · ${levels[guessGameState.weekly.levels[opening.id] - 1]}</div>` : ''}
               ${livesHtml}
             </div>
             <button type="button" class="ev-close" id="ev-guess-close">Закрыть</button>
@@ -6124,6 +6169,12 @@
           ${feedback}
         </div>`;
 
+      if (guessGameState.weekly && !guessGameState.answered) {
+        const play = $('#ev-guess-play');
+        setTimeout(() => {
+          if (play?.isConnected && play.dataset.ready !== '1') replaceFailedQuestion(play);
+        }, 15000);
+      }
       $('#ev-guess-close')?.addEventListener('click', closeGuessGame);
       $('#ev-guess-play')?.addEventListener('click', toggleGuessPlayback);
       $('#ev-guess-skip')?.addEventListener('click', () => submitGuessAnswer('', true));
@@ -6471,7 +6522,181 @@
         ? `Подборка «${row.title || 'Без названия'}»: ${valid.length} песен.`
         : `В подборке запущено ${valid.length} из ${rows.length} песен. Неработающие ссылки исключены без поражения.`;
       render();
-      if (guessResultIds.length) beginGuessGame(guessResultIds);
+      if (guessResultIds.length) {
+        beginGuessGame(guessResultIds);
+        guessGameState.fixedCollection = true;
+      }
+    }
+
+    const weeklyVotes = new Map();
+    let weeklyReady;
+    let weeklySets = {};
+    function loadWeeklyData() {
+      weeklyReady ||= Promise.all([
+        linksReady,
+        fetch('./catalog-preview.snapshot.json', { cache: 'no-cache' })
+          .then(response => response.json()).then(preview => { weeklySets = preview.quizzes || {}; }).catch(() => {}),
+        fetch('./rating-aggregates.snapshot.json')
+      .then(response => response.json()).then(data => {
+        for (const [id, count] of data.rows) weeklyVotes.set(id, count);
+      }).catch(() => {})]);
+      return weeklyReady;
+    }
+
+    function weeklyKey(type) {
+      return weekInfo().key + '-' + type;
+    }
+
+    function weeklyStorage(key) {
+      return 'aboba-weekly-v1:' + (personalEventUid() || 'guest') + ':' + key;
+    }
+
+    function savedWeekly(key) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(weeklyStorage(key)));
+        if (saved?.weekly?.key === key && saved.ids?.length === 30 && Array.isArray(saved.answers)) return saved;
+      } catch (_) {}
+      return null;
+    }
+
+    function saveWeeklyProgress() {
+      const game = guessGameState;
+      if (!game?.weekly || game.weekly.owner !== personalEventUid() || game.weekly.practice) return;
+      try { localStorage.setItem(weeklyStorage(game.weekly.key), JSON.stringify(game)); }
+      catch (_) { guessMessage = 'Не удалось сохранить прогресс в браузере.'; }
+    }
+
+    function weeklyProfile() {
+      const uid = personalEventUid();
+      return uid && userProfiles.find(row => row.authUid === uid);
+    }
+
+    async function publishWeekly(game) {
+      const profile = weeklyProfile();
+      if (!profile || !game?.weekly || game.weekly.practice || game.weekly.owner !== personalEventUid()
+          || game.answers.length !== 30 || profile.weeklyQuiz?.[game.weekly.key]) return;
+      const key = game.weekly.key;
+      const ref = doc(db, 'userProfiles', profile.id);
+      const round = { ids: game.ids, hits: game.answers.map(answer => answer.correct ? '1' : '0').join('') };
+      try {
+        await runTransaction(db, async tx => {
+          const snapshot = await tx.get(ref);
+          if (!snapshot.exists() || snapshot.data().authUid !== game.weekly.owner || snapshot.data().weeklyQuiz?.[key]) return;
+          tx.update(ref, { ['weeklyQuiz.' + key]: round });
+        });
+      } catch (error) {
+        console.warn('Weekly score pending', error);
+        guessMessage = 'Результат сохранён на устройстве. Повтори отправку из угадайки недели.';
+        if (activeMode === 'guess') renderGuessBuilder();
+      }
+    }
+
+    function weeklyMarkup() {
+      const week = weekInfo();
+      const buttons = ['OP', 'ED'].map(type => {
+        const key = weeklyKey(type);
+        const saved = savedWeekly(key);
+        const own = weeklyProfile()?.weeklyQuiz?.[key];
+        const finished = own || saved?.completed;
+        const result = own ? String(own.hits).split('1').length - 1 : saved?.correct;
+        const label = finished ? result + '/30 · Ещё раз' : saved ? 'Продолжить · ' + saved.answers.length + '/30' : 'Начать · 30';
+        const retry = !own && saved?.completed && weeklyProfile()
+          ? `<button type="button" data-weekly-sync="${type}">Отправить результат ${type}</button>` : '';
+        const scores = userProfiles.filter(p => /^[01]{30}$/.test(p.weeklyQuiz?.[key]?.hits))
+          .map(p => ({ name: p.nickname || p.id, score: p.weeklyQuiz[key].hits.split('1').length - 1 }))
+          .sort((a, b) => b.score - a.score);
+        const board = finished && scores.length ? `<details><summary>Результаты ${type}</summary><ol>${scores.map(p =>
+          `<li>${escapeHtml(p.name)} · ${p.score}/30</li>`).join('')}</ol></details>` : '';
+        return `<div><button type="button" data-weekly="${type}">${type === 'OP' ? 'Опенинги' : 'Эндинги'} · ${label}</button>${retry}${board}</div>`;
+      });
+      return `<section class="weekly-quiz" id="weekly"><h2>Угадайка недели · ${week.dates}</h2>
+        <p>В центре внимания — ${escapeHtml(SEASON_LABEL[week.season])} ${week.year}. 10 секунд, 3 прослушивания, 4 варианта ответа.</p>
+        <div class="weekly-actions">${buttons.join('')}</div>
+        <details><summary>Как считается сложность</summary>
+          <p>Пять уровней от «Очень просто» до «Очень сложно». Стартовая оценка учитывает популярность аниме или число оценок трека.
+          По мере прохождений уровень зависит от доли верных ответов. В зачёт идёт первое завершённое прохождение недели в личном аккаунте. Повторы тренировочные.</p>
+        </details><p role="status" data-weekly-status></p></section>`;
+    }
+
+    let weeklyStarting = false;
+    let weeklyRequested = new URL(location.href).searchParams.get('weekly');
+    async function startWeekly(type) {
+      if (weeklyStarting) return;
+      weeklyStarting = true;
+      const status = text => {
+        const line = document.querySelector('[data-weekly-status]');
+        if (line) line.textContent = text;
+      };
+      const owner = personalEventUid();
+      const week = weekInfo();
+      const key = week.key + '-' + type;
+      try {
+        status('Собираю вопросы…');
+        await loadWeeklyData();
+        const previous = savedWeekly(key);
+        const practice = Boolean(previous?.completed || weeklyProfile()?.weeklyQuiz?.[key]);
+        const totals = statistics(userProfiles, week.key);
+        const level = row => difficulty(row, popularity(row.id), weeklyVotes.get(row.id) || 0, totals);
+        const published = weeklySets[key]?.filter(id => {
+          const row = openingsById.get(id);
+          return row?.type === type && getGuessPlaybackSource(row);
+        });
+        const order = published?.length >= 30 ? published :
+          lineup(openings.filter(row => getGuessPlaybackSource(row)), type, week, level);
+        if (activeMode !== 'guess' || owner !== personalEventUid()) return;
+        const saved = !practice && previous;
+        const ids = saved ? saved.ids : order.slice(0, 30);
+        if (ids.length !== 30) return status('Для этого набора пока недостаточно доступных треков.');
+        const reserves = saved ? saved.weekly.reserves : order.slice(30);
+        for (let i = saved?.answers.length || 0; i < ids.length; i++) {
+          if (!openingsById.has(ids[i])) ids[i] = reserves.shift();
+          if (!ids[i]) return status('Не удалось восстановить все вопросы.');
+        }
+        const original = guessGameState?.weekly?.original || { ...guessFilters };
+        Object.assign(guessFilters, { type, answerMode: 'four', answerTarget: 'song', playMode: 'standard', clipSeconds: 10, listenCount: 3 });
+        const weekly = { key, owner, practice, original, reserves, levels: Object.fromEntries([...ids, ...reserves].map(id =>
+          [id, level(openingsById.get(id) || { id })])) };
+        guessResultIds = [];
+        beginGuessGame(ids, weekly, saved);
+        status('');
+      } finally { weeklyStarting = false; }
+    }
+
+    function replaceFailedQuestion(button) {
+      const game = guessGameState;
+      if (!game || game.answered || game.completed || !button?.isConnected || button !== $('#ev-guess-play')) return false;
+      if (!game.weekly) {
+        if (game.fixedCollection) return false;
+        const excluded = new Set(game.ids.map(id => sameSongKey(openingsById.get(id))));
+        game.failedIds ||= [];
+        game.failedIds.push(game.ids[game.index]);
+        const next = guessShuffle(getGuessCandidates()).find(row =>
+          !game.failedIds.includes(row.id) && !excluded.has(sameSongKey(row)) && getGuessPlaybackSource(row));
+        if (!next) return false;
+        game.ids[game.index] = next.id;
+        guessResultIds = [...game.ids];
+        delete game.options[game.index];
+        delete game.segmentStarts[game.index];
+        delete game.segmentLengths[game.index];
+        game.listensLeft = guessClamp(guessFilters.listenCount, 1, 10, 3);
+        renderGuessGame();
+        return true;
+      }
+      const { reserves } = game.weekly;
+      while (reserves.length) {
+        const next = reserves.shift();
+        if (!openingsById.has(next) || game.ids.includes(next)) continue;
+        game.ids[game.index] = next;
+        delete game.options[game.index];
+        delete game.segmentStarts[game.index];
+        delete game.segmentLengths[game.index];
+        game.listensLeft = 3;
+        saveWeeklyProgress();
+        renderGuessGame();
+        return true;
+      }
+      setGuessMediaStatus('Запасные вопросы закончились. Закрой игру и повтори позже.', true);
+      return true;
     }
 
     function renderGuessBuilder() {
@@ -6491,6 +6716,7 @@
 
       appEl.innerHTML = `
         <div class="ev-guess-shell">
+          ${weeklyMarkup()}
           <section class="ev-panel-head">
             <div>
               <div class="ev-section-label">Конструктор</div>
@@ -6689,7 +6915,18 @@
           ${renderSavedGuessCollections()}
         </div>
       `;
+      for (const button of appEl.querySelectorAll('[data-weekly]')) {
+        button.onclick = () => startWeekly(button.dataset.weekly);
+      }
+      for (const button of appEl.querySelectorAll('[data-weekly-sync]')) {
+        button.onclick = () => publishWeekly(savedWeekly(weeklyKey(button.dataset.weeklySync)));
+      }
       bindGuessControls(candidates.length);
+      if (['OP', 'ED'].includes(weeklyRequested) && openings.length) {
+        const type = weeklyRequested;
+        weeklyRequested = null;
+        void startWeekly(type);
+      }
     }
 
     function bindGuessControls(candidateCount = 0) {
@@ -7555,7 +7792,7 @@
         : `<div class="oc-season-thumb">${img}</div>`;
       const meta = [opening.year, SEASON_LABEL[opening.season], opening.performers?.length ? opening.performers.join(', ') : 'исполнитель —'].filter(Boolean).join(' · ');
       return `<div class="oc-profile-rank ${rankClass}">${idx + 1}</div>
-        ${thumb}<div><div class="oc-name">${escapeHtml(opening.title)}</div>
+        ${thumb}<div><div class="oc-name">${escapeHtml(opening.title)} ${animeLinks(opening)}</div>
         <div class="oc-meta">${escapeHtml(meta)}</div>${detail}</div>`;
     }
 
@@ -8512,6 +8749,13 @@
             }, current));
           }
         }
+      } else if (activeMode === 'guess' && window.OC_CATALOG_STORE) {
+        use('catalog', 'guess', current => {
+          void window.OC_CATALOG_STORE.read().then(current(snapshot => {
+            if (snapshot?.rows?.length) applyOpeningRows(snapshot.rows);
+            else current.fail(() => {})();
+          })).catch(current.fail(error => console.error('Quiz catalog unavailable', error)));
+        });
       } else if (activeMode === 'tournaments') {
         use('catalog', 'tournaments', current => {
           void window.OC_CATALOG_STORE.read().then(current(snapshot => {
@@ -8529,7 +8773,8 @@
       const games = activeMode === 'tournaments' ? ['profiles']
         : predictions ? ['profiles', 'predictions']
         : rating ? (isAdmin() ? ['profiles'] : [])
-        : ['ratings', 'profiles', ...(activeMode === 'guess' ? ['guess'] : []),
+        : [...(activeMode !== 'guess' || !window.OC_CATALOG_STORE || guessFilters.source === 'ratings' ? ['ratings'] : []),
+           'profiles', ...(activeMode === 'guess' ? ['guess'] : []),
            ...(['bestworst','codenames','whoami'].includes(activeMode) ? [activeMode] : []),
            ...(activeMode === 'bestworst' ? ['submissions'] : [])];
       for (const key of games) use(key, key, current => startEventModeData(key, current));

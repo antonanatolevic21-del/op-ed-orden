@@ -100,7 +100,8 @@
       const byId = new Map(rows.map(row => [String(row.id), row]));
       for (const change of changes) {
         const id = String(change.id);
-        byId.set(id, { ...byId.get(id), ...change });
+        if (change.removed) byId.delete(id);
+        else byId.set(id, { ...byId.get(id), ...change });
       }
       return [...byId.values()];
     } catch (error) {

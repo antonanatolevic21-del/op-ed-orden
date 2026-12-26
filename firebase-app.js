@@ -13,6 +13,8 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
       getDoc,
       getDocFromCache,
       runTransaction,
+      writeBatch,
+      arrayUnion,
       getDocs,
       getDocsFromServer,
       setDoc,
@@ -351,8 +353,12 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
 
     async function listCatalogUpdates(since) {
       const changed = query(collection(db, "openings"), where("updatedAt", ">", Timestamp.fromMillis(since)));
-      const snapshot = await getDocsFromServer(changed);
-      return catalogCacheRows(snapshot.docs.map(row => ({ id: row.id, ...row.data() })));
+      const [snapshot, removals] = await Promise.all([
+        getDocsFromServer(changed),
+        getDoc(doc(db, 'meta', 'catalogRemovals')).catch(() => null)
+      ]);
+      const deleted = (removals?.data()?.ids || []).map(id => ({ id, removed: true }));
+      return deleted.concat(catalogCacheRows(snapshot.docs.map(row => ({ id: row.id, ...row.data() }))));
     }
 
     function watchOpenings(callback, { progressive = false } = {}) {
@@ -1018,7 +1024,12 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
       if (!safeOpeningId) throw new Error("Не найден id трека");
       const openingRef = doc(db, "openings", safeOpeningId);
       const before = await openingBeforeWrite(openingRef);
-      await deleteDoc(openingRef);
+      const batch = writeBatch(db);
+      batch.delete(openingRef);
+      batch.set(doc(db, 'meta', 'catalogRemovals'), {
+        ids: arrayUnion(safeOpeningId)
+      }, { merge: true });
+      await batch.commit();
       await appendCatalogJournal("delete", safeOpeningId, before, null);
       return true;
     }

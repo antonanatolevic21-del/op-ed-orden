@@ -482,6 +482,14 @@
       if (!snap.exists()) { leaveTournament(); return; }
       state.room = { id: snap.id, ...snap.data() };
       state.tab = 'tournament';
+      const uid = currentUser().uid;
+      if (uid) {
+        try {
+          const key = 'aboba-tournament:' + uid;
+          if (state.room.status !== 'finished') localStorage.setItem(key, state.room.code);
+          else if (localStorage.getItem(key) === state.room.code) localStorage.removeItem(key);
+        } catch (_) {}
+      }
       const url = new URL(location.href);
       url.searchParams.set('mode', 'tournaments');
       url.searchParams.set('tournament', state.room.code);
@@ -547,6 +555,12 @@
     state.roomUnsub = null;
     state.votesUnsub = null;
     const url = new URL(location.href);
+    if (shouldRender) {
+      try {
+        const key = 'aboba-tournament:' + currentUser().uid;
+        if (localStorage.getItem(key) === url.searchParams.get('tournament')) localStorage.removeItem(key);
+      } catch (_) {}
+    }
     url.searchParams.delete('tournament');
     history.replaceState(history.state, '', url);
     if (shouldRender && root()) renderHub();

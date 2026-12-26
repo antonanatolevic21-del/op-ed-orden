@@ -1,3 +1,5 @@
+import { difficulty, levels, statistics, weekInfo } from './weekly-quiz.js';
+import { animeLinks, linksReady, popularity } from './anime-links.js';
   import { adminUids } from './firebase-config.js';
   import { renderProfileAppearance, profileImage } from './profile-appearance.js?v=20261225-profile-banner';
   import { downloadTierImage } from './tier-image-export.js?v=4';
@@ -1648,6 +1650,7 @@
     }
 
     function updateAccountDashboard() {
+      if (activeTab === 'chart') renderHomeResume();
       const signedIn = Boolean(accessLevel && authenticatedUid && myName);
       if (accountWelcome) {
         const acknowledged = signedIn && (localStorage.getItem(welcomeStorageKey()) === '1' || accountProfile(myName)?.welcomeAcknowledged === true);
@@ -4947,7 +4950,7 @@
             <span class="oc-type-tag ${entry.type}">${entry.type}</span>
             ${entryYearSeasonTag(entry)}
             ${missing}${uncertain}
-            ${flagBadges}
+            ${flagBadges}${animeLinks(entry)}
           </div>
           ${metaLines.map(l => `<div class="oc-meta oc-meta-line">${l}</div>`).join('')}
           ${notesHtml}
@@ -5644,6 +5647,7 @@
       blindSessionStats = null;
       dailyActiveKey = '';
       if (activeTab === 'profile') renderProfileResume();
+      if (activeTab === "chart") renderHomeResume();
     }
 
     function blindSessionStorageKey() {
@@ -5796,7 +5800,7 @@
         <div class="oc-eval-top">
           <div>
             <div class="oc-eval-progress">Слепая переоценка · сравнение · ${seasonQueueIndex + 1} из ${seasonQueue.length}</div>
-            <div class="oc-eval-title">${escapeHtml(entry.title)}</div>
+            <div class="oc-eval-title">${escapeHtml(entry.title)} ${animeLinks(entry)}</div>
           </div>
           <button class="oc-eval-close" data-eval-action="close">Закрыть</button>
         </div>
@@ -5851,6 +5855,7 @@
         if (PERSISTENT_RATING_MODES.has(completedMode)) clearRatingSession();
         if (completedMode === 'blind') clearBlindSession();
         if (activeTab === 'profile') renderProfileResume();
+        if (activeTab === "chart") renderHomeResume();
         renderSeasonViews();
         if (completedMode === 'entity') renderEntityAlbums();
         if (completedMode === 'daily') {
@@ -5904,7 +5909,7 @@
         <div class="oc-eval-top">
           <div>
             <div class="oc-eval-progress">${escapeHtml(progressText)}</div>
-            <div class="oc-eval-title">${escapeHtml(entry.title)}</div>
+            <div class="oc-eval-title">${escapeHtml(entry.title)} ${animeLinks(entry)}</div>
           </div>
           <button class="oc-eval-close" data-eval-action="close">Закрыть</button>
         </div>
@@ -6863,7 +6868,7 @@
             ${rankHtml}
             ${imgHtml(e, 'oc-profile-thumb')}
             <div>
-              <div class="oc-profile-name"><span class="oc-clickable-title" data-action="open-card" data-id="${e.id}">${escapeHtml(e.title)}</span></div>
+              <div class="oc-profile-name"><span class="oc-clickable-title" data-action="open-card" data-id="${e.id}">${escapeHtml(e.title)}</span> ${animeLinks(e)}</div>
               ${yearBit ? `<div class="oc-profile-meta">${escapeHtml(yearBit)}</div>` : ''}
               ${ratingCommentFor(e, user) ? `<div class="oc-profile-rating-comment">💬 ${escapeHtml(ratingCommentFor(e, user))}</div>` : ''}
             </div>
@@ -6955,9 +6960,9 @@
       });
     }
 
-    function profileResumeActivity() {
+    function resumeActivities() {
       const uid = currentPersonalUid();
-      if (!uid || !manualSameUser(profileUser, myName)) return null;
+      if (!uid) return [];
       const rating = savedRatingSession();
       const blind = savedBlindSession();
       const game = readGameActivity(uid);
@@ -6967,7 +6972,59 @@
         game && { kind: 'game', label: resumableGames[game.mode], saved: game }
       ].filter(activity => activity && (activity.kind === 'game'
         || activity.saved.ids.length > Math.max(0, Number(activity.saved.index) || 0)))
-        .sort((a, b) => (Number(b.saved.savedAt) || 0) - (Number(a.saved.savedAt) || 0))[0] || null;
+        .sort((a, b) => (Number(b.saved.savedAt) || 0) - (Number(a.saved.savedAt) || 0));
+    }
+
+    function profileResumeActivity() {
+      return manualSameUser(profileUser, myName) ? resumeActivities()[0] : null;
+    }
+
+    function renderHomeResume() {
+      const panel = $('#oc-continue');
+      if (!panel) return;
+      panel.replaceChildren();
+      panel.hidden = !currentPersonalUid() || !myName;
+      if (panel.hidden) return;
+      const add = (label, action) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = label;
+        button.addEventListener('click', action);
+        panel.append(button);
+      };
+      const activities = resumeActivities();
+      for (const activity of activities) {
+        const { saved, kind, label } = activity;
+        const progress = kind === 'game' ? '' : ' · ' + (Number(saved.index || 0) + 1) + '/' + saved.ids.length;
+        add('Продолжить · ' + label + progress, event => resumeProfileActivity(event, activity));
+      }
+      const later = rateLaterIdsFor().filter(id => entriesById.has(id));
+      if (later.length && !activities.some(a => a.saved.mode === 'rate-later')) {
+        add('Оценить позже · ' + later.length, () => window.OC_APP_BRIDGE.startRatingQueue(later, {
+          mode: 'rate-later', label: 'Оценить позже'
+        }));
+      }
+      const daily = dailyCurrentState();
+      if (daily.available && !daily.done) add('Дейлик · ' + daily.ids.length, () => startDailyRating());
+      try {
+        const uid = currentPersonalUid();
+        const code = localStorage.getItem('aboba-tournament:' + uid);
+        if (code && /^[a-z0-9]{1,12}$/i.test(code)) {
+          add('Вернуться в турнир · ' + code, () => location.assign('events.html?mode=tournaments&tournament=' + code));
+        }
+        for (const type of ['OP', 'ED']) {
+          const key = weekInfo().key + '-' + type;
+          const saved = JSON.parse(localStorage.getItem('aboba-weekly-v1:' + uid + ':' + key));
+          if (saved?.weekly?.owner === uid && !saved.completed && saved.answers?.length < 30) {
+            add('Продолжить ' + type + ' · ' + saved.answers.length + '/30', () =>
+              location.assign('events.html?mode=guess&weekly=' + type));
+          }
+        }
+      } catch (_) {}
+      const weekly = document.createElement('a');
+      weekly.href = 'events.html?mode=guess#weekly';
+      weekly.textContent = 'Угадайка недели · OP / ED';
+      panel.append(weekly);
     }
 
     function renderProfileResume() {
@@ -6999,8 +7056,8 @@
       return result;
     }
 
-    async function resumeProfileActivity(event) {
-      const activity = profileResumeActivity();
+    async function resumeProfileActivity(event, homeActivity) {
+      const activity = homeActivity || profileResumeActivity();
       if (!activity) return;
       const { saved, kind } = activity;
       if (kind === 'game') {
@@ -7012,7 +7069,8 @@
       button.disabled = true;
       try {
         const queueEntries = await readResumeEntries(saved);
-        if (uid !== currentPersonalUid() || activeTab !== 'profile' || !manualSameUser(profileUser, myName)) return;
+        if (uid !== currentPersonalUid()) return;
+        if (homeActivity ? activeTab !== 'chart' : activeTab !== 'profile' || !manualSameUser(profileUser, myName)) return;
         const scale = kind === 'blind' ? (saved.scale === 'half' ? 'half' : 'int') : saved.context?.scale;
         if (['int', 'half', 'five'].includes(scale) && scale !== ratingScale) {
           void saveScale(scale);
@@ -7035,7 +7093,7 @@
     }
 
     $('#oc-profile-resume button')?.addEventListener('click', resumeProfileActivity);
-    window.addEventListener('pageshow', () => { if (activeTab === 'profile') renderProfileResume(); });
+    window.addEventListener('pageshow', () => { if (activeTab === 'profile') renderProfileResume(); else if (activeTab === 'chart') renderHomeResume(); });
 
     let profileOverviewRenderKey = '';
     function renderProfile() {
@@ -7214,7 +7272,7 @@
           <div class="oc-profile-rank ${rankClass}">${idx + 1}</div>
           ${imgHtml(e, 'oc-profile-thumb')}
           <div>
-            <div class="oc-profile-name"><span class="oc-clickable-title" data-action="open-card" data-id="${e.id}">${escapeHtml(e.title)}</span></div>
+            <div class="oc-profile-name"><span class="oc-clickable-title" data-action="open-card" data-id="${e.id}">${escapeHtml(e.title)}</span> ${animeLinks(e)}</div>
             ${yearBit ? `<div class="oc-profile-meta">${escapeHtml(yearBit)}</div>` : ''}
           </div>
           <div class="oc-globaltop-metrics">${metric}</div>
@@ -7886,7 +7944,12 @@
       const detailSettings = detailedRatingSettings(myName, entry.type);
       const arrayValue = (arr, kind) => (arr || []).filter(Boolean).length ? entityFilterValuesMarkup(kind, arr) : '—';
       const scoreRows = cardScoreRowsMarkup(entry, detailSettings);
+      const totals = statistics(firebaseUserProfiles);
+      const result = totals.get(entry.id);
+      const level = difficulty(entry, popularity(entry.id), ratingCount(entry.scores), totals);
+      const hitRate = result ? ' · ' + Math.round(100 * result.hits / result.count) + '% из ' + result.count : '';
       const detailRows = `
+        <div class="oc-detail-box"><div class="oc-detail-label">Угадайка недели</div><div class="oc-detail-value">${levels[level - 1]}${hitRate}</div></div>
         <div class="oc-detail-box"><div class="oc-detail-label">студии</div><div class="oc-detail-value">${arrayValue(entry.studios, 'studios')}</div></div>
         <div class="oc-detail-box"><div class="oc-detail-label">режиссёры</div><div class="oc-detail-value">${arrayValue(entry.directors, 'directors')}</div></div>
         <div class="oc-detail-box"><div class="oc-detail-label">исполнители</div><div class="oc-detail-value">${arrayValue(entry.performers, 'performers')}</div></div>
@@ -7915,7 +7978,7 @@
             <div class="oc-eval-top">
               <div class="oc-opening-title-block">
                 <h2 class="oc-eval-title" id="oc-card-title">${escapeHtml(entry.title)}</h2>
-                <div class="oc-eval-progress"><span class="oc-card-track-type">${escapeHtml(entry.type || 'OP')}</span>${escapeHtml(seasonText)}</div>
+                <div class="oc-eval-progress"><span class="oc-card-track-type">${escapeHtml(entry.type || 'OP')}</span>${escapeHtml(seasonText)} ${animeLinks(entry)}</div>
               </div>
               <button type="button" class="oc-card-info-button" popovertarget="oc-card-track-info">О треке<span class="oc-card-chevron" aria-hidden="true"></span></button>
               <div class="oc-card-popover oc-opening-info-panel" id="oc-card-track-info" popover="auto">
@@ -9746,6 +9809,7 @@
     if (!CATALOG_ADMIN_WORKSPACE && (!initialView || initialView === 'chart')) startPublicCatalog();
 
     (async function init() {
+      void linksReady.then(() => { if (entries.length && activeTab === "chart" && !editingId) render(); });
       updateAccessUi();
       await restorePersonalSession(true);
       await loadName();

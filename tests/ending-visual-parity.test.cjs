@@ -12,6 +12,7 @@ const track = { id:'ed1', title:'Тестовый эндинг', type:'ED', year
 const state = { key:'ending_2026_h2', year:2026, period:'h2', eventKind:'ending-year', allowedNicknames:['Egortos','Кофа','Alice'], selectedOpeningIds:['ed1','ed2'], semifinalOpeningIds:['ed1'] };
 const ratings = [{openingId:'ed1',nicknameKey:'alice',score:10},{openingId:'ed2',nicknameKey:'alice',score:9}];
 const ctx = {
+  animeLinks: entry => '<span class="anime-links">' + entry.id + '</span>',
   console, activeStage:'first', CURRENT_EVENT_YEAR:2026,
   FIXED_PARTICIPANTS:['Egortos','Кофа','Toxexex'], ENDING_FIXED_PARTICIPANTS:['Egortos','Кофа'],
   SEASON_LABEL:{fall:'Осень'}, ENDING_PERIOD_META:{h1:{label:'I полугодие'},h2:{label:'II полугодие'}},
@@ -38,6 +39,7 @@ assert.equal(ctx.getParticipantRatingProgress(state)[2].complete,true);
 assert.equal(ctx.renderEndingParticipants({...state,period:'h1'}),'');
 assert.equal((ctx.renderParticipants({...state,eventKind:undefined}).match(/class="ev-participant-input fixed"/g)||[]).length,3);
 const row = ctx.renderOpeningRow(state,'ed1',0);
+assert.match(row, /class="anime-links">ed1/);
 const manual = ctx.renderEndingManualScores({...state,period:'h1'});
 for(const cls of ['oc-season-op','oc-season-thumb','oc-name','oc-meta']) {
   assert.ok(row.includes(cls)); assert.ok(manual.includes(cls));
