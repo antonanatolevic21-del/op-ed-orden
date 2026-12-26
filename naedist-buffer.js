@@ -61,13 +61,16 @@ async function request(fetcher, url, options, signal, timeoutMs, consume) {
 }
 
 export async function bufferWebm(url, {
-  signal, progress = () => {}, onPart, fetcher = fetch, chunkSize = MB, timeoutMs = 12000, retryMs = 600
+  signal, progress = () => {}, onPart, fetcher = fetch, fastStart = false,
+  chunkSize = MB, timeoutMs = 12000, retryMs = 600
 }) {
   if (!isNaedist(url)) throw new InvalidVideo('Неподдерживаемая ссылка.');
   const parts = [];
   let offset = 0, total = 0, validator = '';
   while (!total || offset < total) {
-    const end = Math.min(offset + chunkSize, total || MAX_SIZE) - 1;
+    // Feed the first MiB to the decoder incrementally, then use full ranges.
+    const span = fastStart && offset < MB ? Math.min(chunkSize, MB / 4) : chunkSize;
+    const end = Math.min(offset + span, total || MAX_SIZE) - 1;
     if (offset > end) throw new InvalidVideo('Видео слишком большое для буфера.');
     let part;
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -168,7 +171,7 @@ export async function bufferWebm(url, {
     }
     parts.push(part.blob);
     offset += part.blob.size;
-    if (!total && part.blob.size < chunkSize) break;
+    if (!total && part.blob.size < span) break;
   }
   signal.throwIfAborted();
   if (!offset || (total && offset !== total)) throw Error('Видео загружено не полностью.');

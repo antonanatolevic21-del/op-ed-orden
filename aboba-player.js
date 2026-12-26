@@ -1,5 +1,5 @@
-import { bufferWebm, isNaedist } from './naedist-buffer.js?v=2';
-import { createStream, aheadAt, reserveSeconds } from './aboba-stream.js?v=3';
+import { bufferWebm, isNaedist } from './naedist-buffer.js?v=4';
+import { createStream, aheadAt, reserveSeconds } from './aboba-stream.js?v=4';
 import { setupControls } from './aboba-controls.js?v=2';
 
 const megabytes = bytes => (bytes / (1024 * 1024)).toFixed(1).replace('.', ',') + ' МБ';
@@ -179,12 +179,6 @@ export function mount(target, url, type, frameClass = '') {
     pending.textContent = 'Запас ' + Math.floor(ahead) + ' из ' + Math.ceil(target) + ' с · Нажми ▶, чтобы начать сразу';
   }
 
-  function preparePlayback() {
-    setPhase('stream');
-    filling = true;
-    checkReserve();
-  }
-
   function buildReserve() {
     filling = true;
     video.pause();
@@ -219,17 +213,26 @@ export function mount(target, url, type, frameClass = '') {
     stalls = 0;
     startedAt = performance.now();
     const controller = transfer = new AbortController();
-    if (!fullOnly && typeof MediaSource !== 'undefined') {
+    if (!fullOnly && typeof MediaSource === 'undefined') {
+      transfer = null;
+      setPhase('direct');
+      source(null, true);
+      return;
+    }
+    if (!fullOnly) {
       try {
         stream = createStream();
         setPhase('starting', 'Загружаем начало видео');
-        source(stream.media, false);
+        // Request playback in the click handler. Only a later underrun
+        // should cause an intentional wait for a reserve.
+        source(stream.media, true);
       } catch { waitForFile(true); }
     } else setPhase('loading', 'Загружаем видео в буфер');
     try {
       const completed = await bufferWebm(url, {
         signal: controller.signal,
         timeoutMs: 8000,
+        fastStart: !!stream,
         async onPart(part, { whole }) {
           if (controller.signal.aborted || !stream) return;
           if (whole) { waitForFile(true); return; }
@@ -261,7 +264,7 @@ export function mount(target, url, type, frameClass = '') {
       if (stream) {
         try {
           stream.finish();
-          if (phase === 'starting') preparePlayback();
+          if (phase === 'starting') setPhase('stream');
           else checkReserve();
           controls.timeline();
           return;
@@ -281,7 +284,7 @@ export function mount(target, url, type, frameClass = '') {
   });
   listen(video, 'loadeddata', () => {
     if (phase === 'starting' && stream && video.readyState >= 2) {
-      preparePlayback();
+      setPhase('stream');
     }
     if (playable() && !video.paused) watch();
   });

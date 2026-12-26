@@ -82,7 +82,8 @@ export function aheadAt(ranges, at) {
 // during playback. Include a margin for variable bitrate and range latency.
 export function reserveSeconds({ duration, at, rate, elapsed, delivered, stalls }) {
   const remaining = Number.isFinite(duration) && duration > at ? duration - at : Infinity;
-  const floor = rate * (stalls === 0 ? 4 : stalls === 1 ? 9 : 16);
+  if (!stalls) return 0;
+  const floor = rate * (stalls === 1 ? 9 : 16);
   if (!Number.isFinite(remaining) || !elapsed || !delivered) return Math.min(remaining, floor);
   const supply = delivered / elapsed;
   const deficit = remaining * (1 - 0.9 * supply / rate);

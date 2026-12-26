@@ -242,20 +242,42 @@ test('only contiguous decoded seconds at the playhead count toward the reserve',
   assert.equal(aheadAt({length: 0}, 0), 0);
 });
 
-test('startup accounts for throughput, playback speed, repeated waits and the remaining time', async () => {
+test('only rebuffer after an underrun, taking throughput, playback rate and remaining time into account', async () => {
   const { reserveSeconds } = await import('../aboba-stream.js');
   const target = overrides => reserveSeconds({
     duration: 90, at: 0, rate: 1, elapsed: 1, delivered: 5, stalls: 0, ...overrides
   });
-  assert.equal(target({}), 4);
+  assert.equal(target({}), 0);
+  assert.equal(target({elapsed: 100}), 0);
   assert.equal(target({stalls: 1}), 9);
   assert.equal(target({stalls: 2}), 16);
   assert.equal(target({at: 88, stalls: 2}), 2);
-  assert.equal(target({duration: Infinity}), 4);
-  assert(target({elapsed: 10}) > 45);
-  assert(target({rate: 2, elapsed: 5}) > target({elapsed: 5}));
-  // Synthetic 21s WebM, 1 MiB per 4.9s. Start on part 2 rather than
-  // immediately exhausting part 1 or waiting for the whole file.
-  assert(target({duration: 21, elapsed: 4.9, delivered: 4.79}) > 4.79);
-  assert(target({duration: 21, elapsed: 9.8, delivered: 9.5}) <= 9.5);
+  assert.equal(target({duration: Infinity, stalls: 1}), 9);
+  assert(target({elapsed: 10, stalls: 1}) > 45);
+  assert(target({rate: 2, elapsed: 5, stalls: 1}) > target({elapsed: 5, stalls: 1}));
+});
+
+test('fast start delivers the first 256 KiB immediately, even when CORS hides the size', async () => {
+  const size = 2 * 1024 * 1024 + 17;
+  const events = [];
+  const file = await bufferWebm(url, {
+    signal: new AbortController().signal,
+    fastStart: true,
+    fetcher: async (_, req) => {
+      if (req.method === 'HEAD') return new Response(null, {status: 405});
+      const [start, end] = req.headers.Range.slice(6).split('-').map(Number);
+      events.push(start);
+      const data = new Uint8Array(Math.min(end + 1, size) - start);
+      if (!start) data.set(bytes);
+      return new Response(data, {status: 206});
+    },
+    onPart(part, {offset}) {
+      if (!offset) {
+        assert.equal(events.length, 1);
+        assert.equal(part.size, 262144);
+      }
+    }
+  });
+  assert.equal(file.size, size);
+  assert.deepEqual(events, [0,262144,524288,786432,1048576,2097152]);
 });
