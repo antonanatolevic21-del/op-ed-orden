@@ -232,3 +232,30 @@ test('interleaved cluster is ordered for MSE across every split without changing
   const sameTrack=clusterReader();
   assert.throws(()=>sameTrack.push(Uint8Array.from([...header,...audio,0xa3,0x85,0x82,0,1,0x80,1])),/structure/);
 });
+
+test('only contiguous decoded seconds at the playhead count toward the reserve', async () => {
+  const { aheadAt } = await import('../aboba-stream.js');
+  const ranges = {length: 2, start: i => [0, 15][i], end: i => [5, 23][i]};
+  assert.equal(aheadAt(ranges, 3), 2);
+  assert.equal(aheadAt(ranges, 6), 0);
+  assert.equal(aheadAt(ranges, 20), 3);
+  assert.equal(aheadAt({length: 0}, 0), 0);
+});
+
+test('startup accounts for throughput, playback speed, repeated waits and the remaining time', async () => {
+  const { reserveSeconds } = await import('../aboba-stream.js');
+  const target = overrides => reserveSeconds({
+    duration: 90, at: 0, rate: 1, elapsed: 1, delivered: 5, stalls: 0, ...overrides
+  });
+  assert.equal(target({}), 4);
+  assert.equal(target({stalls: 1}), 9);
+  assert.equal(target({stalls: 2}), 16);
+  assert.equal(target({at: 88, stalls: 2}), 2);
+  assert.equal(target({duration: Infinity}), 4);
+  assert(target({elapsed: 10}) > 45);
+  assert(target({rate: 2, elapsed: 5}) > target({elapsed: 5}));
+  // Synthetic 21s WebM, 1 MiB per 4.9s. Start on part 2 rather than
+  // immediately exhausting part 1 or waiting for the whole file.
+  assert(target({duration: 21, elapsed: 4.9, delivered: 4.79}) > 4.79);
+  assert(target({duration: 21, elapsed: 9.8, delivered: 9.5}) <= 9.5);
+});

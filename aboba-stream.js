@@ -68,3 +68,23 @@ export function createStream() {
     }
   };
 }
+
+// Seconds of continuous media at the playhead. A later range after a seek
+// cannot cover a gap in playback.
+export function aheadAt(ranges, at) {
+  for (let i = 0; i < ranges.length; ++i) {
+    if (ranges.start(i) <= at + 0.05 && ranges.end(i) >= at) return ranges.end(i) - at;
+  }
+  return 0;
+}
+
+// Estimate how much of the remaining video the connection cannot deliver
+// during playback. Include a margin for variable bitrate and range latency.
+export function reserveSeconds({ duration, at, rate, elapsed, delivered, stalls }) {
+  const remaining = Number.isFinite(duration) && duration > at ? duration - at : Infinity;
+  const floor = rate * (stalls === 0 ? 4 : stalls === 1 ? 9 : 16);
+  if (!Number.isFinite(remaining) || !elapsed || !delivered) return Math.min(remaining, floor);
+  const supply = delivered / elapsed;
+  const deficit = remaining * (1 - 0.9 * supply / rate);
+  return Math.min(remaining, Math.max(floor, deficit + 3 * rate));
+}

@@ -1,5 +1,5 @@
 import { bufferWebm, isNaedist } from './naedist-buffer.js?v=2';
-import { createStream } from './aboba-stream.js?v=2';
+import { createStream, aheadAt, reserveSeconds } from './aboba-stream.js?v=3';
 import { setupControls } from './aboba-controls.js?v=2';
 
 const megabytes = bytes => (bytes / (1024 * 1024)).toFixed(1).replace('.', ',') + ' МБ';
@@ -45,6 +45,7 @@ export function mount(target, url, type, frameClass = '') {
   const listen = (element, event, fn) => element.addEventListener(event, fn, { signal: lifetime.signal });
   let phase = '', transfer, stream, file, objectUrl = '', revision = 0;
   let position = 0, resume = true, watchTimer, noticeTimer, lastMovement, lastTime;
+  let filling = false, stalls = 0, startedAt = 0;
   const playable = () => ['stream', 'buffered', 'direct'].includes(phase);
   function notify(message) {
     if (lifetime.signal.aborted) return;
@@ -76,6 +77,8 @@ export function mount(target, url, type, frameClass = '') {
 
   function detach() {
     revision++;
+    filling = false;
+    delete pending.dataset.stall;
     clearInterval(watchTimer);
     if (video.readyState >= 1 && Number.isFinite(video.currentTime)) {
       position = video.ended ? 0 : video.currentTime;
@@ -131,20 +134,63 @@ export function mount(target, url, type, frameClass = '') {
   }
 
   function source(value, autoplay) {
-    const current = revision;
     if (value) objectUrl = URL.createObjectURL(value);
     video.preload = 'auto';
     video.src = objectUrl || url;
-    if (!autoplay) return;
+    if (autoplay) play();
+  }
+
+  function play() {
+    const current = revision;
     video.play().catch(error => {
       if (current !== revision || error.name === 'AbortError') return;
       if (error.name === 'NotAllowedError') {
         resume = false;
+        notify('Нажми ▶ для воспроизведения');
         controls.reveal();
         return;
       }
       mediaError();
     });
+  }
+
+  // Keep the existing download and decoder. Only resume a pause we initiated.
+  function releaseReserve() {
+    if (!filling) return;
+    filling = false;
+    notify('');
+  }
+
+  function checkReserve() {
+    if (!filling || !stream || phase !== 'stream') return;
+    const at = video.currentTime;
+    const ahead = aheadAt(video.buffered, at);
+    const target = reserveSeconds({
+      duration: video.duration, at, rate: video.playbackRate, stalls,
+      elapsed: (performance.now() - startedAt) / 1000, delivered: at + ahead
+    });
+    if (!transfer || ahead >= target) {
+      releaseReserve();
+      play();
+      return;
+    }
+    clearTimeout(noticeTimer);
+    pending.hidden = false;
+    pending.textContent = 'Запас ' + Math.floor(ahead) + ' из ' + Math.ceil(target) + ' с · Нажми ▶, чтобы начать сразу';
+  }
+
+  function preparePlayback() {
+    setPhase('stream');
+    filling = true;
+    checkReserve();
+  }
+
+  function buildReserve() {
+    filling = true;
+    video.pause();
+    clearInterval(watchTimer);
+    delete pending.dataset.stall;
+    checkReserve();
   }
 
   function useFile() {
@@ -158,7 +204,7 @@ export function mount(target, url, type, frameClass = '') {
   // Switch decoders without restarting the transfer, even on a SourceBuffer
   // error or when the user explicitly chooses to wait for the full file.
   function waitForFile(automatic) {
-    if (phase === 'stream') resume = automatic && video.error ? true : !video.paused || video.ended;
+    if (phase === 'stream') resume = automatic && video.error ? true : filling || !video.paused || video.ended;
     if (file) { useFile(); return; }
     if (!transfer) return;
     detach();
@@ -170,12 +216,14 @@ export function mount(target, url, type, frameClass = '') {
     if (lifetime.signal.aborted) return;
     resume = phase !== 'direct' || !video.paused || video.ended || !!video.error;
     stop();
+    stalls = 0;
+    startedAt = performance.now();
     const controller = transfer = new AbortController();
     if (!fullOnly && typeof MediaSource !== 'undefined') {
       try {
         stream = createStream();
         setPhase('starting', 'Загружаем начало видео');
-        source(stream.media, true);
+        source(stream.media, false);
       } catch { waitForFile(true); }
     } else setPhase('loading', 'Загружаем видео в буфер');
     try {
@@ -188,7 +236,7 @@ export function mount(target, url, type, frameClass = '') {
           const current = stream;
           try {
             await current.append(part);
-            if (stream === current) controls.timeline();
+            if (stream === current) { controls.timeline(); checkReserve(); }
           } catch {
             if (stream === current) waitForFile(true);
           }
@@ -213,7 +261,8 @@ export function mount(target, url, type, frameClass = '') {
       if (stream) {
         try {
           stream.finish();
-          if (phase === 'starting') setPhase('stream');
+          if (phase === 'starting') preparePlayback();
+          else checkReserve();
           controls.timeline();
           return;
         } catch { /* An unsupported WebM layout still works as one Blob. */ }
@@ -231,11 +280,25 @@ export function mount(target, url, type, frameClass = '') {
     position = 0;
   });
   listen(video, 'loadeddata', () => {
-    if (phase === 'starting' && stream && video.readyState >= 2) setPhase('stream');
+    if (phase === 'starting' && stream && video.readyState >= 2) {
+      preparePlayback();
+    }
     if (playable() && !video.paused) watch();
   });
-  listen(video, 'play', () => { if (playable()) watch(); });
-  listen(video, 'pause', () => { if (video.paused) notify(''); });
+  listen(video, 'waiting', () => {
+    if (phase !== 'stream' || !transfer || video.seeking || video.paused || video.ended || video.currentTime < 0.1) return;
+    // Decoder scheduling can emit waiting even with several seconds available.
+    // Only extend the reserve when playback has actually reached the data edge.
+    if (aheadAt(video.buffered, video.currentTime) > 0.5 * video.playbackRate) return;
+    stalls++;
+    buildReserve();
+  });
+  listen(video, 'ratechange', checkReserve);
+  listen(video, 'seeking', releaseReserve);
+  listen(video, 'play', () => {
+    if (playable()) { releaseReserve(); if (!video.paused) watch(); }
+  });
+  listen(video, 'pause', () => { if (video.paused && !filling) notify(''); });
   listen(video, 'error', () => { if (video.error && video.hasAttribute('src')) mediaError(); });
   listen(button('buffer'), 'click', () => {
     if (phase === 'stream') waitForFile(false);
