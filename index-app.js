@@ -2,7 +2,7 @@ import { attachMatcher } from './anime-match.js?v=1';
 import { difficulty, levels, statistics, weekInfo } from './weekly-quiz.js?v=2';
 import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
   import { adminUids } from './firebase-config.js';
-  import { renderProfileAppearance, profileImage } from './profile-appearance.js?v=20261225-profile-banner';
+  import { renderProfileAppearance, profileImage } from './profile-appearance.js?v=20261226-banner-cover';
   import { downloadTierImage } from './tier-image-export.js?v=4';
   import { readGameActivity, resumableGames } from './resume-activity.js?v=2';
   import { normalizeCoverPosition, coverPositionAttribute } from './track-cover-position.js?v=1';

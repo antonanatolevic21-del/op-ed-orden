@@ -35,10 +35,8 @@ export function renderProfileAppearance(name, profile, canEdit) {
   artwork.hidden = !image;
   if (image) {
     if (artwork.getAttribute('src') !== image) artwork.src = image;
-    banner.style.setProperty('--oc-profile-banner-image', `url("${image}")`);
   } else {
     artwork.removeAttribute('src');
-    banner.style.removeProperty('--oc-profile-banner-image');
   }
 }
 
