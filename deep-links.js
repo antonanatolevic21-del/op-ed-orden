@@ -197,11 +197,14 @@
     else modal.classList.add('hidden');
   }
 
-  async function applyUrl() {
+  async function applyUrl(initial = false) {
     if (applying) return;
     applying = true;
     try {
       await waitForAccountRestore();
+      // The catalog can become interactive before session restoration finishes.
+      // Don't close or rebuild a card the visitor has already opened and started.
+      if (initial && document.querySelector('#oc-opening-modal:not(.hidden) .oc-opening-detail-modal')) return;
       const url = currentUrl();
       const track = url.searchParams.get('track');
       let view = url.searchParams.get('view') || 'chart';
@@ -317,7 +320,7 @@
       const url = currentUrl();
       if (url.searchParams.get('view') === 'profile' && url.searchParams.get('profile')) void applyUrl();
     });
-    window.setTimeout(() => { void applyUrl(); }, 120);
+    window.setTimeout(() => { void applyUrl(true); }, 120);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });

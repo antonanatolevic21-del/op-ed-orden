@@ -2196,7 +2196,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       if (!href) return imageBlock;
       const directType = getDirectVideoType(href);
       const embedUrl = directType ? '' : getVideoEmbedUrl(href);
-      return `<button type="button" class="oc-video-cover" data-video-url="${escapeHtml(href)}" data-video-type="${escapeHtml(directType)}" data-embed-url="${escapeHtml(embedUrl)}" title="Запустить видео">${imageBlock}</button>`;
+      return `<button type="button" class="oc-video-cover" data-track-type="${entry.type === 'ED' ? 'ED' : 'OP'}" data-video-url="${escapeHtml(href)}" data-video-type="${escapeHtml(directType)}" data-embed-url="${escapeHtml(embedUrl)}" title="Запустить видео">${imageBlock}</button>`;
     }
 
     function bindVideoEmbeds(root) {
@@ -2208,6 +2208,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
           const videoUrl = videoCover.dataset.videoUrl || '';
           const videoType = videoCover.dataset.videoType || '';
           const embedUrl = videoCover.dataset.embedUrl || '';
+          if (window.AbobaPlayer?.mount(videoCover, videoUrl, videoCover.dataset.trackType, 'oc-video-frame')) return;
           if (videoType && videoUrl) {
             videoCover.outerHTML = `<div class="oc-video-frame"><video controls autoplay playsinline preload="metadata"><source src="${escapeHtml(videoUrl)}" type="${escapeHtml(videoType)}">Видео не удалось встроить. Откройте ссылку отдельно.</video></div>`;
           } else if (embedUrl) {
@@ -4869,7 +4870,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         ? `<div class="${className} oc-image-loading"><img class="oc-track-image"${coverPositionAttribute(entry)} loading="lazy" decoding="async" src="${escapeHtml(normalizeUrl(source))}" data-fallback="${escapeHtml(normalizeUrl(entry.fallbackImage || ''))}" alt="${title}"></div>`
         : `<div class="${className}">${fallback}</div>`;
       if (!entry.link) return imageBlock;
-      return `<a class="oc-image-link" href="${escapeHtml(normalizeUrl(entry.link))}" target="_blank" rel="noopener noreferrer" title="Открыть видео: ${title}">${imageBlock}</a>`;
+      return `<a class="oc-image-link" data-track-type="${entry.type === 'ED' ? 'ED' : 'OP'}" href="${escapeHtml(normalizeUrl(entry.link))}" target="_blank" rel="noopener noreferrer" title="Открыть видео: ${title}">${imageBlock}</a>`;
     }
 
 

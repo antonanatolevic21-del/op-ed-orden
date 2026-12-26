@@ -868,7 +868,13 @@
       const entry = state.catalog.get(String(id));
       const href = safeExternalUrl(entry?.link);
       const direct = getDirectVideoType(href), embed = getVideoEmbedUrl(href);
-      body.innerHTML = `<h2>${esc(entry?.title || id)}</h2>${direct ? `<video class="oc-top100-video-player" controls autoplay playsinline preload="metadata" src="${esc(href)}"></video>` : embed ? `<iframe class="oc-top100-video-player" src="${esc(embed)}" title="Видео" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>` : '<p>Встроенный просмотр недоступен для этой ссылки.</p>'}${href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">Открыть видео в новой вкладке ↗</a>` : '<p>Ссылка на видео пока не добавлена.</p>'}`;
+      const builtIn = window.AbobaPlayer?.isNaedist(href);
+      const media = builtIn ? '<div data-aboba-mount></div>'
+        : direct ? `<video class="oc-top100-video-player" controls autoplay playsinline preload="metadata" src="${esc(href)}"></video>`
+        : embed ? `<iframe class="oc-top100-video-player" src="${esc(embed)}" title="Видео" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>`
+        : '<p>Встроенный просмотр недоступен для этой ссылки.</p>';
+      body.innerHTML = `<h2>${esc(entry?.title || id)}</h2>${media}${href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">Открыть видео в новой вкладке ↗</a>` : '<p>Ссылка на видео пока не добавлена.</p>'}`;
+      if (builtIn) window.AbobaPlayer.mount(body.querySelector('[data-aboba-mount]'), href, entry.type, 'oc-top100-video-player');
       modal.querySelector('.oc-top100-modal-close')?.focus();
     } catch (error) {
       if (modal.isConnected) body.innerHTML = `<p>${esc(error?.message || 'Не удалось загрузить видео.')}</p>`;

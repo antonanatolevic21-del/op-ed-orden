@@ -7880,7 +7880,7 @@
       const rankClass = idx === 0 ? 'gold' : idx === 1 ? 'silver' : idx === 2 ? 'bronze' : '';
       const img = opening.image ? `<img class="oc-track-image"${coverPositionAttribute(opening)} src="${escapeHtml(opening.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : escapeHtml(opening.type || 'OP');
       const thumb = opening.link
-        ? `<a class="ev-thumb-link" href="${escapeHtml(opening.link)}" target="_blank" rel="noopener noreferrer" title="Открыть видео"><div class="oc-season-thumb">${img}</div></a>`
+        ? `<a class="ev-thumb-link" data-track-type="${opening.type === 'ED' ? 'ED' : 'OP'}" href="${escapeHtml(opening.link)}" target="_blank" rel="noopener noreferrer" title="Открыть видео"><div class="oc-season-thumb">${img}</div></a>`
         : `<div class="oc-season-thumb">${img}</div>`;
       const meta = [opening.year, SEASON_LABEL[opening.season], opening.performers?.length ? opening.performers.join(', ') : 'исполнитель —'].filter(Boolean).join(' · ');
       return `<div class="oc-profile-rank ${rankClass}">${idx + 1}</div>
@@ -8330,6 +8330,7 @@
           const embedUrl = videoCover.dataset.embedUrl || '';
           const videoUrl = videoCover.dataset.videoUrl || '';
           const videoType = videoCover.dataset.videoType || '';
+          if (window.AbobaPlayer?.mount(videoCover, videoUrl, opening.type, 'ev-video-frame')) return;
           if (videoType && videoUrl) {
             videoCover.outerHTML = `<div class="ev-video-frame"><video controls autoplay playsinline preload="metadata"><source src="${escapeHtml(videoUrl)}" type="${escapeHtml(videoType)}">Видео не удалось встроить. Откройте ссылку отдельно.</video></div>`;
           } else if (embedUrl) {

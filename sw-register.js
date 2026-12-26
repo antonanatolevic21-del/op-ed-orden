@@ -1,6 +1,6 @@
 (() => {
   const primaryVersion = '20260804-quality-inline-editor1';
-  const primaryScriptVersion = '20261226-quota1';
+  const primaryScriptVersion = '20261226-player1';
   const discoveryVersion = '20261226-quota1';
   const tasteComparisonVersion = '20260930-profile-scope1';
   const imageUploadSecretVersion = '20260731-image-secret-memory1';
@@ -11,7 +11,7 @@
   const manualTopInsertVersion = '20261001-catalog-search-tab1';
   const manualTopInsertFixVersion = '20260725-manual-top-insert-fix4';
   const top100SuiteVersion = '20261030-backup-png1';
-  const top100EditorVersion = '20261226-quota1';
+  const top100EditorVersion = '20261226-player1';
   const top100DragVersion = '20260726-top100-drag2';
   const top100ExportVersion = '20261225-cover1';
   const top100CandidatesVersion = '20261128-op-ed-tens-unlimited1';

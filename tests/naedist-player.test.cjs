@@ -1,0 +1,170 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+let isNaedist, bufferWebm;
+test.before(async () => { ({ isNaedist, bufferWebm } = await import('../naedist-buffer.js')); });
+
+// Fake header and bytes for transport tests only. No test connects to the CDN.
+const url = 'https://naedist.animemusicquiz.com/fixture.webm?q=1';
+const bytes = Uint8Array.from([0x1a,0x45,0xdf,0xa3,4,5,6,7,8,9,10,11,12,13]);
+const options = (fetcher, extras) => ({
+  signal:new AbortController().signal, chunkSize:5, retryMs:1, timeoutMs:200, fetcher, ...extras
+});
+function range(start, end, extra={}) {
+  const part = bytes.slice(start,end+1);
+  return new Response(part,{status:206,headers:{'Content-Type':'video/webm',
+    'Content-Range':'bytes '+start+'-'+end+'/'+bytes.length,'Content-Length':part.length,...extra}});
+}
+async function matches(blob, data=bytes) {
+  assert.equal(blob.type,'video/webm');
+  assert.deepEqual(new Uint8Array(await blob.arrayBuffer()),data);
+}
+
+test('only direct HTTPS Naedist WebM can run the fallback, with explicit CSP on both pages', async()=>{
+  assert(isNaedist(url));
+  for (const link of ['javascript:x','blob:'+url,'https://naedist.animemusicquiz.com.evil.example/a.webm',
+    'https://user@naedist.animemusicquiz.com/a.webm',url.replace('https','http'),url.replace('webm','mp4')]) {
+    assert(!isNaedist(link));
+    await assert.rejects(bufferWebm(link,options(()=>assert.fail())),/ссылка/);
+  }
+  for(const file of ['index.html','events.html']){
+    const source=fs.readFileSync(file,'utf8');
+    assert.match(source,/connect-src [^;]* https:\/\/naedist\.animemusicquiz\.com[ ;]/);
+    assert.match(source,/media-src [^;]*blob:/);
+    assert.match(source,/src="aboba-player\.js\?/);
+  }
+});
+
+test('206 retries only the interrupted range, with accurate boundaries and total',async()=>{
+  const requests=[], updates=[];
+  const file=await bufferWebm(url,options(async(link,init)=>{
+    assert.equal(link,url);assert.equal(init.credentials,'omit');
+    const r=init.headers.Range; requests.push(r);
+    switch(requests.length){
+      case 1:return range(0,4);
+      case 2:return new Response(null,{status:503});
+      case 3:return new Response(bytes.slice(5,7),{status:206,headers:{'Content-Range':'bytes 5-9/14'}});
+      case 4:return range(5,9);
+      default:return range(10,13);
+    }
+  },{progress:p=>updates.push(p)}));
+  await matches(file);
+  assert.deepEqual(requests,['bytes=0-4','bytes=5-9','bytes=5-9','bytes=5-9','bytes=10-13']);
+  assert.deepEqual(updates.at(-1),{loaded:14,total:14,attempt:0});
+  assert(updates.some(p=>p.attempt===2));
+});
+
+test('CORS hidden Content-Range uses full HEAD length or a short final piece, never first 206 length',async()=>{
+  for(const headStatus of [200,405]) {
+    let calls=0;
+    const blob=await bufferWebm(url,options(async(_,req)=>{
+      if(req.method==='HEAD')return new Response(null,{status:headStatus,headers:{'Content-Length':14}});
+      const offset=5*calls++;
+      const part=bytes.slice(offset,offset+5);
+      return new Response(part,{status:206,headers:{'Content-Length':part.length}});
+    }));
+    await matches(blob);assert.equal(calls,3);
+  }
+});
+
+test('unknown size on an exact chunk boundary ends at 416, and 200 replaces earlier ranges',async()=>{
+  let n=0;
+  await matches(await bufferWebm(url,options(async(_,req)=>{
+    if(req.method==='HEAD')throw new Error('not supported');
+    if(++n===3)return new Response(null,{status:416});
+    return new Response(bytes.slice((n-1)*5,n*5),{status:206});
+  })),bytes.slice(0,10));
+  n=0;
+  await matches(await bufferWebm(url,options(async()=>++n===1?range(0,4):new Response(bytes))));
+  assert.equal(n,2);
+});
+
+test('stale, malformed, oversized or non-WebM responses cannot be joined into a movie',async()=>{
+  const cases=[
+    [()=>range(5,9),/другую часть/],
+    [()=>range(0,4,{'Content-Range':'bytes 0-4/536870912'}),/большое/],
+    [()=>new Response('not a video',{headers:{'Content-Type':'text/html'}}),/нет видео/],
+    [()=>new Response('error',{headers:{'Content-Type':'video/webm'}}),/распознать/],
+    [n=>n===1?range(0,4,{ETag:'a'}):range(5,9,{ETag:'b'}),/изменилось/],
+    [()=>new Response(null,{status:403}),/403/]
+  ];
+  for (const [result,reason] of cases){
+    let attempts=0;
+    await assert.rejects(bufferWebm(url,options(async()=>result(++attempts))),reason);
+    assert(attempts<=2);
+  }
+});
+
+test('hanging body aborts and retries are bounded, cancellation stops active request and backoff', async()=>{
+  let attempts=0;
+  const stalled=async(_,req)=>{
+    attempts++;
+    return new Response(new ReadableStream({ start(c) {
+      req.signal.addEventListener('abort',()=>c.error(req.signal.reason),{once:true});
+    }}),{status:206});
+  };
+  await assert.rejects(bufferWebm(url,options(stalled,{timeoutMs:10})),/долго/);
+  assert.equal(attempts,3);
+  for(const fetcher of [stalled,async()=>{attempts++;throw new Error('offline');}]) {
+    attempts=0;
+    const controller=new AbortController();
+    const pending=bufferWebm(url,options(fetcher,{signal:controller.signal,retryMs:1000}));
+    setTimeout(()=>controller.abort(),10);
+    await assert.rejects(pending,{name:'AbortError'});
+    assert.equal(attempts,1);
+  }
+});
+
+test('default ranges cover a 46,314,080-byte fixture without gaps, overlap or overrun', async () => {
+  const size = 46314080;
+  const fullPart = 1024 * 1024;
+  let next = 0, calls = 0;
+  const blob = await bufferWebm(url, {
+    signal: new AbortController().signal,
+    fetcher: async (_, req) => {
+      const end = Math.min(next + fullPart, size) - 1;
+      assert.equal(req.headers.Range, 'bytes=' + next + '-' + end);
+      const data = new Uint8Array(end - next + 1);
+      data[0] = ++calls;
+      if (!next) data.set(bytes);
+      const headers = { 'Content-Range': 'bytes ' + next + '-' + end + '/' + size };
+      next = end + 1;
+      return new Response(data, { status: 206, headers });
+    }
+  });
+  assert.equal(blob.size, size);
+  assert.equal(calls, 45);
+  for (let i = 1; i < calls; i++) {
+    const start = fullPart * i;
+    assert.equal(new Uint8Array(await blob.slice(start, start + 1).arrayBuffer())[0], i + 1);
+  }
+});
+
+test('late route restoration keeps an open video card, Back still closes it', async () => {
+  const events = {};
+  let restore, start, closed = 0;
+  const window = {
+    OC_ACCOUNT_READY: new Promise(resolve => { restore = resolve; }),
+    location: { href: 'https://local.test/' },
+    setTimeout: (callback, ms) => { if (ms === 120) start = callback; },
+    addEventListener: (name, callback) => { events[name] = callback; }
+  };
+  const modal = {
+    classList: { contains: () => false },
+    querySelector: () => ({ click: () => { closed++; } })
+  };
+  const document = {
+    readyState: 'complete',
+    addEventListener: () => {},
+    querySelectorAll: () => [],
+    querySelector: selector => selector.startsWith('#oc-opening-modal') ? modal : null
+  };
+  require('node:vm').runInNewContext(fs.readFileSync('deep-links.js', 'utf8'), { window, document, URL });
+  start();
+  restore();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(closed, 0);
+  events.popstate();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(closed, 1);
+});
