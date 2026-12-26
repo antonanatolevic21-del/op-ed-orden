@@ -7906,6 +7906,7 @@
       const rerateActive = rerateIdsFor(myName).includes(String(entry.id));
       const candidateActive = Boolean(window.OC_APP_BRIDGE?.isTopCandidate?.(entry.id, entry.type));
       const queuedForLater = rateLaterIdsFor().includes(String(entry.id));
+      const ratingCriteria = detailedRatingMarkup(entry, 'oc-card', mySongScore, myVisualScore);
       openingModal.classList.remove('hidden');
       openingModal.innerHTML = `<div class="oc-eval-modal oc-opening-detail-modal" data-entry-id="${escapeHtml(entry.id)}">
         <div class="oc-opening-body">
@@ -7932,7 +7933,7 @@
               </div>
               <div class="oc-eval-grid">
                 <input id="oc-card-range" aria-label="Шкала оценки" type="range" min="${bounds.min}" max="${bounds.max}" step="${bounds.step}" value="${savedScore}" />
-                ${detailedRatingMarkup(entry, 'oc-card', mySongScore, myVisualScore)}
+                ${ratingCriteria ? `<div class="oc-card-rating-criteria">${ratingCriteria}</div>` : ''}
                 <div class="oc-card-comment-field">${ratingCommentFields('oc-card', myComment, 2)}</div>
               </div>
               <div class="oc-opening-rate-actions">
