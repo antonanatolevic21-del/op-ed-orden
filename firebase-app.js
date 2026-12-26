@@ -504,6 +504,7 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
     }
 
     function invalidateVotes(id) {
+      globalThis.AbobaHome?.invalidate(id);
       try { localStorage.removeItem('oc-public-votes-v1:' + id); } catch (_) {}
     }
 
@@ -575,6 +576,11 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
         return () => controller.abort();
       }
       const load = async () => {
+        if (globalThis.AbobaHome) {
+          const mirror = await globalThis.AbobaHome.votes(openingId, controller.signal);
+          if (controller.signal.aborted) return;
+          if (mirror) return mirror;
+        }
         if (Date.now() < retryAfter) throw new Error('Firestore ratings query: 429');
         const headers = { 'Content-Type': 'application/json' };
         if (auth.currentUser) headers.Authorization = `Bearer ${await auth.currentUser.getIdToken()}`;

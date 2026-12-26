@@ -46,6 +46,10 @@
   }
 
   async function fetchSnapshot(path, timeoutMs) {
+    if (globalThis.AbobaHome) {
+      const mirror = await globalThis.AbobaHome.snapshot(path);
+      if (mirror) return mirror;
+    }
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
     try {
