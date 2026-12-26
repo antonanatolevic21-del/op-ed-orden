@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src https://flawlessly-dazzled-crappie.cloudpub.ru; style-src 'unsafe-inline'; base-uri 'none'">
+  <title>Проверка сервера · Абоба</title>
+  <style>
+    body{background:#100e18;color:#f5f2ff;font:17px/1.5 system-ui;margin:10vh auto;max-width:36rem;padding:1rem}
+    h1{font-size:1.55rem}section{border:1px solid #423953;border-radius:16px;padding:0 1.25rem;background:#1a1625}
+    output{display:block;color:#ffcb86}output.ok,a{color:#67e7d4}small{color:#bfb5cf}
+    button{color:#14111d;background:#7ed9ff;font:inherit;border:0;border-radius:10px;padding:.5rem 1rem;margin-right:1rem;cursor:pointer}
+  </style>
+  <script defer src="home-read.js?v=2"></script>
+  <script defer src="home-check.js?v=1"></script>
+</head>
+<body>
+  <h1>Домашний сервер Абобы</h1>
+  <section aria-live="polite">
+    <p>Каталог и ссылки<output id="catalog">Проверяю…</output></p>
+    <p>Средние оценки<output id="averages">Проверяю…</output></p>
+    <p>Оценки в карточках<output id="votes">Проверяю…</output></p>
+  </section>
+  <p><small>Проверка запрашивает данные с домашнего сервера так же, как сайт. Если сервер не ответит вовремя, на основном сайте останутся прежние источники.</small></p>
+  <button type="button">Проверить ещё раз</button><a href="./">К каталогу</a>
+</body>
+</html>
