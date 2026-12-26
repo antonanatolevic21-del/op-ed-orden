@@ -315,6 +315,10 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
       };
       if (opening.coverPositionY !== undefined) payload.coverPositionY = normalizeCoverPosition(opening.coverPositionY);
       if (includeCreatedFields) {
+        if ([1, 2, 3, 4, 5].includes(opening.quizDifficulty)) payload.quizDifficulty = opening.quizDifficulty;
+        if (Array.isArray(opening.animeRefs) && opening.animeRefs.length === 4) {
+          payload.animeRefs = opening.animeRefs.map(id => Number.isSafeInteger(id) && id > 0 ? id : 0);
+        }
         payload.createdBy = String(opening.createdBy || "").trim();
         payload.createdAt = serverTimestamp();
       }
@@ -900,7 +904,7 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
 
     const JOURNAL_FIELDS = [
       "title", "type", "year", "season", "studios", "directors", "performers",
-      "franchises", "alternativeTitles", "sameSongGroupId", "sameSongTitle",
+      "franchises", "alternativeTitles", "animeRefs", "quizDifficulty", "sameSongGroupId", "sameSongTitle",
       "image", "fallbackImage", "coverPositionY", "link", "notes", "isChinese", "isMovie", "isShortened",
       "uncertainPerformer", "uncertainDirector", "uncertainImage"
     ];

@@ -1,5 +1,5 @@
-    import { linksReady, popularity, animeLinks } from './anime-links.js';
-    import { levels, weekInfo, fraction, statistics, difficulty, lineup } from './weekly-quiz.js';
+    import { linksReady, popularity, animeLinks } from './anime-links.js?v=2';
+    import { levels, weekInfo, fraction, statistics, difficulty, lineup } from './weekly-quiz.js?v=2';
     import { initializeApp, getApp, getApps } from "https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js";
     import {
       getFirestore,
@@ -1231,6 +1231,8 @@
         directors: Array.isArray(row.directors) ? row.directors : [],
         performers: Array.isArray(row.performers) ? row.performers : [],
         franchises: Array.isArray(row.franchises) ? row.franchises : [],
+        animeRefs: row.animeRefs,
+        quizDifficulty: row.quizDifficulty,
         alternativeTitles: normalizeOpeningAlternativeTitles(row.alternativeTitles || row.altTitles || row.aliases || row.alternativeNames || row.altNames),
         image: String(row.image || ''),
         fallbackImage: String(row.fallbackImage || row.imageFallback || ''),

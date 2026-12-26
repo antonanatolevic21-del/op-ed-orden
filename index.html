@@ -235,6 +235,18 @@
       <div class="oc-add-alt-row">
         <textarea id="oc-add-alt-titles" autocomplete="off" placeholder="Альтернативные названия — каждое с новой строки или через ;. Можно оставить пустым"></textarea>
       </div>
+      <div class="oc-addgrid" style="display:flex;flex-wrap:wrap;align-items:center;margin-top:10px">
+        <select id="oc-add-difficulty" aria-label="Начальная сложность угадайки" style="width:auto;max-width:100%">
+          <option value="0">Сложность угадайки · Авто</option>
+          <option value="1">1 · Очень просто</option>
+          <option value="2">2 · Просто</option>
+          <option value="3">3 · Средне</option>
+          <option value="4">4 · Сложно</option>
+          <option value="5">5 · Очень сложно</option>
+        </select>
+        <label class="oc-flag-check"><input id="oc-add-no-match" type="checkbox" /> Без ссылок на аниме</label>
+        <span id="oc-add-match" role="status" style="font-size:13px;overflow-wrap:anywhere">Для поиска страниц можно добавить английское название или ромадзи выше.</span>
+      </div>
       <div class="oc-add-extra-row">
         <div class="oc-add-flags">
           <label class="oc-flag-check"><input id="oc-add-chinese" type="checkbox" /> Китайский OP/ED</label>
@@ -850,8 +862,8 @@
   </div>
 
   <script src="catalog-store.js?v=weekly-1" defer></script>
-  <script type="module" src="index-app.js?v=weekly-1"></script>
-  <script type="module" src="firebase-app.js?v=weekly-1"></script>
+  <script type="module" src="index-app.js?v=direct-2"></script>
+  <script type="module" src="firebase-app.js?v=direct-2"></script>
   <script src="sw-register.js?v=20261226-offline" defer></script>
   <script type="module" src="season-entry-notice.js?v=20260929-season-entry2"></script>
 </body>

@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
 const previewFields = [
-  'id', 'type', 'title', 'year', 'season', 'studios', 'directors', 'performers',
+  'id', 'type', 'title', 'animeRefs', 'quizDifficulty', 'year', 'season', 'studios', 'directors', 'performers',
   'franchises', 'image', 'fallbackImage', 'coverPositionY', 'isChinese', 'isMovie',
   'isShortened', 'ratingAggregateVersion', 'ratingCount', 'ratingSum', 'ratingAverage',
   'createdAt', 'updatedAt'

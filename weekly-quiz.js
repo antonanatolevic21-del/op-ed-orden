@@ -39,7 +39,9 @@ export function statistics(profiles, beforeWeek = '') {
 }
 
 export function difficulty(entry, rank, votes, totals) {
-  const initial = rank ? (rank <= 100 ? 1 : rank <= 450 ? 2 : rank <= 1200 ? 3 : 4)
+  rank = entry.animeRefs?.[2] || rank;
+  const initial = [1, 2, 3, 4, 5].includes(entry.quizDifficulty) ? entry.quizDifficulty
+    : rank ? (rank <= 100 ? 1 : rank <= 450 ? 2 : rank <= 1200 ? 3 : 4)
     : votes >= 5 ? 2 : votes >= 3 ? 3 : votes ? 4 : 5;
   const row = totals.get(entry.id);
   if (!row) return initial;

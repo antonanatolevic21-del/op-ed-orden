@@ -1,5 +1,6 @@
-import { difficulty, levels, statistics, weekInfo } from './weekly-quiz.js';
-import { animeLinks, linksReady, popularity } from './anime-links.js';
+import { attachMatcher } from './anime-match.js?v=1';
+import { difficulty, levels, statistics, weekInfo } from './weekly-quiz.js?v=2';
+import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
   import { adminUids } from './firebase-config.js';
   import { renderProfileAppearance, profileImage } from './profile-appearance.js?v=20261225-profile-banner';
   import { downloadTierImage } from './tier-image-export.js?v=4';
@@ -1338,6 +1339,8 @@ import { animeLinks, linksReady, popularity } from './anime-links.js';
       return {
         id: row.id,
         title: row.title || '',
+        animeRefs: row.animeRefs,
+        quizDifficulty: row.quizDifficulty,
         alternativeTitles: cleanAliasList(row.alternativeTitles || row.altTitles || row.aliases || row.alternativeNames || row.altNames || []),
         type: row.type === 'ED' ? 'ED' : 'OP',
         year: row.year === null || row.year === undefined || row.year === '' ? null : Number(row.year),
@@ -9231,6 +9234,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js';
       if (event.target === imageMigrationModal || event.target.closest('[data-image-migration-close]')) closeImageMigrationModal();
     });
 
+    const matchAnime = attachMatcher();
     $('#oc-add-btn').addEventListener('click', async () => {
       if (!ensureCatalogAdmin()) return;
       if (!ensureNickname()) return;
@@ -9269,9 +9273,21 @@ import { animeLinks, linksReady, popularity } from './anime-links.js';
         return;
       }
 
+      const button = $('#oc-add-btn');
+      if (button.disabled) return;
+      button.disabled = true;
       try {
+        const animeRefs = await matchAnime();
+        const quizDifficulty = Number($('#oc-add-difficulty').value);
+        if (title !== $('#oc-add-title').value.trim() || yearRaw !== $('#oc-add-year').value.trim()
+            || JSON.stringify(alternativeTitles) !== JSON.stringify(alternativeTitlesForSave(title, $('#oc-add-alt-titles').value))) {
+          setStatus('Данные изменились во время поиска. Проверь их и нажми «Добавить» ещё раз.', true);
+          return;
+        }
         const createdRef = await window.OPED_DB.addOpening({
           title,
+          quizDifficulty,
+          animeRefs,
           type,
           year,
           season,
@@ -9306,6 +9322,8 @@ import { animeLinks, linksReady, popularity } from './anime-links.js';
             control.dispatchEvent(new Event('input', { bubbles: true }));
           }
         };
+        resetAddControl('oc-add-difficulty', '0');
+        resetAddControl('oc-add-no-match', '', false);
         resetAddControl('oc-add-title', '');
         resetAddControl('oc-add-type', 'OP');
         resetAddControl('oc-add-year', '');
@@ -9353,6 +9371,8 @@ import { animeLinks, linksReady, popularity } from './anime-links.js';
         console.error(err);
         const message = err && err.message ? err.message : 'неизвестная ошибка';
         setStatus('Не удалось добавить трек: ' + message, true);
+      } finally {
+        button.disabled = false;
       }
     });
 
