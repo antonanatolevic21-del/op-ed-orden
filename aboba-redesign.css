@@ -256,6 +256,21 @@
   border: solid transparent; border-width: 7px 0 7px 11px; border-left-color: #ff88ad;
 }
 
+#oc-opening-modal [data-track-type="OP"] { --op-accent: #70d5ff; }
+#oc-opening-modal [data-track-type="OP"] .oc-card-track-type {
+  color: var(--op-accent); border-color: #326482; background: #152c40;
+}
+#oc-opening-modal [data-track-type="OP"] .oc-opening-score-strip .oc-detail-box:first-child .oc-detail-value {
+  color: var(--op-accent);
+}
+#oc-opening-modal [data-track-type="OP"] .oc-opening-content .oc-video-cover::before {
+  border-left-color: var(--op-accent);
+}
+#oc-opening-modal [data-track-type="OP"] .oc-opening-content .oc-video-cover::after {
+  border-color: var(--op-accent); background: #081b30de;
+}
+#oc-opening-modal [data-track-type="OP"] .oc-opening-content .oc-video-cover:hover::after { background: #114069e8; }
+
 #oc-stats-panel .oc-stats-head { background: var(--profile-panel); border-color: var(--profile-edge); }
 #oc-general-stats { margin-bottom: 24px; }
 

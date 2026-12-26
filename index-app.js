@@ -7982,7 +7982,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       const queuedForLater = rateLaterIdsFor().includes(String(entry.id));
       const ratingCriteria = detailedRatingMarkup(entry, 'oc-card', mySongScore, myVisualScore);
       openingModal.classList.remove('hidden');
-      openingModal.innerHTML = `<div class="oc-eval-modal oc-opening-detail-modal" data-entry-id="${escapeHtml(entry.id)}">
+      openingModal.innerHTML = `<div class="oc-eval-modal oc-opening-detail-modal" data-track-type="${entry.type === 'ED' ? 'ED' : 'OP'}" data-entry-id="${escapeHtml(entry.id)}">
         <div class="oc-opening-body">
           <div class="oc-opening-content">
             ${imageHtml}

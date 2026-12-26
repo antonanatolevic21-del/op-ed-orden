@@ -239,3 +239,4 @@ document.addEventListener('input', event => {
 const observer = new MutationObserver(() => scheduleEnhance());
 observer.observe(document.body, { childList:true, subtree:true, characterData:true });
 window.setInterval(() => { if (isAdminUi()) scheduleEnhance(0); }, 2500);
+export { loadProfiles };

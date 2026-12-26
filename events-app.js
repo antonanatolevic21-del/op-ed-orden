@@ -23,6 +23,8 @@
     import { normalizeCoverPosition, coverPositionAttribute } from './track-cover-position.js?v=1';
     import { readGameActivity, saveGameActivity, clearGameActivity, isResumableRoom } from './resume-activity.js?v=2';
 
+    import { mountEndingFinal, completeBallot } from './ending-final.js?v=1';
+
     const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
     if (appCheckSiteKey) {
       initializeAppCheck(app, {
@@ -1168,10 +1170,11 @@
       const homeLink = document.querySelector('#ev-back-home');
       if (homeLink) homeLink.style.display = hasAccess() ? 'inline-flex' : 'none';
       const tabs = document.querySelector('.ev-tabs');
-      if (tabs) tabs.classList.toggle('guest-mode', isGuest());
+      const showFinal = activeMode === 'endingrating' && seasonDocs.get(endingPeriodKey('final'))?.participantBindings?.some(p => p.authUid === personalEventUid());
+      if (tabs) tabs.classList.toggle('guest-mode', isGuest() && !showFinal);
       const modeSwitch = document.querySelector('.ev-mode-switch');
       if (modeSwitch) modeSwitch.style.gridTemplateColumns = '';
-      document.querySelectorAll('.ev-tab').forEach(btn => { btn.style.display = isGuest() ? 'none' : ''; });
+      document.querySelectorAll('.ev-tab').forEach(btn => { btn.style.display = isGuest() && !(showFinal && ['first', 'final'].includes(btn.dataset.stage)) ? 'none' : ''; });
       document.querySelectorAll('.ev-mode-tab').forEach(btn => {
         const allowed = canAccessMode(btn.dataset.mode);
         btn.style.display = allowed ? '' : 'none';
@@ -4931,8 +4934,77 @@
       });
     }
 
+    async function renderAnnualEndingFinal() {
+      const key = endingPeriodKey('final');
+      const state = seasonDocs.get(key);
+      const admin = isAdmin();
+      const uid = personalEventUid();
+      const candidates = [...new Set(['h1', 'h2'].flatMap(period => endingPeriodState(period).semifinalOpeningIds))]
+        .filter(id => openingsById.get(id)?.type === 'ED');
+      const root = document.createElement('div');
+      appEl.replaceChildren(root);
+      root.textContent = 'Загрузка финала…';
+      const profiles = admin ? await (await import('./events-admin-participants.js?v=ed-final1')).loadProfiles() : new Map();
+      if (!root.isConnected) return;
+      const people = [...profiles.values()].filter(row => row.authUid).map(row => row.nickname || row.nicknameKey || row.id)
+        .sort(compareNatural);
+      mountEndingFinal({ root, state, candidates, people, uid, admin, votes: eventRatings, tracks: openingsById,
+        identity: renderEventTrackIdentity, escape: escapeHtml, year: CURRENT_EVENT_YEAR, key,
+        async configure(ids, chosen, closed) {
+          if (!isAdmin() || !ids.length) throw Error('Для открытия финала выбери финалистов.');
+          const ref = doc(db, 'eventSeasons', key);
+          if (closed) {
+            await setDoc(ref, { closed: true, updatedAt: serverTimestamp() }, { merge: true });
+            return;
+          }
+          const bindings = new Map();
+          for (const name of chosen) {
+            const nicknameKey = normalizeNickname(name);
+            const profile = profiles.get(nicknameKey);
+            if (!profile?.authUid) throw Error('Нет привязанного аккаунта у ' + name + '. Проверь ник или обнови страницу.');
+            bindings.set(profile.authUid, { nickname: profile.nickname || name, nicknameKey, authUid: profile.authUid });
+          }
+          const participantBindings = [...bindings.values()];
+          if (!participantBindings.length) throw Error('Отметь хотя бы одного участника.');
+          await setDoc(ref, { eventKind: 'ending-year', type: 'ED', period: 'final', year: CURRENT_EVENT_YEAR,
+            closed: false, selectedOpeningIds: ids, participantBindings,
+            allowedNicknames: participantBindings.map(row => row.nickname), updatedAt: serverTimestamp()
+          }, { merge: true });
+        },
+        async submit(ballot) {
+          if (!uid || uid !== personalEventUid()) throw Error('Войди в свой аккаунт.');
+          await runTransaction(db, async tx => {
+            const live = (await tx.get(doc(db, 'eventSeasons', key))).data();
+            const person = live?.participantBindings?.find(p => p.authUid === uid);
+            if (!person || live.closed || !completeBallot(live.selectedOpeningIds, ballot)) {
+              throw Error('Проверь приглашение и состав финала.');
+            }
+            tx.set(doc(db, 'eventRatings', key + '__' + uid), {
+              ...ballot, ownerUid: uid, nickname: person.nickname, nicknameKey: person.nicknameKey,
+              eventKind: 'ending-year', stage: 'final', period: 'final', seasonKey: key,
+              year: CURRENT_EVENT_YEAR, updatedAt: serverTimestamp()
+            });
+          });
+        }
+      });
+    }
+
     function renderEndingYearEvent() {
-      if (isGuest()) { renderGuestStage(); return; }
+      const invited = seasonDocs.get(endingPeriodKey('final'))?.participantBindings?.some(p => p.authUid === personalEventUid());
+      if (activeStage === 'final' && (isAdmin() || invited)) {
+        void renderAnnualEndingFinal().catch(error => {
+          console.error(error);
+          if (activeMode === 'endingrating' && activeStage === 'final') appEl.textContent = 'Не удалось открыть финал. Обнови страницу.';
+        });
+        return;
+      }
+      if (isGuest()) {
+        if (invited && !findGuestEndingStates().length) {
+          appEl.innerHTML = '<section class="ev-panel-head"><h2>Ты приглашён в финал эндингов года</h2><button class="ev-btn-main" data-enter-final>Перейти в финал</button></section>';
+          appEl.querySelector('[data-enter-final]').onclick = () => { activeStage = 'final'; render(); };
+        } else renderGuestStage();
+        return;
+      }
       const state = endingPeriodState();
       appEl.innerHTML = `<section class="ev-panel-head"><div><div class="ev-section-label">${escapeHtml(STAGE_LABEL[activeStage])}</div>
         <h2>${CURRENT_EVENT_YEAR} · ${activeStage === 'basket' ? 'отбор ED для полугодия' : 'отбор эндингов по полугодиям'}</h2>
@@ -8699,6 +8771,8 @@
       return [...seasonDocs.values()].filter(row => {
         if (activeMode === 'endingrating') {
           if (!String(row.id).startsWith(`ending_${CURRENT_EVENT_YEAR}_`)) return false;
+          if (row.id === endingPeriodKey('final')) return activeStage === 'final' &&
+            (isAdmin() || row.participantBindings?.some(p => p.authUid === personalEventUid()));
           if (!isGuest()) return true;
           if (String(row.id) === endingPeriodKey('h1') && CURRENT_EVENT_YEAR === 2026) return false;
           return !row.closed && Boolean(getGuestNicknameForSeason(row)) &&
@@ -8720,14 +8794,15 @@
       if (rating) {
         if (LOCAL_EVENTS_MODE) loadLocalEventData();
         else {
-          const seasonIds = [...SEASONS.map(seasonKey), SEMIFINAL_META_KEY, ...['h1','h2'].map(endingPeriodKey)];
+          const seasonIds = [...SEASONS.map(seasonKey), SEMIFINAL_META_KEY, ...['h1','h2','final'].map(endingPeriodKey)];
           use('seasons', 'year', current => watchEventIds('eventSeasons', documentId(), seasonIds, rows => {
             seasonDocs = new Map(rows.map(row => [row.id, row]));
             syncEventData();
             scheduleFirebaseRender('other');
           }, current));
           const states = neededEventSeasons();
-          const keys = states.map(row => row.id).sort();
+          const annual = activeMode === 'endingrating' && activeStage === 'final' && states.some(row => row.id === endingPeriodKey('final'));
+          const keys = states.filter(row => !annual || row.id === endingPeriodKey('final')).map(row => row.id).sort();
           const ids = [...new Set(states.flatMap(row => [...(row.selectedOpeningIds || []), ...(row.semifinalOpeningIds || [])]).map(String))].sort();
           const catalogSignature = isAdmin() && activeStage === 'basket' ? 'current-year' : JSON.stringify(ids);
           use('catalog', catalogSignature, current => {
@@ -8735,7 +8810,9 @@
               ? watchEventCatalogYear(CURRENT_EVENT_YEAR, current)
               : watchEventIds('openings', documentId(), ids, rows => applyOpeningRows(rows), current);
           });
-          use('event-ratings', JSON.stringify(keys), current => watchEventIds('eventRatings', 'seasonKey', keys, rows => {
+          const ownFinal = annual && !isAdmin();
+          const voteKeys = ownFinal ? [endingPeriodKey('final') + '__' + personalEventUid()] : keys;
+          use('event-ratings', JSON.stringify(voteKeys), current => watchEventIds('eventRatings', ownFinal ? documentId() : 'seasonKey', voteKeys, rows => {
             eventRatings = rows; scheduleFirebaseRender('other');
           }, current));
           use('alt-links', JSON.stringify(ids), current => watchEventIds('eventAltLinks', documentId(), ids, rows => {

@@ -1,0 +1,27 @@
+.ed-final { max-width: 1050px; margin: auto; overflow-wrap: anywhere; }
+.ed-box, .ed-rank { background: #191425; border: 1px solid #42354f; border-radius: 16px; padding: clamp(12px,2vw,24px); margin: 14px 0; }
+.ed-box h3 { margin: 8px 0 14px; }
+.ed-box p, .ed-box li { color: #d3c7e4; line-height: 1.5; margin: 8px 0; white-space: pre-wrap; }
+.ed-box summary { cursor:pointer; padding:10px 0; color:#60ddd7; }
+.ed-people { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(160px,100%),1fr)); gap: 7px; }
+.ed-people label { background:#271d35; border-radius:9px; padding:10px; cursor:pointer; }
+.ed-people label:has(:checked) { background:#174142; color:#8dfff5; }
+.ed-people input { accent-color:#52e0cc; }
+.ed-rank { display:grid; background:#231b32; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:center; }
+.ed-track { display:grid; grid-template-columns:34px 96px minmax(0,1fr); align-items:center; gap:12px; }
+.ed-track .oc-season-thumb { width:100%; aspect-ratio:16/9; overflow:hidden; border-radius:8px; }
+.ed-track img { width:100%; height:100%; object-fit:cover; }
+.ed-rank textarea, .ed-rank select, .ed-extra { background:#120e1c; border:1px solid #554564; border-radius:10px; padding:11px; color:#faf6ff; font:inherit; }
+.ed-extra { width:100%; margin-top:12px; }
+.ed-rank textarea { grid-column:1/-1; width:100%; resize:vertical; }
+.ed-controls,.ed-submit { display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:space-between; }
+.ed-grip { cursor:grab; font-size:26px; padding:6px 12px; color:#cab8de; background:#352a47; border-radius:8px; touch-action:none; user-select:none; }
+.ed-moving { opacity:.55; }
+.ed-target { outline:2px solid #54e6d9; }
+.ed-submit { position:sticky; bottom:0; background:#191425f5; padding:12px 0; color:#7beadf; }
+@media(max-width:670px) {
+  .ed-rank { grid-template-columns:minmax(0,1fr); }
+  .ed-track { grid-template-columns:24px 64px minmax(0,1fr); gap:8px; }
+  .ed-track .oc-name { font-size:14px; }
+  .ed-box textarea, .ed-box select, .ed-extra { font-size:16px; }
+}

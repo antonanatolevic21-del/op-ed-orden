@@ -97,6 +97,10 @@ function bindingRows(row) {
 
 function participantMatch(row, profile) {
   if (!row || row.closed || Number(row.year || CURRENT_EVENT_YEAR) !== CURRENT_EVENT_YEAR) return null;
+  if (row.period === 'final' && row.eventKind === 'ending-year') {
+    const invited = bindingRows(row).find(person => person.authUid && person.authUid === profile.authUid);
+    return invited ? { ...row, nickname: invited.nickname } : null;
+  }
   const ending = row.eventKind === 'ending-year' || String(row.id || '').startsWith('ending_');
   if (ending && CURRENT_EVENT_YEAR === 2026 && (row.period === 'h1' || String(row.id).endsWith('_h1'))) return null;
   const key = normalizeNickname(profile.nicknameKey || profile.nickname);
@@ -170,7 +174,7 @@ async function loadFull(mode = '', profile = null, seasons = null) {
   window.__OC_EVENTS_LIGHT_PARTICIPANT__ = false;
   window.OC_EVENTS_INITIAL_MODE = mode;
   prepareRegisteredFullAccess(auth.currentUser, profile);
-  await import('./events-app.js?v=direct-2');
+  await import('./events-app.js?v=ed-final1');
   if (mode) void clickRequestedMode(mode);
 
   if (seasons?.length) return;
