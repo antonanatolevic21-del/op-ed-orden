@@ -153,3 +153,45 @@ test('quota fallback keeps only public vote fields, limits retries and isolates 
   await assert.rejects(load('unknown'), /429/);
   assert.equal(requests, 2);
 });
+
+test('card avatars use local profiles during a quota failure and share the online refresh', async () => {
+  const script = source('firebase-app.js');
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  let networkReads = 0, backoff = 0, complete;
+  const context = vm.createContext({
+    db:{}, doc:(_,collection,key)=>key, normalizeNickname:key=>key.toLowerCase(), console,
+    localStorage:{getItem:()=>String(backoff)},
+    getDocFromCache:async key=>{
+      if (key === 'unknown') throw Error('missing');
+      return {data:()=>({avatar:'🙂',avatarImage:'cached',authUid:'private',bio:'private'})};
+    },
+    getDoc:()=>{ networkReads++; return new Promise(resolve=>{complete=resolve;}); }
+  });
+  vm.runInContext(script.slice(script.indexOf('    const voterProfiles = new Map();'), script.indexOf('    function watchOpeningVotes(')), context);
+  const seen = [];
+  const receive = result => seen.push(JSON.parse(JSON.stringify(result)));
+  context.loadVoterProfiles(['Member','unknown'],receive,{cacheOnly:true});
+  await tick();
+  assert.deepEqual(seen.at(-1),[{id:'member',avatar:'🙂',avatarImage:'cached'}]);
+  backoff = Date.now()+60000;
+  context.loadVoterProfiles(['Member'],receive);
+  await tick();
+  assert.equal(networkReads,0);
+  backoff = 0;
+  context.loadVoterProfiles(['Member','member'],receive);
+  context.loadVoterProfiles(['member'],receive);
+  await tick();
+  assert.equal(networkReads,1);
+  complete({data:()=>({avatarImage:'updated'})});
+  await tick();
+  assert.equal(seen.at(-1)[0].avatarImage,'updated');
+  context.loadVoterProfiles(['Member'],receive,{cacheOnly:true});
+  await tick();
+  assert.equal(seen.at(-1)[0].avatarImage,'updated');
+  assert.equal(networkReads,1);
+  const before = seen.length;
+  const cancel = context.loadVoterProfiles(['other'],receive);
+  cancel(); await tick();
+  assert.equal(seen.length,before);
+  assert.equal(networkReads,1);
+});

@@ -508,20 +508,54 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
     }
 
     const voterProfiles = new Map();
-    function loadVoterProfiles(names, callback) {
+    function loadVoterProfiles(names, callback, { cacheOnly = false } = {}) {
       let active = true;
-      const profiles = names.map(name => {
-        const key = normalizeNickname(name);
-        const cached = voterProfiles.get(key);
-        if (cached?.expires > Date.now()) return cached.promise;
-        const promise = getDoc(doc(db, 'userProfiles', key)).then(snapshot => {
-          const data = snapshot.data() || {};
-          return { id: key, avatar: data.avatar, avatarImage: data.avatarImage };
-        }).catch(() => { voterProfiles.delete(key); return { id: key }; });
-        voterProfiles.set(key, { expires: Date.now() + 300000, promise });
-        return promise;
-      });
-      void Promise.all(profiles).then(rows => { if (active) callback(rows); });
+      const keys = [...new Set(names.map(normalizeNickname).filter(Boolean))];
+      const rows = new Map();
+      try {
+        if (Number(localStorage.getItem('oc-votes-retry-after')) > Date.now()) cacheOnly = true;
+      } catch (_) {}
+      const avatar = (id, snapshot) => {
+        const data = snapshot.data();
+        return data && { id, avatar: data.avatar, avatarImage: data.avatarImage };
+      };
+      const load = async () => {
+        // Firestore keeps profiles previously viewed on this device in IndexedDB.
+        // Look there before waiting for a network request or an SDK retry.
+        await Promise.all(keys.map(async key => {
+          const saved = voterProfiles.get(key)?.row;
+          if (saved) { rows.set(key, saved); return; }
+          try {
+            const row = avatar(key, await getDocFromCache(doc(db, 'userProfiles', key)));
+            if (row) rows.set(key, row);
+          } catch (_) { /* This device has not seen the profile yet. */ }
+        }));
+        if (!active) return;
+        if (rows.size) callback([...rows.values()]);
+        if (cacheOnly || !active) return;
+
+        const refresh = keys.filter(key => !(voterProfiles.get(key)?.expires > Date.now()));
+        await Promise.all(refresh.map(async key => {
+          let item = voterProfiles.get(key);
+          if (!item?.pending) {
+            item = { row: rows.get(key) };
+            voterProfiles.set(key, item);
+            item.pending = getDoc(doc(db, 'userProfiles', key)).then(snapshot => {
+              item.row = avatar(key, snapshot);
+              item.expires = Date.now() + 300000;
+            }).catch(() => { /* Keep the last known avatar when offline. */ })
+              .finally(() => { item.pending = null; });
+          }
+          await item.pending;
+          if (!active) return;
+          const previous = rows.get(key);
+          if (previous?.avatar === item.row?.avatar && previous?.avatarImage === item.row?.avatarImage) return;
+          if (item.row) rows.set(key, item.row);
+          else rows.delete(key);
+          callback([...rows.values()]);
+        }));
+      };
+      void load().catch(error => console.warn('Voter avatars unavailable', error));
       return () => { active = false; };
     }
 

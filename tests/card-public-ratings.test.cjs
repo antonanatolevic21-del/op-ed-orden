@@ -143,7 +143,25 @@ assert(abandoned.stopped);
 abandoned.emit(true); assert.equal(listeners.length,2);
 observer.emit(true); observer.emit(true);
 assert(observer.stopped); assert.equal(listeners.length,3); assert.equal(listeners[2].id,'visible');
+const savedStrip = strip.innerHTML;
+let offlineProfiles;
+context.dailyProfileFor = key => key === 'me' ? {id:key,avatarImage:'data:image/webp;base64,OWN='} : null;
+context.window.OPED_DB.loadVoterProfiles = (keys,cb,options) => {
+  offlineProfiles = {keys:Array.from(keys),cb,options};
+  return () => {offlineProfiles.stopped=true;};
+};
+listeners[2].cb(votes.slice(0,2),{cached:true,partial:true});
+assert.equal(offlineProfiles.options.cacheOnly, true);
+assert.deepEqual(offlineProfiles.keys,['other_account']);
+assert(list.innerHTML.includes('data:image/webp;base64,OWN='));
+assert(list.innerHTML.includes('🐱'));
+offlineProfiles.cb([{id:'other_account',avatarImage:'data:image/webp;base64,CACHED='}]);
+assert(list.innerHTML.includes('data:image/webp;base64,CACHED='));
+assert.doesNotMatch(list.innerHTML,/Из памяти браузера|возможны пропуски/);
+assert.equal(strip.innerHTML,savedStrip,'partial votes must not overwrite aggregate averages');
+assert.equal(count.textContent,3,'partial votes must not replace the published count');
 context.stopCardRatings(); hidden = true; assert.equal(cancelled,3);
+assert(offlineProfiles.stopped);
 
 let storedRow = { score: 8, songScore: 7, comment: 'Public before hiding', updatedAt: 123 };
 let denyWrite = false, missingCache = false, directWrites = 0, remoteReads = 0, rejectQueueCleanup = false;

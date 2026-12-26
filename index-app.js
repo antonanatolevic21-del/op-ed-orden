@@ -7741,7 +7741,8 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       const votes = Object.entries(entry.scores || {}).sort((a,b) => Number(b[1]) - Number(a[1]));
       return votes.length ? votes.map(([voter, value], index) => {
         const identity = voterIdentities.get(voter);
-        const profile = voterProfiles.get(identity?.key || manualUserSafeKey(voter)) || dailyProfileFor(voter);
+        const key = identity?.key || manualUserSafeKey(voter);
+        const profile = dailyProfileFor(key) || voterProfiles.get(key) || dailyProfileFor(voter);
         const image = profileImage(profile?.avatarImage);
         const emoji = [profile?.avatar, identity?.avatar, avatarFor(voter)]
           .map(item => String(item || '').trim()).find(Boolean) || '🙂';
@@ -7955,11 +7956,10 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       let voterProfiles = new Map();
       let voterIdentities = new Map();
       let publicEntry = null;
-      let cachedVotes = false;
       const renderVotes = () => {
-        if (current() && votes && publicEntry) votes.innerHTML = (cachedVotes
-          ? '<span class="oc-chip">Из памяти браузера · возможны пропуски</span>' : '')
-          + cardVotesMarkup(publicEntry, detailSettings, voterProfiles, voterIdentities);
+        if (current() && votes && publicEntry) {
+          votes.innerHTML = cardVotesMarkup(publicEntry, detailSettings, voterProfiles, voterIdentities);
+        }
       };
       let stopRatings = null;
       let observer = null;
@@ -7968,7 +7968,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         observer?.disconnect();
         stopRatings = db.watchOpeningVotes(entry.id, (rows, info) => {
           if (!current()) return;
-          cachedVotes = Boolean(info?.cached);
+          const cachedVotes = Boolean(info?.cached);
           publicEntry = { ...entry, scores: Object.create(null), songScores: Object.create(null), visualScores: Object.create(null) };
           voterIdentities = new Map();
           rows.forEach(row => {
@@ -7985,24 +7985,28 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
               });
             }
           });
-          if (cachedVotes) { renderVotes(); return; }
-          const count = openingModal.querySelector('[data-opening-rating-count]');
-          if (count) count.textContent = ratingCount(publicEntry.scores);
-          const strip = openingModal.querySelector('.oc-opening-score-strip .oc-detail-grid');
-          if (strip) strip.innerHTML = cardScoreRowsMarkup(publicEntry, detailSettings);
+          // An offline ballot can be incomplete. Keep the published totals, but
+          // resolve avatars for the visible voters from local profiles as usual.
+          if (!cachedVotes) {
+            const count = openingModal.querySelector('[data-opening-rating-count]');
+            if (count) count.textContent = ratingCount(publicEntry.scores);
+            const strip = openingModal.querySelector('.oc-opening-score-strip .oc-detail-grid');
+            if (strip) strip.innerHTML = cardScoreRowsMarkup(publicEntry, detailSettings);
+          }
 
           const keys = [...new Set([...voterIdentities.values()].map(voter => voter.key).filter(Boolean))].sort();
-          const signature = JSON.stringify(keys);
+          const missing = keys.filter(key => !dailyProfileFor(key));
+          const signature = JSON.stringify([cachedVotes, missing]);
           if (signature !== voterKeys) {
             stopVoterProfiles?.();
             voterKeys = signature;
-            voterProfiles = new Map(keys.filter(key => voterProfiles.has(key)).map(key => [key, voterProfiles.get(key)]));
-            const getProfiles = db.loadVoterProfiles || db.watchUserProfilesForUsers;
-            stopVoterProfiles = keys.length ? getProfiles?.(keys, profiles => {
+            voterProfiles = new Map(missing.filter(key => voterProfiles.has(key)).map(key => [key, voterProfiles.get(key)]));
+            const getProfiles = db.loadVoterProfiles || (!cachedVotes && db.watchUserProfilesForUsers);
+            stopVoterProfiles = missing.length && getProfiles ? getProfiles(missing, profiles => {
               if (!current() || signature !== voterKeys) return;
               voterProfiles = new Map(profiles.map(profile => [manualUserSafeKey(profile.id || profile.nicknameKey || profile.nickname), profile]));
               renderVotes();
-            }) : null;
+            }, { cacheOnly: cachedVotes }) : null;
           }
           renderVotes();
         }, error => {
