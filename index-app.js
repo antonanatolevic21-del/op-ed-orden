@@ -2145,17 +2145,14 @@
       return '';
     }
 
-    function renderOpeningVideoBlock(entry, { showBackdrop = false } = {}) {
+    function renderOpeningVideoBlock(entry) {
       const source = entry.image || entry.fallbackImage;
       const imageSource = escapeHtml(normalizeUrl(source || ''));
       const fallbackSource = escapeHtml(normalizeUrl(entry.fallbackImage || ''));
-      const backdrop = source && showBackdrop
-        ? `<img class="oc-opening-preview-backdrop" alt="" aria-hidden="true" loading="lazy" decoding="async" src="${imageSource}" data-fallback="${fallbackSource}">`
-        : '';
       const imageInner = source
         ? `<img class="oc-track-image"${coverPositionAttribute(entry)} loading="lazy" decoding="async" src="${imageSource}" data-fallback="${fallbackSource}" alt="${escapeHtml(entry.title)}">`
         : escapeHtml(entry.type || 'OP');
-      const imageBlock = `<div class="oc-eval-image oc-opening-plain-image">${backdrop}${imageInner}</div>`;
+      const imageBlock = `<div class="oc-eval-image oc-opening-plain-image">${imageInner}</div>`;
       const href = safeExternalUrl(entry.link);
       if (!href) return imageBlock;
       const directType = getDirectVideoType(href);
@@ -7611,15 +7608,49 @@
 
     function cardVotesMarkup(entry, detailSettings, voterProfiles = new Map(), voterIdentities = new Map()) {
       const votes = Object.entries(entry.scores || {}).sort((a,b) => Number(b[1]) - Number(a[1]));
-      const voteAvatar = voter => {
+      return votes.length ? votes.map(([voter, value], index) => {
         const identity = voterIdentities.get(voter);
         const profile = voterProfiles.get(identity?.key || manualUserSafeKey(voter)) || dailyProfileFor(voter);
         const image = profileImage(profile?.avatarImage);
-        const emoji = profile?.avatar || identity?.avatar || avatarFor(voter);
-        return image ? `<img class="oc-vote-avatar" src="${escapeHtml(image)}" alt="" loading="lazy" decoding="async">`
-          : `<span class="oc-vote-avatar" aria-hidden="true">${escapeHtml(emoji)}</span>`;
-      };
-      return votes.length ? votes.map(([voter, val]) => `<span class="oc-chip${voter === myName ? ' mine' : ''}">${voteAvatar(voter)} ${escapeHtml(voter)}: ${formatScore(val)}${detailSettings.enabled && songScoreFor(entry, voter) !== null ? ' · ' + escapeHtml(detailSettings.songLabel.toLowerCase()) + ' ' + formatScore(songScoreFor(entry, voter)) : ''}${detailSettings.enabled && visualScoreFor(entry, voter) !== null ? ' · ' + escapeHtml(detailSettings.visualLabel.toLowerCase()) + ' ' + formatScore(visualScoreFor(entry, voter)) : ''}</span>`).join('') : '<span class="oc-chip">оценок пока нет</span>';
+        const emoji = [profile?.avatar, identity?.avatar, avatarFor(voter)]
+          .map(item => String(item || '').trim()).find(Boolean) || '🙂';
+        const avatar = `<span class="oc-vote-avatar" aria-hidden="true">${escapeHtml(emoji)}${image
+          ? `<img src="${escapeHtml(image)}" alt="" decoding="async">` : ''}</span>`;
+        const name = escapeHtml(voter);
+        const score = formatScore(value);
+        const content = `${avatar}<span class="oc-vote-name" title="${name}">${name}</span><strong>${score}</strong>`;
+        const chipClass = `oc-chip${voter === myName ? ' mine' : ''}`;
+        const parts = [
+          [detailSettings.songLabel || 'Песня', songScoreFor(entry, voter)],
+          [detailSettings.visualLabel || 'Визуал', visualScoreFor(entry, voter)]
+        ].filter(([, part]) => part !== null);
+        if (!parts.length) return `<span class="${chipClass}">${content}</span>`;
+        const id = `oc-card-score-details-${index}`;
+        const breakdown = [['Общая оценка', value], ...parts].map(([label, part]) =>
+          `<div><dt>${escapeHtml(label)}</dt><dd>${formatScore(part)}</dd></div>`).join('');
+        return `<button class="${chipClass}" type="button" popovertarget="${id}" aria-label="${name}, общая оценка ${score}. Подробности оценки">${content}<span class="oc-card-chevron" aria-hidden="true"></span></button>
+          <div class="oc-card-popover oc-vote-score-details" id="${id}" popover="auto"><strong>${name}</strong><dl>${breakdown}</dl></div>`;
+      }).join('') : '<span class="oc-chip">Оценок пока нет</span>';
+    }
+
+    function positionCardPopover(panel) {
+      if (!panel.matches(':popover-open')) return;
+      const trigger = openingModal.querySelector(`[popovertarget="${panel.id}"]`);
+      if (!trigger) return;
+      const anchor = trigger.getBoundingClientRect();
+      const card = panel.closest('.oc-opening-detail-modal').getBoundingClientRect();
+      const region = trigger.closest('.oc-votes, .oc-opening-body').getBoundingClientRect();
+      if (anchor.bottom <= Math.max(card.top, region.top) || anchor.top >= Math.min(card.bottom, region.bottom)) {
+        panel.hidePopover();
+        return;
+      }
+      const gap = 8;
+      const left = Math.max(gap, Math.min(anchor.left, document.documentElement.clientWidth - panel.offsetWidth - gap));
+      const above = anchor.top - panel.offsetHeight - gap;
+      const below = anchor.bottom + gap;
+      const top = above >= gap ? above : Math.max(gap, Math.min(below, window.innerHeight - panel.offsetHeight - gap));
+      panel.style.left = `${left}px`;
+      panel.style.top = `${top}px`;
     }
 
     function cardCommentRows(entry, rows) {
@@ -7863,8 +7894,8 @@
         <div class="oc-detail-box"><div class="oc-detail-label">альт. названия</div><div class="oc-detail-value">${escapeHtml((entry.alternativeTitles || []).filter(Boolean).join(', ') || '—')}</div></div>
         <div class="oc-detail-box"><div class="oc-detail-label">Общих оценок</div><div class="oc-detail-value" data-opening-rating-count>${ratingCount(entry.scores)}</div></div>
       `;
-      const imageHtml = renderOpeningVideoBlock(entry, { showBackdrop: true });
-      const progressText = [entry.type, [SEASON_LABEL[entry.season]?.toLowerCase(), entry.year].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+      const imageHtml = renderOpeningVideoBlock(entry);
+      const seasonText = [SEASON_LABEL[entry.season], entry.year].filter(Boolean).join(' ');
       const bounds = openingModalInputBounds();
       const myPublicScore = scoreFor(entry, myName);
       const mySongScore = songScoreFor(entry, myName);
@@ -7883,16 +7914,17 @@
             <div class="oc-eval-top">
               <div class="oc-opening-title-block">
                 <h2 class="oc-eval-title" id="oc-card-title">${escapeHtml(entry.title)}</h2>
-                <div class="oc-eval-progress">${escapeHtml(progressText)}</div>
+                <div class="oc-eval-progress"><span class="oc-card-track-type">${escapeHtml(entry.type || 'OP')}</span>${escapeHtml(seasonText)}</div>
               </div>
-              <button type="button" class="oc-eval-close" data-modal-close="1">Закрыть</button>
-            </div>
-            <div class="oc-opening-info-panel">
-              <div class="oc-detail-grid">${detailRows}</div>
-              ${entry.notes ? `<div class="oc-notes">${escapeHtml(entry.notes)}</div>` : ''}
+              <button type="button" class="oc-card-info-button" popovertarget="oc-card-track-info">О треке<span class="oc-card-chevron" aria-hidden="true"></span></button>
+              <div class="oc-card-popover oc-opening-info-panel" id="oc-card-track-info" popover="auto">
+                <div class="oc-detail-grid">${detailRows}</div>
+                ${entry.notes ? `<div class="oc-notes">${escapeHtml(entry.notes)}</div>` : ''}
+              </div>
             </div>
           </div>
           <div class="oc-opening-sidebar">
+            <button type="button" class="oc-eval-close" data-modal-close="1" aria-label="Закрыть карточку">×</button>
             <div class="oc-opening-rate-panel">
               <div class="oc-opening-rate-heading">
                 <label for="oc-card-score">Твоя оценка</label>
@@ -7912,26 +7944,26 @@
               </div>
               <p class="oc-eval-progress" data-card-rating-status role="status" hidden></p>
             </div>
-            <section class="oc-opening-score-strip" aria-labelledby="oc-card-averages-title">
-              <h3 id="oc-card-averages-title">Средние оценки</h3>
-              <div class="oc-detail-grid">${scoreRows}</div>
-            </section>
           </div>
         </div>
         <div class="oc-opening-feedback">
-          <div class="oc-opening-user-votes" aria-label="Оценки пользователей">
+          <section class="oc-opening-score-strip" aria-label="Средние оценки">
+            <div class="oc-detail-grid">${scoreRows}</div>
+          </section>
+          <section class="oc-opening-user-votes" aria-labelledby="oc-card-votes-title">
+            <h3 id="oc-card-votes-title">Оценки пользователей</h3>
             <div class="oc-votes">${cardVotesMarkup(entry, detailSettings)}</div>
-          </div>
-          <details class="oc-opening-comments">
-            <summary>Комментарии пользователей<small data-comment-count></small></summary>
-            <div class="oc-opening-comment-list" data-comment-list tabindex="0" role="region" aria-label="Список комментариев"></div>
-            <nav class="oc-opening-comment-pages" aria-label="Страницы комментариев" data-comment-pages hidden>
-              <button type="button" class="oc-secondary-btn" data-comment-prev>Новее</button>
-              <span data-comment-page-label aria-live="polite"></span>
-              <button type="button" class="oc-secondary-btn" data-comment-next>Старее</button>
-            </nav>
-          </details>
+          </section>
         </div>
+        <details class="oc-opening-comments">
+          <summary><span>Комментарии пользователей<small data-comment-count></small></span><span class="oc-card-chevron" aria-hidden="true"></span></summary>
+          <div class="oc-opening-comment-list" data-comment-list tabindex="0" role="region" aria-label="Список комментариев"></div>
+          <nav class="oc-opening-comment-pages" aria-label="Страницы комментариев" data-comment-pages hidden>
+            <button type="button" class="oc-secondary-btn" data-comment-prev>Новее</button>
+            <span data-comment-page-label aria-live="polite"></span>
+            <button type="button" class="oc-secondary-btn" data-comment-next>Старее</button>
+          </nav>
+        </details>
       </div>`;
 
       startCardRatings(entry, detailSettings);
@@ -9471,6 +9503,18 @@
       openingModal.addEventListener('click', (e) => {
         if (e.target === openingModal || e.target.closest('[data-modal-close]')) closeCardModal();
       });
+      openingModal.addEventListener('beforetoggle', event => {
+        if (event.newState === 'open' && event.target.classList.contains('oc-card-popover')) {
+          requestAnimationFrame(() => positionCardPopover(event.target));
+        }
+      }, true);
+      openingModal.addEventListener('error', event => {
+        if (event.target.matches?.('.oc-vote-avatar img')) event.target.remove();
+      }, true);
+      openingModal.addEventListener('scroll', event => {
+        const panel = openingModal.querySelector('.oc-card-popover:popover-open');
+        if (panel && !panel.contains(event.target)) positionCardPopover(panel);
+      }, true);
     }
 
     document.querySelectorAll('[data-globaltop-type]').forEach(btn => {

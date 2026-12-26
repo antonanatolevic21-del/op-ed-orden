@@ -59,16 +59,24 @@ const app=source('index-app.js');
 vm.runInContext(app.slice(app.indexOf('    function cardScoreRowsMarkup('),app.indexOf('    function openCardModal(')),context);
 context.startCardRatings(entry,{enabled:true,songLabel:'Песня',visualLabel:'Визуал'});
 assert.equal(list.innerHTML.includes('Загружаем'),true);
-const votes = [{nickname:'Me',score:8,songScore:6},{nickname:'Other',nicknameKey:'other_account',avatar:'🐱',score:10,songScore:9},{nickname:'<Guest>',score:null}];
+const votes = [{nickname:'Me',score:8,songScore:6},{nickname:'Other',nicknameKey:'other_account',avatar:'🐱',score:10,songScore:9},{nickname:'Total only',score:7},{nickname:'<Guest>',score:null}];
 listeners[0].cb(votes);
-assert(list.innerHTML.includes('Other: 10')); assert(!list.innerHTML.includes('Guest')); assert(strip.innerHTML.includes('9'));
+assert.match(list.innerHTML, /Other<\/span><strong>10<\/strong>/);
+assert(!list.innerHTML.includes('Guest'));
+assert(strip.innerHTML.includes(`>${average({Me:8, Other:10, 'Total only':7})}<`));
 assert(list.innerHTML.includes('🐱'));
-assert.deepEqual(profileListeners[0].keys,['me','other_account']);
+assert(list.innerHTML.includes('🙂'));
+assert.equal((list.innerHTML.match(/popover="auto"/g) || []).length,2);
+assert.match(list.innerHTML, /<dt>Песня<\/dt><dd>9<\/dd>/);
+assert(!list.innerHTML.includes('<dt>Визуал</dt>'));
+assert.match(list.innerHTML, /Total only<\/span><strong>7<\/strong><\/span>/);
+assert.deepEqual(profileListeners[0].keys,['me','other_account','total only']);
 profileListeners[0].cb([{id:'other_account',avatarImage:'data:image/webp;base64,abc='}]);
 assert(list.innerHTML.includes('data:image/webp;base64,abc='));
+assert(list.innerHTML.includes('🐱'),'an image keeps the emoji as a fallback');
 listeners[0].cb(votes);
 assert.equal(profileListeners.length,1,'score updates do not resubscribe to the same profiles');
-assert.equal(count.textContent,2);
+assert.equal(count.textContent,3);
 assert.equal(input.value,'7.3'); assert.deepEqual(entry.scores,{Me:8});
 const older = Array.from({length:6}, (_, i) => ({
   nickname:`Reader${i}`, comment:`Review ${i}`, score:8, updatedAt:Date.UTC(2026, 11, 1 + i)
