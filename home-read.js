@@ -1,7 +1,7 @@
 // Set only together with the exact HTTPS connect-src in index.html and events.html.
 // Never accept a mirror URL from user input, query parameters or localStorage.
 (() => {
-  const origin = 'https://flawlessly-dazzled-crappie.cloudpub.ru';
+  const origin = 'https://195.133.81.163';
   if (!origin || new URL(origin).protocol !== 'https:' || new URL(origin).origin !== origin) return;
   let offlineUntil = 0;
   const dirty = new Map();

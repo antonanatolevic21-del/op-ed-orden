@@ -14,9 +14,9 @@
     out.textContent = 'Нет ответа с данными · резервный режим';
   }
   void check('averages', () => AbobaHome.snapshot('./rating-aggregates.snapshot.json'),
-    data => 'Получены с ПК для ' + data.rows.length + ' треков');
+    data => 'Получены с VPS для ' + data.rows.length + ' треков');
   void check('catalog', () => AbobaHome.snapshot('./catalog.snapshot.json'),
-    data => 'Получено с ПК · ' + data.rows.length + ' треков').then(data => {
+    data => 'Получено с VPS · ' + data.rows.length + ' треков').then(data => {
     if (!data) {
       document.getElementById('votes').textContent = 'Проверка пропущена без каталога';
       return;
