@@ -2,6 +2,10 @@ import { bufferWebm, isNaedist } from './naedist-buffer.js?v=6';
 import { createStream, aheadAt, reserveSeconds } from './aboba-stream.js?v=4';
 import { setupControls } from './aboba-controls.js?v=5';
 
+function report(message) {
+  window.AbobaVideoCheck?.(message);
+}
+
 const megabytes = bytes => (bytes / (1024 * 1024)).toFixed(1).replace('.', ',') + ' МБ';
 
 export function mount(target, url, type, frameClass = '', cover = target?.querySelector('img')) {
@@ -56,28 +60,45 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
   }
   async function preferStorage() {
     const lookup = transfer = new AbortController();
-    const timeout = setTimeout(() => lookup.abort(), 1800);
+    const timeout = setTimeout(() => lookup.abort(), 4500);
     const current = revision;
     setPhase('starting', 'Проверяем хранилище');
-    let candidate;
+    const began = performance.now();
+    report('Запрашиваем ссылку у VPS…');
+    let candidate, reason = 'Некорректный ответ VPS';
     try {
       const endpoint = new URL('https://195.133.81.163/aboba-video');
       endpoint.searchParams.set('source', new URL(url).pathname.slice(1));
       const response = await fetch(endpoint, { signal: lookup.signal, cache: 'no-store', credentials: 'omit', redirect: 'error' });
-      if (response.ok && response.status === 200) {
+      if (response.status === 204) reason = 'Файл не привязан на VPS';
+      else if (!response.ok) reason = 'VPS вернул HTTP ' + response.status;
+      if (response.status === 200) {
         const signed = new URL((await response.json()).url);
         if (signed.origin === 'https://s3.twcstorage.ru' && !signed.username && !signed.password &&
             /^\/aboba-videos\/videos\/[a-f0-9]{64}\.webm$/.test(signed.pathname)) candidate = signed.href;
       }
-    } catch { /* Missing mapping or unavailable VPS. */ }
+    } catch (error) {
+      reason = lookup.signal.aborted ? 'VPS не ответил за 4,5 с' :
+        error.name === 'TypeError' ? 'Нет соединения с VPS или запрос заблокирован' : 'Ошибка ответа VPS';
+    }
     finally { clearTimeout(timeout); }
     if (revision !== current || lifetime.signal.aborted || !frame.isConnected) return;
     transfer = null;
-    if (!candidate) return start();
+    if (!candidate) {
+      report(reason + ' · Оригинал');
+      return start();
+    }
+    const elapsed = Math.round(performance.now() - began);
+    report('VPS ответил за ' + elapsed + ' мс · Ждём кадр S3');
     storage = candidate;
     setPhase('direct');
     button('buffer').hidden = true;
-    deadline = setTimeout(() => { if (storage && current === revision) start(); }, 8000);
+    deadline = setTimeout(() => {
+      if (storage && current === revision) {
+        report('Нет кадра S3 за 8 с · Оригинал');
+        start();
+      }
+    }, 8000);
     video.preload = 'auto';
     video.src = storage;
     play();
@@ -174,7 +195,10 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
     if (frame.contains(document.activeElement)) button('retry').focus({ preventScroll: true });
   }
   function mediaError() {
-    if (storage) return start();
+    if (storage) {
+      report('Ошибка видео S3 (' + (video.error?.code || 'play') + ') · Оригинал');
+      return start();
+    }
     if (stream) waitForFile(true);
     else if (phase === 'direct') start(true);
     else if (phase === 'buffered') interrupt('Браузер не смог воспроизвести WebM.');
@@ -192,7 +216,7 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
         lastMovement = performance.now();
         if (pending.dataset.stall) { delete pending.dataset.stall; notify(''); controls.reveal(); }
       } else if (idle >= 8000) {
-        if (storage) start();
+        if (storage) { report('Видео S3 остановилось · Оригинал'); start(); }
         else if (phase === 'direct') start(true);
         else if (stream) waitForFile(true);
         else interrupt('Не удалось запустить видео из буфера.');
@@ -356,13 +380,17 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
     if (position > 0 && position < video.duration) video.currentTime = position;
     position = 0;
   });
+  function showStorage() {
+    if (!storage || video.readyState < 2 || video.error || video.currentSrc !== storage || badge.isConnected) return;
+    clearTimeout(deadline);
+    face.src = new URL('./player/yoruichi.webp', import.meta.url);
+    frame.append(badge);
+    report('Первый кадр из S3 получен');
+  }
+  listen(video, 'playing', showStorage);
   listen(video, 'loadeddata', () => {
     if (video.readyState >= 2) {
-      if (storage && video.currentSrc === storage && !video.error) {
-        clearTimeout(deadline);
-        face.src = new URL('./player/yoruichi.webp', import.meta.url);
-        frame.append(badge);
-      }
+      showStorage();
       still.remove();
       if (video.paused) finishIntro();
     }
@@ -394,9 +422,9 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
     if (phase === 'stream') waitForFile(false);
     else if (phase === 'direct') start(true);
   });
-  listen(button('cancel'), 'click', () => interrupt('Загрузка отменена'));
+  listen(button('cancel'), 'click', () => { report('Загрузка отменена'); interrupt('Загрузка отменена'); });
   listen(button('retry'), 'click', () => start());
-  listen(button('direct'), 'click', () => { stop(); setPhase('direct'); source(null, true); });
+  listen(button('direct'), 'click', () => { report('Оригинал выбран вручную'); stop(); setPhase('direct'); source(null, true); });
   target.replaceWith(frame);
   // Cards and queues replace their contents, while the events dialog is hidden.
   // Observe only the ancestor chain, never every mutation in the catalog.

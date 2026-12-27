@@ -2209,11 +2209,29 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       scope.querySelectorAll('.oc-video-cover').forEach(videoCover => {
         if (videoCover.dataset.videoBound === '1') return;
         videoCover.dataset.videoBound = '1';
-        videoCover.addEventListener('click', () => {
+        videoCover.addEventListener('click', async () => {
           const videoUrl = videoCover.dataset.videoUrl || '';
           const videoType = videoCover.dataset.videoType || '';
           const embedUrl = videoCover.dataset.embedUrl || '';
+          if (!window.AbobaPlayer && /^https:\/\/na(?:e|w)dist\.animemusicquiz\.com\/[^?#]+\.webm(?:[?#]|$)/i.test(videoUrl)) {
+            if (videoCover.dataset.playerPending) return;
+            videoCover.dataset.playerPending = '1';
+            window.AbobaVideoCheck?.('Повторная загрузка плеера…');
+            let timer;
+            try {
+              await Promise.race([
+                import('./aboba-player.js?v=8').catch(() => import('./aboba-player.js?v=8-retry')),
+                new Promise(resolve => { timer = setTimeout(resolve, 3500); })
+              ]);
+            } catch { /* Keep the native fallback available. */ }
+            finally {
+              clearTimeout(timer);
+              delete videoCover.dataset.playerPending;
+            }
+            if (!videoCover.isConnected || videoCover.closest('[hidden], .hidden, dialog:not([open])')) return;
+          }
           if (window.AbobaPlayer?.mount(videoCover, videoUrl, videoCover.dataset.trackType, 'oc-video-frame')) return;
+          window.AbobaVideoCheck?.(window.AbobaPlayer ? 'Внешний источник · стандартный плеер' : 'Модуль недоступен · стандартный плеер');
           if (videoType && videoUrl) {
             videoCover.outerHTML = `<div class="oc-video-frame"><video controls autoplay playsinline preload="metadata"><source src="${escapeHtml(videoUrl)}" type="${escapeHtml(videoType)}">Видео не удалось встроить. Откройте ссылку отдельно.</video></div>`;
           } else if (embedUrl) {
