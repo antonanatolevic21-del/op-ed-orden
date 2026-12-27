@@ -4168,6 +4168,7 @@
       return '<div class="ev-error">Этот формат нельзя показать во встроенном окне.</div>';
     }
 
+    const blindTierMarkup = new WeakMap();
     function renderBlindTier() {
       const state = loadBlindTierState();
       if (!state || !state.queue.length) {
@@ -4214,18 +4215,45 @@
       const finished = state.index >= state.queue.length;
       const current = finished ? null : openingsById.get(String(state.queue[state.index]));
       const mixedTypes = !state.settings?.type;
-      const slots = state.slots.map((id, index) => {
+      // Keep the live board. Compare the original markup, since the image
+      // fallback and cropping handlers may have changed the live DOM.
+      let board = appEl.querySelector(':scope > .ev-blind-redesign');
+      if (!board) {
+        appEl.innerHTML = '<section class="ev-mini-game ev-blind-redesign"><div class="ev-game-panel"></div><div class="ev-blind-slots"></div></section>';
+        board = appEl.firstElementChild;
+      }
+      const grid = board.querySelector('.ev-blind-slots');
+      const panel = board.firstElementChild;
+      const previous = panel.querySelector('.ev-blind-frame img');
+      const template = document.createElement('template');
+      state.slots.forEach((id, index) => {
         const opening = id ? openingsById.get(String(id)) : null;
         const rank = index + 1;
         const title = opening ? getMixedOpeningTitle(opening, mixedTypes) : '';
-        return `<button type="button" class="ev-blind-slot ${opening ? 'filled' : 'free'}" data-blind-slot="${index}" ${opening || finished ? 'disabled' : ''} aria-label="${escapeHtml(title ? `Место ${rank}: ${title}` : `Выбрать место ${rank}`)}">
+        const markup = `<button type="button" class="ev-blind-slot ${opening ? 'filled' : 'free'}" data-blind-slot="${index}" ${opening || finished ? 'disabled' : ''} aria-label="${escapeHtml(title ? `Место ${rank}: ${title}` : `Выбрать место ${rank}`)}">
           ${opening ? openingImageMarkup(opening) : ''}
           <div class="ev-blind-slot-caption"><span class="ev-blind-rank">${rank}</span><span class="ev-blind-slot-title">${title ? escapeHtml(title) : 'свободно'}</span></div>
         </button>`;
-      }).join('');
+        const old = grid.children[index];
+        if (old && blindTierMarkup.get(old) === markup) return;
+        // A template is inert. Reuse the current cover before a fresh src can load.
+        template.innerHTML = markup;
+        const button = template.content.firstElementChild;
+        const image = button.querySelector('img');
+        if (image && previous && blindTierMarkup.get(previous) === openingImageMarkup(opening)) {
+          image.remove();
+          document.adoptNode(button);
+          button.prepend(previous);
+          if (previous.naturalWidth) button.classList.add('is-loaded');
+        }
+        blindTierMarkup.set(button, markup);
+        if (!button.disabled) button.addEventListener('click', () => placeBlindTier(index));
+        if (old) old.replaceWith(button);
+        else grid.append(button);
+      });
+      while (grid.children.length > state.slots.length) grid.lastElementChild.remove();
       const reset = '<button class="ev-btn-ghost" id="ev-blind-reset" type="button">Новая игра</button>';
-      appEl.innerHTML = `<section class="ev-mini-game ev-blind-redesign">
-        <div class="ev-game-panel">
+      const panelMarkup = `
           ${finished ? `<div class="ev-actions"><h2>Тир-лист готов</h2>${reset}</div>` : `
             <div class="ev-blind-current">
               <div class="ev-blind-frame">${openingImageMarkup(current)}</div>
@@ -4242,12 +4270,25 @@
             </div>
             ${blindTierPreviewOpen ? blindTierPreviewMarkup(current) : ''}
           `}
-        </div>
-        <div class="ev-blind-slots">${slots}</div>
-      </section>`;
+      `;
+      if (blindTierMarkup.get(panel) === panelMarkup) return;
+      template.innerHTML = panelMarkup;
+      const content = template.content;
+      const next = content.querySelector('.ev-blind-frame img');
+      if (next) {
+        const cover = openingImageMarkup(current);
+        if (previous && panel.contains(previous) && blindTierMarkup.get(previous) === cover) {
+          const frame = next.parentElement;
+          next.remove();
+          document.adoptNode(content);
+          frame.append(previous);
+          if (previous.naturalWidth) frame.classList.add('is-loaded');
+        } else blindTierMarkup.set(next, cover);
+      }
+      panel.replaceChildren(content);
+      blindTierMarkup.set(panel, panelMarkup);
       $('#ev-blind-reset')?.addEventListener('click', resetBlindTier);
       $('#ev-blind-preview-toggle')?.addEventListener('click', () => { blindTierPreviewOpen = !blindTierPreviewOpen; renderBlindTier(); });
-      appEl.querySelectorAll('[data-blind-slot]').forEach(button => button.addEventListener('click', () => placeBlindTier(Number(button.dataset.blindSlot))));
     }
 
     function whoPlayerKey(name = myName) {
