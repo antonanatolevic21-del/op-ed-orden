@@ -4,7 +4,7 @@
   const panel = document.createElement('aside');
   panel.style.cssText = 'position:fixed;z-index:2147483647;inset:auto 10px 12px auto;max-width:min(420px,90vw);border:1px solid #c9a8ff;border-radius:12px;padding:10px 13px;background:#1a102a;color:white;font:14px/1.5 system-ui;box-shadow:0 6px 24px #0006';
   const label = document.createElement('strong');
-  label.textContent = 'АБОБА · Проверка v8';
+  label.textContent = 'АБОБА · Проверка v9';
   const status = document.createElement('div');
   status.setAttribute('role', 'status');
   const close = document.createElement('button');
@@ -42,8 +42,10 @@
       const response = await fetch('https://195.133.81.163/aboba-video?source=' + file,
         {signal:abort.signal, cache:'no-store', credentials:'omit', redirect:'error'});
       const ms = Math.round(performance.now()-start);
-      const found = response.status === 200 && new URL((await response.json()).url).origin === 'https://s3.twcstorage.ru';
-      result.textContent = (found ? 'Ссылка S3 получена' : response.status === 204 ? 'Привязки нет' : 'HTTP ' + response.status) + ' · ' + ms + ' мс';
+      const data = response.status === 200 ? await response.json() : null;
+      const found = data && new URL(data.url).origin === 'https://s3.twcstorage.ru';
+      const route = /^[a-f0-9]{48}$/.test(data?.relay) ? ' · Резерв VPS включён' : ' · Без резерва VPS';
+      result.textContent = (found ? 'Ссылка S3 получена' + route : response.status === 204 ? 'Привязки нет' : 'HTTP ' + response.status) + ' · ' + ms + ' мс';
     } catch {
       result.textContent = abort.signal.aborted ? 'VPS не ответил за 8 с' : 'Нет доступа к VPS или ответ некорректен';
     } finally { clearTimeout(timeout); test.disabled = false; }

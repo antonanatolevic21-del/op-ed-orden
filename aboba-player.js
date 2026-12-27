@@ -52,10 +52,11 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
   face.alt = 'Йоруичи';
   face.style.cssText = 'position:static;width:32px;height:32px;border-radius:50%;vertical-align:middle;margin-right:5px';
   badge.append(face, '⚡ АБОБА');
-  let storage = '', deadline;
+  let storage = '', relayUrl = '', viaRelay = false, deadline;
   function clearStorage() {
     clearTimeout(deadline);
-    storage = '';
+    storage = relayUrl = '';
+    viaRelay = false;
     badge.remove();
   }
   async function preferStorage() {
@@ -65,7 +66,7 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
     setPhase('starting', 'Проверяем хранилище');
     const began = performance.now();
     report('Запрашиваем ссылку у VPS…');
-    let candidate, reason = 'Некорректный ответ VPS';
+    let candidate, backup, reason = 'Некорректный ответ VPS';
     try {
       const endpoint = new URL('https://195.133.81.163/aboba-video');
       endpoint.searchParams.set('source', new URL(url).pathname.slice(1));
@@ -73,7 +74,12 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
       if (response.status === 204) reason = 'Файл не привязан на VPS';
       else if (!response.ok) reason = 'VPS вернул HTTP ' + response.status;
       if (response.status === 200) {
-        const signed = new URL((await response.json()).url);
+        const data = await response.json();
+        if (/^[a-f0-9]{48}$/.test(data.relay)) {
+          endpoint.searchParams.set('relay', data.relay);
+          backup = endpoint.href;
+        }
+        const signed = new URL(data.url);
         if (signed.origin === 'https://s3.twcstorage.ru' && !signed.username && !signed.password &&
             /^\/aboba-videos\/videos\/[a-f0-9]{64}\.webm$/.test(signed.pathname)) candidate = signed.href;
       }
@@ -90,13 +96,33 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
     }
     const elapsed = Math.round(performance.now() - began);
     report('VPS ответил за ' + elapsed + ' мс · Ждём кадр S3');
-    storage = candidate;
+    relayUrl = backup || '';
+    useStorage(candidate, false);
+  }
+
+  function storageFailed(reason) {
+    if (!storage || lifetime.signal.aborted || !frame.isConnected) return;
+    if (!viaRelay && relayUrl) {
+      const next = relayUrl;
+      detach();
+      report(reason + ' · Пробуем через VPS');
+      useStorage(next, true);
+      return;
+    }
+    report(reason + ' · Оригинал');
+    start();
+  }
+
+  function useStorage(src, relay) {
+    const current = revision;
+    storage = src;
+    viaRelay = relay;
+    if (relay) video.crossOrigin = 'anonymous';
     setPhase('direct');
     button('buffer').hidden = true;
     deadline = setTimeout(() => {
       if (storage && current === revision) {
-        report('Нет кадра S3 за 8 с · Оригинал');
-        start();
+        storageFailed(relay ? 'Нет кадра через VPS за 8 с' : 'Нет кадра S3 за 8 с');
       }
     }, 8000);
     video.preload = 'auto';
@@ -176,6 +202,7 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
     stream = null;
     video.pause();
     video.removeAttribute('src');
+    video.removeAttribute('crossorigin');
     video.load();
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl = '';
@@ -196,8 +223,7 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
   }
   function mediaError() {
     if (storage) {
-      report('Ошибка видео S3 (' + (video.error?.code || 'play') + ') · Оригинал');
-      return start();
+      return storageFailed('Ошибка видео ' + (viaRelay ? 'VPS' : 'S3') + ' (' + (video.error?.code || 'play') + ')');
     }
     if (stream) waitForFile(true);
     else if (phase === 'direct') start(true);
@@ -216,7 +242,7 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
         lastMovement = performance.now();
         if (pending.dataset.stall) { delete pending.dataset.stall; notify(''); controls.reveal(); }
       } else if (idle >= 8000) {
-        if (storage) { report('Видео S3 остановилось · Оригинал'); start(); }
+        if (storage) storageFailed(viaRelay ? 'Видео через VPS остановилось' : 'Видео S3 остановилось');
         else if (phase === 'direct') start(true);
         else if (stream) waitForFile(true);
         else interrupt('Не удалось запустить видео из буфера.');
@@ -385,7 +411,7 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
     clearTimeout(deadline);
     face.src = new URL('./player/yoruichi.webp', import.meta.url);
     frame.append(badge);
-    report('Первый кадр из S3 получен');
+    report(viaRelay ? 'Первый кадр из S3 через VPS получен' : 'Первый кадр из S3 получен');
   }
   listen(video, 'playing', showStorage);
   listen(video, 'loadeddata', () => {
