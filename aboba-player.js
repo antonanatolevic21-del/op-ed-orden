@@ -41,6 +41,48 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
   const button = name => find('[data-abp="' + name + '"]');
   find('a').href = url;
 
+  const badge = document.createElement('span');
+  badge.className = 'abp-storage';
+  badge.style.cssText = 'position:absolute;top:9px;left:9px;z-index:3;pointer-events:none;border:1px solid #ffc95e;border-radius:24px;padding:2px 11px 2px 2px;background:#231039ed;color:#ffe092;font:bold 12px/32px system-ui;box-shadow:0 2px 10px #0008';
+  const face = document.createElement('img');
+  face.alt = 'Йоруичи';
+  face.style.cssText = 'position:static;width:32px;height:32px;border-radius:50%;vertical-align:middle;margin-right:5px';
+  badge.append(face, '⚡ АБОБА');
+  let storage = '', deadline;
+  function clearStorage() {
+    clearTimeout(deadline);
+    storage = '';
+    badge.remove();
+  }
+  async function preferStorage() {
+    const lookup = transfer = new AbortController();
+    const timeout = setTimeout(() => lookup.abort(), 1800);
+    const current = revision;
+    setPhase('starting', 'Проверяем хранилище');
+    let candidate;
+    try {
+      const endpoint = new URL('https://195.133.81.163/aboba-video');
+      endpoint.searchParams.set('source', new URL(url).pathname.slice(1));
+      const response = await fetch(endpoint, { signal: lookup.signal, cache: 'no-store', credentials: 'omit', redirect: 'error' });
+      if (response.ok && response.status === 200) {
+        const signed = new URL((await response.json()).url);
+        if (signed.origin === 'https://s3.twcstorage.ru' && !signed.username && !signed.password &&
+            /^\/aboba-videos\/videos\/[a-f0-9]{64}\.webm$/.test(signed.pathname)) candidate = signed.href;
+      }
+    } catch { /* Missing mapping or unavailable VPS. */ }
+    finally { clearTimeout(timeout); }
+    if (revision !== current || lifetime.signal.aborted || !frame.isConnected) return;
+    transfer = null;
+    if (!candidate) return start();
+    storage = candidate;
+    setPhase('direct');
+    button('buffer').hidden = true;
+    deadline = setTimeout(() => { if (storage && current === revision) start(); }, 8000);
+    video.preload = 'auto';
+    video.src = storage;
+    play();
+  }
+
   const lifetime = new AbortController();
   const listen = (element, event, fn) => element.addEventListener(event, fn, { signal: lifetime.signal });
   let phase = '', transfer, stream, file, objectUrl = '', revision = 0;
@@ -101,6 +143,7 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
   }
 
   function detach() {
+    clearStorage();
     revision++;
     filling = false;
     delete pending.dataset.stall;
@@ -131,6 +174,7 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
     if (frame.contains(document.activeElement)) button('retry').focus({ preventScroll: true });
   }
   function mediaError() {
+    if (storage) return start();
     if (stream) waitForFile(true);
     else if (phase === 'direct') start(true);
     else if (phase === 'buffered') interrupt('Браузер не смог воспроизвести WebM.');
@@ -148,7 +192,8 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
         lastMovement = performance.now();
         if (pending.dataset.stall) { delete pending.dataset.stall; notify(''); controls.reveal(); }
       } else if (idle >= 8000) {
-        if (phase === 'direct') start(true);
+        if (storage) start();
+        else if (phase === 'direct') start(true);
         else if (stream) waitForFile(true);
         else interrupt('Не удалось запустить видео из буфера.');
       } else if (idle >= 1200 && pending.hidden) {
@@ -313,6 +358,11 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
   });
   listen(video, 'loadeddata', () => {
     if (video.readyState >= 2) {
+      if (storage && video.currentSrc === storage && !video.error) {
+        clearTimeout(deadline);
+        face.src = new URL('./player/yoruichi.webp', import.meta.url);
+        frame.append(badge);
+      }
       still.remove();
       if (video.paused) finishIntro();
     }
@@ -367,7 +417,7 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
     if (event.persisted) interrupt('Воспроизведение остановлено');
     else dispose();
   });
-  void start();
+  void preferStorage();
   frame.focus({ preventScroll: true });
   return true;
 }
@@ -399,3 +449,18 @@ function openThumbnail(event) {
 
 window.AbobaPlayer = { mount, isNaedist };
 document.addEventListener('click', openThumbnail);
+
+const requested = new URLSearchParams(location.search).get('abobaTrack');
+if (/^[a-zA-Z0-9_-]{1,100}$/.test(requested || '')) {
+  function openRequested() {
+    const app = window.OC_APP_BRIDGE;
+    const data = app?.snapshot?.();
+    if (!data?.currentUser?.authenticated || !data.entries?.some(row => row.id === requested)) return;
+    window.removeEventListener('oped:app-ready', openRequested);
+    window.removeEventListener('oped:app-data-updated', openRequested);
+    app.openTrack(requested);
+  }
+  window.addEventListener('oped:app-ready', openRequested);
+  window.addEventListener('oped:app-data-updated', openRequested);
+  openRequested();
+}
