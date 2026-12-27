@@ -888,6 +888,9 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       }
       if (currentPersonalUid() !== ownerUid) throw new Error('Аккаунт изменился. Открой карточку ещё раз.');
       const write = ext.setDoc(ref, payload, { merge: true });
+      if (['score', 'songScore', 'visualScore'].some(key => Object.hasOwn(extras, key))) {
+        window.OPED_DB?.mirrorRating?.(write, safeOpeningId, safeName);
+      }
       window.OPED_DB?.invalidateVotes?.(openingId);
       const result = await awaitWriteConfirmation(write);
       if (result.pending) {
