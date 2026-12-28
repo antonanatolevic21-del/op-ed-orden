@@ -4,7 +4,7 @@
   const panel = document.createElement('aside');
   panel.style.cssText = 'position:fixed;z-index:2147483647;inset:auto 10px 12px auto;max-width:min(420px,90vw);border:1px solid #c9a8ff;border-radius:12px;padding:10px 13px;background:#1a102a;color:white;font:14px/1.5 system-ui;box-shadow:0 6px 24px #0006';
   const label = document.createElement('strong');
-  label.textContent = 'АБОБА · Проверка v10';
+  label.textContent = 'АБОБА · Проверка v11';
   const status = document.createElement('div');
   status.setAttribute('role', 'status');
   const close = document.createElement('button');

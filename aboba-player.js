@@ -60,8 +60,9 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
     badge.remove();
   }
   async function preferStorage() {
+    const preferRelay = new URLSearchParams(location.search).get('abobaRoute') === 'relay';
     const lookup = transfer = new AbortController();
-    const timeout = setTimeout(() => lookup.abort(), 4500);
+    const timeout = setTimeout(() => lookup.abort(), preferRelay ? 10000 : 4500);
     const current = revision;
     setPhase('starting', 'Проверяем хранилище');
     const began = performance.now();
@@ -84,7 +85,7 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
             /^\/aboba-videos\/videos\/[a-f0-9]{64}\.webm$/.test(signed.pathname)) candidate = signed.href;
       }
     } catch (error) {
-      reason = lookup.signal.aborted ? 'VPS не ответил за 4,5 с' :
+      reason = lookup.signal.aborted ? (preferRelay ? 'VPS не ответил за 10 с' : 'VPS не ответил за 4,5 с') :
         error.name === 'TypeError' ? 'Нет соединения с VPS или запрос заблокирован' : 'Ошибка ответа VPS';
     }
     finally { clearTimeout(timeout); }
@@ -95,6 +96,11 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
       return start();
     }
     const elapsed = Math.round(performance.now() - began);
+    if (preferRelay && backup) {
+      report('VPS ответил за ' + elapsed + ' мс · Ждём кадр через VPS');
+      useStorage(backup, true);
+      return;
+    }
     report('VPS ответил за ' + elapsed + ' мс · Ждём кадр S3');
     relayUrl = backup || '';
     useStorage(candidate, false);
@@ -120,11 +126,12 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
     if (relay) video.crossOrigin = 'anonymous';
     setPhase('direct');
     button('buffer').hidden = true;
+    // Give the relay time to obtain upstream headers and buffer the first frame.
+    const firstFrameLimit = relay ? 22000 : 8000;
     deadline = setTimeout(() => {
-      if (storage && current === revision) {
-        storageFailed(relay ? 'Нет кадра через VPS за 8 с' : 'Нет кадра S3 за 8 с');
-      }
-    }, 8000);
+      if (!storage || current !== revision) return;
+      storageFailed(relay ? 'Нет кадра через VPS за 22 с' : 'Нет кадра S3 за 8 с');
+    }, firstFrameLimit);
     video.preload = 'auto';
     video.src = storage;
     play();
@@ -241,14 +248,14 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
         lastTime = video.currentTime;
         lastMovement = performance.now();
         if (pending.dataset.stall) { delete pending.dataset.stall; notify(''); controls.reveal(); }
-      } else if (idle >= 8000) {
+      } else if (idle >= (viaRelay ? 22000 : 8000)) {
         if (storage) storageFailed(viaRelay ? 'Видео через VPS остановилось' : 'Видео S3 остановилось');
         else if (phase === 'direct') start(true);
         else if (stream) waitForFile(true);
         else interrupt('Не удалось запустить видео из буфера.');
       } else if (idle >= 1200 && pending.hidden) {
         pending.dataset.stall = 'true';
-        notify(transfer ? 'Буферизация ' + (percent.textContent || size.textContent) : 'Ждём видео…');
+        notify(transfer ? 'Буферизация ' + (percent.textContent || size.textContent) : viaRelay ? 'Загрузка через VPS…' : 'Ждём видео…');
         controls.reveal();
       }
     }, 500);
@@ -267,6 +274,7 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
       if (current !== revision || error.name === 'AbortError') return;
       if (error.name === 'NotAllowedError') {
         resume = false;
+        if (storage) report('Браузер ждёт нажатия ▶');
         finishIntro();
         notify('Нажми ▶ для воспроизведения');
         controls.reveal();
