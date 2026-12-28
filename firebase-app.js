@@ -1174,7 +1174,7 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
         for (const delay of [0, 900, 3000]) {
           if (delay) await new Promise(resolve => setTimeout(resolve, delay));
           try {
-            const response = await fetch('https://195.133.81.163/v1/ratings/mirror', {
+            const response = await fetch('https://ordennom.ru/v1/ratings/mirror', {
               method: 'POST', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
               headers: {'Content-Type':'application/json'}, body, keepalive: true,
               signal: AbortSignal.timeout(6000)
