@@ -4,7 +4,7 @@
   const panel = document.createElement('aside');
   panel.style.cssText = 'position:fixed;z-index:2147483647;inset:auto 10px 12px auto;max-width:min(420px,90vw);border:1px solid #c9a8ff;border-radius:12px;padding:10px 13px;background:#1a102a;color:white;font:14px/1.5 system-ui;box-shadow:0 6px 24px #0006';
   const label = document.createElement('strong');
-  label.textContent = 'АБОБА · Проверка v9';
+  label.textContent = 'АБОБА · Проверка v10';
   const status = document.createElement('div');
   status.setAttribute('role', 'status');
   const close = document.createElement('button');
@@ -39,7 +39,7 @@
     const start = performance.now();
     result.textContent = 'Проверяем…';
     try {
-      const response = await fetch('https://195.133.81.163/aboba-video?source=' + file,
+      const response = await fetch('https://ordennom.ru/aboba-video?source=' + file,
         {signal:abort.signal, cache:'no-store', credentials:'omit', redirect:'error'});
       const ms = Math.round(performance.now()-start);
       const data = response.status === 200 ? await response.json() : null;

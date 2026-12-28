@@ -68,7 +68,7 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
     report('Запрашиваем ссылку у VPS…');
     let candidate, backup, reason = 'Некорректный ответ VPS';
     try {
-      const endpoint = new URL('https://195.133.81.163/aboba-video');
+      const endpoint = new URL('https://ordennom.ru/aboba-video');
       endpoint.searchParams.set('source', new URL(url).pathname.slice(1));
       const response = await fetch(endpoint, { signal: lookup.signal, cache: 'no-store', credentials: 'omit', redirect: 'error' });
       if (response.status === 204) reason = 'Файл не привязан на VPS';
