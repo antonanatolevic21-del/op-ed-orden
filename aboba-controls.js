@@ -325,7 +325,11 @@ function extendPlayer(frame,video,bar,listen,signal,notify,reveal,context={}){
  commit.onclick=()=>{if(editor.hidden||!marks[active])return;marks[active].note=input.value.trim().slice(0,140);show(active);save();focus()}
  listen(input,'keydown',e=>{e.stopPropagation();if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();cancel.click()}if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(!e.repeat)commit.click()}})
  const copy=a=>a.map(m=>({...m}))
+ let pendingTimes=[],stateOfMarks='initial'
+ const messages={loading:'Загружаю метки…',login:'Войдите для сохранения меток',auth:'Не удалось подтвердить вход. Войдите заново',denied:'Сервер отклонил запрос меток (403)',server:'Ошибка сервера меток',timeout:'Сервер меток не ответил вовремя',network:'Нет соединения с сервисом меток'}
  function receive(values,status){
+  if(status==='loading'||status==='login')pendingTimes=[]
+  stateOfMarks=status
   if(signal.aborted)return
   ready=status==='ready'
   if(!ready){epoch++;writing=queued=false}
@@ -333,7 +337,14 @@ function extendPlayer(frame,video,bar,listen,signal,notify,reveal,context={}){
   confirmed=copy(values)
   if(writing)return
   if(changed||!ready){dismiss();marks=copy(values);paint()}
-  mark.title=ready?'Поставить метку (Shift)':status==='login'?'Войдите для сохранения меток':'Личные метки недоступны'
+  mark.title=ready?'Поставить метку (Shift)':messages[status]||'Метки не загружены'
+  if(ready&&pendingTimes.length){
+   const times=pendingTimes.splice(0)
+   notify('')
+   for(const t of times)addMark(t)
+  }else if(!ready&&status!=='loading'&&pendingTimes.length){
+   pendingTimes=[];notify(mark.title+' · Метка не сохранена')
+  }
  }
  function connect(){
   if(!id)mark.title='Метки доступны в карточке';if(!id||store||signal.aborted)return
@@ -350,7 +361,15 @@ function extendPlayer(frame,video,bar,listen,signal,notify,reveal,context={}){
   finally{if(g===epoch)writing=false}
  }
  function addMark(t){
-  if(!ready)return notify(mark.title)
+  if(!ready){
+   if(store?.retry&&stateOfMarks!=='login'&&stateOfMarks!=='initial'&&Number.isFinite(video.duration)){
+    if(pendingTimes.length<9)pendingTimes.push(t)
+    const reason=mark.title
+    store.retry()
+    return notify(stateOfMarks==='loading'?'Запомнил момент, загружаю метки…':reason+' · Повторяю запрос')
+   }
+   return notify(mark.title)
+  }
   if(!Number.isFinite(video.duration))return
   if(marks.length>=9)return notify('Уже 9 меток')
   if(!end.hidden)jump(0)

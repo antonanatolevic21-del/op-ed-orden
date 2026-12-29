@@ -2258,7 +2258,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
             let timer;
             try {
               await Promise.race([
-                import('./aboba-player.js?v=hint5').catch(() => import('./aboba-player.js?v=hint5-retry')),
+                import('./aboba-player.js?v=marks6').catch(() => import('./aboba-player.js?v=marks6-retry')),
                 new Promise(resolve => { timer = setTimeout(resolve, 3500); })
               ]);
             } catch { /* Keep the native fallback available. */ }

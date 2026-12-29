@@ -1263,29 +1263,62 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
     window.dispatchEvent(new Event("oped-db-ready"));
 
 
-function remoteMarks(id,render,send){
- let rev=0,closed=false
- const update=r=>{if(!Array.isArray(r.marks)||!Number.isInteger(r.rev))throw Error('marks')
-  if(!closed){rev=r.rev;render(r.marks,'ready')}
-  if(r.conflict)throw Error('conflict')}
- render([],'loading')
- send({id}).then(update).catch(()=>{if(!closed)render([],'error')})
- return {async save(marks){if(closed)throw Error('closed');update(await send({id,rev,marks}))},close(){closed=true}}
-}
-
 window.connectAbobaMarks=(id,render)=>{
  let current
  const off=onAuthStateChanged(auth,user=>{
   current?.close();current=null
   if(!user||user.isAnonymous)return render([],'login')
-  current=remoteMarks(id,render,async data=>{
-   const token=await user.getIdToken()
-   if(auth.currentUser?.uid!==user.uid)throw Error('account')
-   const response=await fetch('https://ordennom.ru/player-marks',{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(data),signal:AbortSignal.timeout(12000)})
-   if(!response.ok)throw Error('marks')
-   return response.json()
-  })
+  const lifetime=new AbortController()
+  const active=()=>!lifetime.signal.aborted&&auth.currentUser?.uid===user.uid
+  let rev=0,loading=false,ready=false
+  const fail=reason=>Object.assign(new Error('marks'),{reason})
+  async function send(data,refresh=false){
+   let token
+   try{token=await user.getIdToken(refresh)}catch(e){throw fail(e.code==='auth/network-request-failed'?'network':'auth')}
+   if(!active())throw fail('auth')
+   const controller=new AbortController(),abort=()=>controller.abort()
+   lifetime.signal.addEventListener('abort',abort,{once:true})
+   const timer=setTimeout(abort,10000)
+   try{
+    const response=await fetch('https://ordennom.ru/player-marks',{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(data),signal:controller.signal})
+    if([401,403].includes(response.status)){
+     if(!refresh)return send(data,true)
+     throw fail('denied')
+    }
+    if(!response.ok)throw fail('server')
+    const r=await response.json()
+    if(!Array.isArray(r.marks)||!Number.isInteger(r.rev))throw fail('server')
+    return r
+   }catch(e){throw e.reason?e:fail(controller.signal.aborted?'timeout':'network')}
+   finally{clearTimeout(timer);lifetime.signal.removeEventListener('abort',abort)}
+  }
+  function update(r){
+   if(!active())return
+   rev=r.rev;ready=true;render(r.marks,'ready')
+   if(r.conflict)throw fail('conflict')
+  }
+  async function load(){
+   if(!active()||loading||ready)return
+   loading=true
+   try{
+    for(let i=0;i<3&&active();i++){
+     try{update(await send({id}));return}
+     catch(e){
+      if(!active())return
+      if(i===2||['denied','auth'].includes(e.reason)){render([],e.reason||'server');return}
+      await new Promise(done=>setTimeout(done,600*(i+1)))
+     }
+    }
+   }finally{loading=false}
+  }
+  current={load,close:()=>lifetime.abort(),async save(marks){
+   if(!ready||!active())throw fail('auth')
+   update(await send({id,rev,marks}))
+  }}
+  window.addEventListener('online',load,{signal:lifetime.signal})
+  render([],'loading')
+  void load()
  })
- return {save(data){if(!current)throw Error('closed');return current.save(data)},close(){off();current?.close()}}
+ return {retry(){current?.load()},save(data){if(!current)throw Error('closed');return current.save(data)},close(){off();current?.close()}}
 }
 window.dispatchEvent(new Event('aboba-account-ready'))
