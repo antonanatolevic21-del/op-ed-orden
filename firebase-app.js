@@ -1174,7 +1174,7 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
         for (const delay of [0, 900, 3000]) {
           if (delay) await new Promise(resolve => setTimeout(resolve, delay));
           try {
-            const response = await fetch('https://ordennom.ru/v1/ratings/mirror', {
+            const response = await (globalThis.AbobaFetch||fetch)('https://ordennom.ru/v1/ratings/mirror', {
               method: 'POST', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
               headers: {'Content-Type':'application/json'}, body, keepalive: true,
               signal: AbortSignal.timeout(6000)
@@ -1263,62 +1263,162 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
     window.dispatchEvent(new Event("oped-db-ready"));
 
 
-window.connectAbobaMarks=(id,render)=>{
- let current
- const off=onAuthStateChanged(auth,user=>{
-  current?.close();current=null
-  if(!user||user.isAnonymous)return render([],'login')
-  const lifetime=new AbortController()
-  const active=()=>!lifetime.signal.aborted&&auth.currentUser?.uid===user.uid
-  let rev=0,loading=false,ready=false
-  const fail=reason=>Object.assign(new Error('marks'),{reason})
-  async function send(data,refresh=false){
-   let token
-   try{token=await user.getIdToken(refresh)}catch(e){throw fail(e.code==='auth/network-request-failed'?'network':'auth')}
-   if(!active())throw fail('auth')
-   const controller=new AbortController(),abort=()=>controller.abort()
-   lifetime.signal.addEventListener('abort',abort,{once:true})
-   const timer=setTimeout(abort,10000)
-   try{
-    const response=await fetch('https://ordennom.ru/player-marks',{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(data),signal:controller.signal})
-    if([401,403].includes(response.status)){
-     if(!refresh)return send(data,true)
-     throw fail('denied')
+// Outbox contains unsent changes only. Key by the signed-in UID, never by display name.
+function installMarkSync(){
+ const prefix=uid=>'aboba.marks.pending.v1:'+encodeURIComponent(uid)+':'
+ const key=(uid,id)=>prefix(uid)+id
+ const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+ const valid=a=>Array.isArray(a)&&a.length<=9&&a.every(m=>m&&Number.isFinite(m.t)&&m.t>=0&&m.t<=86400&&typeof m.note==='string'&&m.note.length<=140)
+ const get=k=>{try{const p=JSON.parse(localStorage.getItem(k));return p&&valid(p.marks)&&valid(p.base)&&Number.isSafeInteger(p.rev)?p:null}catch{return null}}
+ const active=u=>u&&!u.isAnonymous&&auth.currentUser?.uid===u.uid
+ const fail=reason=>Object.assign(Error('marks'),{reason})
+ const views=new Map(),jobs=new Map()
+ async function send(u,data,refresh=false){
+  if(!active(u))throw fail('auth')
+  let token
+  try{token=await u.getIdToken(refresh)}catch(e){throw fail(e.code==='auth/network-request-failed'?'network':'auth')}
+  if(!active(u))throw fail('auth')
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10500)
+  try{
+   const r=await (window.AbobaFetch||fetch)('https://ordennom.ru/player-marks',{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(data),signal:controller.signal})
+   if([401,403].includes(r.status)){if(!refresh)return send(u,data,true);throw fail('denied')}
+   if(!r.ok)throw fail('server')
+   const result=await r.json()
+   if(!valid(result.marks)||!Number.isSafeInteger(result.rev))throw fail('server')
+   if(!active(u))throw fail('auth')
+   return result
+  }catch(e){throw e.reason?e:fail(controller.signal.aborted?'timeout':'network')}
+  finally{clearTimeout(timer)}
+ }
+ function merge(base,local,remote){
+  if(equal(remote,base)||equal(local,remote))return local
+  if(equal(local,base))return remote
+  const toMap=a=>new Map(a.map(m=>[m.t,m]))
+  const [b,l,r]=[base,local,remote].map(toMap)
+  if(b.size!==base.length||l.size!==local.length||r.size!==remote.length)return null
+  for(const t of new Set([...b.keys(),...l.keys()])){
+   if(equal(b.get(t),l.get(t)))continue
+   if(!equal(b.get(t),r.get(t))&&!equal(l.get(t),r.get(t)))return null
+   if(l.has(t))r.set(t,l.get(t));else r.delete(t)
+  }
+  return r.size<=9?[...r.values()]:null
+ }
+ function emit(k,state,status){for(const view of views.get(k)||[])view(state,status)}
+ async function flush(u,id){
+  const k=key(u.uid,id)
+  for(let i=0;i<5&&active(u);i++){
+   const p=get(k);if(!p)return
+   if(p.conflict)return emit(k,p,'conflict')
+   let r
+   try{r=await send(u,{id,rev:p.rev,marks:p.marks})}
+   catch(e){if(active(u)&&get(k))emit(k,get(k),'pending');return}
+   const latest=get(k)
+   if(!active(u)||!latest)return
+   if(!equal(latest,p)){
+    if(!r.conflict&&latest.rev===p.rev&&equal(latest.base,p.base))
+     localStorage.setItem(k,JSON.stringify({...latest,base:r.marks,rev:r.rev}))
+    continue
+   }
+   if(r.conflict&&!equal(r.marks,p.marks)){
+    const combined=merge(p.base,p.marks,r.marks)
+    if(!combined){
+     const conflict={...p,conflict:r};localStorage.setItem(k,JSON.stringify(conflict))
+     emit(k,conflict,'conflict');return
     }
-    if(!response.ok)throw fail('server')
-    const r=await response.json()
-    if(!Array.isArray(r.marks)||!Number.isInteger(r.rev))throw fail('server')
-    return r
-   }catch(e){throw e.reason?e:fail(controller.signal.aborted?'timeout':'network')}
-   finally{clearTimeout(timer);lifetime.signal.removeEventListener('abort',abort)}
+    if(!equal(combined,r.marks)){
+     localStorage.setItem(k,JSON.stringify({marks:combined,base:r.marks,rev:r.rev}))
+     continue
+    }
+   }
+   localStorage.removeItem(k);emit(k,r,'ready');return
   }
-  function update(r){
-   if(!active())return
-   rev=r.rev;ready=true;render(r.marks,'ready')
-   if(r.conflict)throw fail('conflict')
+ }
+ function sync(u,id){
+  const k=key(u.uid,id)
+  if(!jobs.has(k)){
+   const task=()=>flush(u,id)
+   const job=navigator.locks?navigator.locks.request(k,task):Promise.resolve().then(task)
+   jobs.set(k,job.catch(()=>{}).finally(()=>jobs.delete(k)))
   }
-  async function load(){
-   if(!active()||loading||ready)return
-   loading=true
-   try{
-    for(let i=0;i<3&&active();i++){
-     try{update(await send({id}));return}
-     catch(e){
-      if(!active())return
-      if(i===2||['denied','auth'].includes(e.reason)){render([],e.reason||'server');return}
-      await new Promise(done=>setTimeout(done,600*(i+1)))
+  return jobs.get(k)
+ }
+ let scanning=false
+ async function sweep(){
+  const u=auth.currentUser
+  if(!active(u)||scanning||navigator.onLine===false)return
+  scanning=true
+  try{
+   const start=prefix(u.uid)
+   for(const k of Object.keys(localStorage).filter(k=>k.startsWith(start))){
+    const id=k.slice(start.length)
+    if(!active(u))return
+    if(/^[\w-]{1,128}$/.test(id)&&get(k)&&!get(k).conflict)await sync(u,id)
+   }
+  }catch{}finally{scanning=false}
+ }
+ window.addEventListener('online',sweep)
+ window.addEventListener('pageshow',sweep)
+ onAuthStateChanged(auth,sweep)
+ setInterval(sweep,45000)
+ window.connectAbobaMarks=(id,render)=>{
+  let current,closed=false
+  const off=onAuthStateChanged(auth,u=>{
+   if(closed)return
+   current?.close();current=null
+   if(!active(u))return render([],'login')
+   const k=key(u.uid,id)
+   let stopped=false,loading=false,state=null,local=false
+   const alive=()=>!stopped&&active(u)
+   function update(r,status){
+    if(!alive())return
+    state=r;local=status==='local'||status==='pending'
+    render(r.marks,status)
+   }
+   if(!views.has(k))views.set(k,new Set())
+   views.get(k).add(update)
+   async function load(){
+    if(!alive()||loading)return
+    const saved=get(k)
+    if(saved){update(saved,saved.conflict?'conflict':'pending');return sync(u,id)}
+    loading=true
+    const before=state
+    const slow=setTimeout(()=>{if(alive()&&!state&&!get(k))update({marks:[],rev:0},'local')},3000)
+    try{
+     const r=await send(u,{id})
+     if(alive()&&(before===state||local)&&!get(k))update(r,'ready')
+    }catch(e){
+     if(!alive()||before!==state||get(k))return
+     if(!state){
+      if(['denied','auth'].includes(e.reason))render([],e.reason)
+      else update({marks:[],rev:0},'local')
      }
+    }finally{clearTimeout(slow);loading=false}
+   }
+   const online=()=>{if(local||!state)void load()}
+   window.addEventListener('online',online)
+   current={load,close(){
+    stopped=true;window.removeEventListener('online',online)
+    const listeners=views.get(k);listeners?.delete(update);if(!listeners?.size)views.delete(k)
+   },async save(marks){
+    if(!alive()||!state||!valid(marks))throw fail('auth')
+    const old=get(k)
+    if(old&&!equal(old.marks,state.marks)){update(old,old.conflict?'conflict':'pending');throw fail('changed')}
+    const start=old?.conflict||state
+    if(old?.conflict&&!confirm('На другом устройстве метки изменились. Заменить серверную версию текущими метками? Отмена сохранит обе версии раздельно.'))throw fail('conflict')
+    const p={rev:start.rev,base:start.base||start.marks,marks}
+    try{localStorage.setItem(k,JSON.stringify(p))}
+    catch{
+     const result=await send(u,{id,rev:start.rev,marks})
+     update(result,'ready');if(result.conflict)throw fail('conflict')
+     return
     }
-   }finally{loading=false}
-  }
-  current={load,close:()=>lifetime.abort(),async save(marks){
-   if(!ready||!active())throw fail('auth')
-   update(await send({id,rev,marks}))
-  }}
-  window.addEventListener('online',load,{signal:lifetime.signal})
-  render([],'loading')
-  void load()
- })
- return {retry(){current?.load()},save(data){if(!current)throw Error('closed');return current.save(data)},close(){off();current?.close()}}
+    state=p
+    void sync(u,id)
+   }}
+   render([],'loading');void load()
+  })
+  return {retry(){current?.load()},save(data){if(!current)throw fail('auth');return current.save(data)},close(){closed=true;off();current?.close()}}
+ }
+ window.dispatchEvent(new Event('aboba-account-ready'))
 }
-window.dispatchEvent(new Event('aboba-account-ready'))
+installMarkSync()

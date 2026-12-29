@@ -331,16 +331,18 @@ function extendPlayer(frame,video,bar,listen,signal,notify,reveal,context={}){
   if(status==='loading'||status==='login')pendingTimes=[]
   stateOfMarks=status
   if(signal.aborted)return
-  ready=status==='ready'
+  ready=['ready','pending','local','conflict'].includes(status)
   if(!ready){epoch++;writing=queued=false}
   const changed=JSON.stringify(confirmed)!==JSON.stringify(values)
   confirmed=copy(values)
   if(writing)return
   if(changed||!ready){dismiss();marks=copy(values);paint()}
   mark.title=ready?'Поставить метку (Shift)':messages[status]||'Метки не загружены'
+  if(status==='pending')notify('Метки на устройстве · ждём соединения')
+  if(status==='conflict')notify('Конфликт меток · локальная версия сохранена отдельно')
   if(ready&&pendingTimes.length){
    const times=pendingTimes.splice(0)
-   notify('')
+   if(status==='ready')notify('')
    for(const t of times)addMark(t)
   }else if(!ready&&status!=='loading'&&pendingTimes.length){
    pendingTimes=[];notify(mark.title+' · Метка не сохранена')
@@ -356,7 +358,7 @@ function extendPlayer(frame,video,bar,listen,signal,notify,reveal,context={}){
   if(writing){queued=true;return}
   const g=epoch;writing=true
   try{
-   do{queued=false;const next=copy(marks);await store.save(next);if(g!==epoch)return;confirmed=next}while(queued)
+   do{queued=false;const next=copy(marks);await store.save(next);if(g!==epoch)return;confirmed=next;if(stateOfMarks==="local")notify("Метка на устройстве · ждём соединения")}while(queued)
   }catch(e){if(!signal.aborted&&g===epoch){dismiss();marks=copy(confirmed);paint();notify('Изменение не сохранено. Проверь подключение и метки.')}}
   finally{if(g===epoch)writing=false}
  }

@@ -1,6 +1,6 @@
 import { bufferWebm, isNaedist } from './naedist-buffer.js?v=6';
 import { createStream, aheadAt, reserveSeconds } from './aboba-stream.js?v=4';
-import { setupControls } from './aboba-controls.js?v=marks6';
+import { setupControls } from './aboba-controls.js?v=route7';
 
 function report(message) {
   window.AbobaVideoCheck?.(message);
@@ -67,7 +67,7 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
     try {
       const endpoint = new URL('https://ordennom.ru/aboba-video');
       endpoint.searchParams.set('source', new URL(url).pathname.slice(1));
-      const response = await fetch(endpoint, { signal: lookup.signal, cache: 'no-store', credentials: 'omit', redirect: 'error' });
+      const response = await (globalThis.AbobaFetch||fetch)(endpoint, { signal: lookup.signal, cache: 'no-store', credentials: 'omit', redirect: 'error' });
       if (response.status === 204) reason = 'Файл не привязан на VPS';
       else if (!response.ok) reason = 'VPS вернул HTTP ' + response.status;
       if (response.status === 200) {

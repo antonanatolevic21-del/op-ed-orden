@@ -12,7 +12,7 @@
     signal?.addEventListener('abort', cancel);
     const timer = setTimeout(cancel, ms);
     try {
-      const response = await fetch(origin + '/v1/' + path, {
+      const response = await (globalThis.AbobaFetch||fetch)(origin + '/v1/' + path, {
         signal: controller.signal, credentials: 'omit', cache: 'no-store',
         redirect: 'error', referrerPolicy: 'no-referrer'
       });

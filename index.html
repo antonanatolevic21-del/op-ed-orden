@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://www.youtube.com https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; frame-src https://www.youtube.com https://www.youtube-nocookie.com https://www.google.com https://www.recaptcha.net https://vk.com https://*.vk.com https://vkvideo.ru https://*.vkvideo.ru https://vk.ru https://*.vk.ru; connect-src 'self' https://ordennom.ru/player-marks https://ordennom.ru/aboba-video https://ordennom.ru/v1/ https://naedist.animemusicquiz.com https://nawdist.animemusicquiz.com https://graphql.anilist.co https://api.jikan.moe https://shikimori.one https://shikimori.io https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.cloudfunctions.net https://www.google.com https://www.recaptcha.net https://oped-image-upload.keeperkeeper2003-01e.workers.dev https://allwebs.ru; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://www.youtube.com https://www.google.com https://www.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; frame-src https://www.youtube.com https://www.youtube-nocookie.com https://www.google.com https://www.recaptcha.net https://vk.com https://*.vk.com https://vkvideo.ru https://*.vkvideo.ru https://vk.ru https://*.vk.ru; connect-src https://aboba-fallback-7ab5e9.keeperkeeper2003-01e.workers.dev 'self' https://ordennom.ru/player-marks https://ordennom.ru/aboba-video https://ordennom.ru/v1/ https://naedist.animemusicquiz.com https://nawdist.animemusicquiz.com https://graphql.anilist.co https://api.jikan.moe https://shikimori.one https://shikimori.io https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.cloudfunctions.net https://www.google.com https://www.recaptcha.net https://oped-image-upload.keeperkeeper2003-01e.workers.dev https://allwebs.ru; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests" />
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
   <link rel="modulepreload" href="./firebase-session.js?v=20261015-fast-session1" />
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.15.0/firebase-app.js" crossorigin />
@@ -22,7 +22,11 @@
   <meta name="twitter:description" content="Топы OP/ED, тир-листы и статистика." />
   <meta name="twitter:image" content="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjAwIiBoZWlnaHQ9IjYzMCIgdmlld0JveD0iMCAwIDEyMDAgNjMwIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB4Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjRkYyRTYzIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMDhEOUQ2Ii8+PC9saW5lYXJHcmFkaWVudD48cmFkaWFsR3JhZGllbnQgaWQ9InIiIGN4PSI1MCUiIGN5PSI1MCUiIHI9IjcwJSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMUQxODI5Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMEIwQTEwIi8+PC9yYWRpYWxHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjEyMDAiIGhlaWdodD0iNjMwIiBmaWxsPSJ1cmwoI3IpIi8+PGNpcmNsZSBjeD0iMTMwIiBjeT0iMTIwIiByPSIxNzAiIGZpbGw9IiNGRjJFNjMiIG9wYWNpdHk9Ii4xOCIvPjxjaXJjbGUgY3g9IjEwNTAiIGN5PSI1MjAiIHI9IjIxMCIgZmlsbD0iIzA4RDlENiIgb3BhY2l0eT0iLjE2Ii8+PHJlY3QgeD0iNjYiIHk9IjY2IiB3aWR0aD0iMTA2OCIgaGVpZ2h0PSI0OTgiIHJ4PSI0MiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMkEyNDM1IiBzdHJva2Utd2lkdGg9IjQiLz48dGV4dCB4PSI2MDAiIHk9IjI4MCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9IkFyaWFsIEJsYWNrLCBJbXBhY3QsIHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMTE4IiBmaWxsPSJ1cmwoI2cpIj7QkNCR0J7QkdCQPC90ZXh0Pjx0ZXh0IHg9IjYwMCIgeT0iMzYwIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmb250LWZhbWlseT0iQXJpYWwsIHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMzQiIGZpbGw9IiNGNUYzRkEiPk9QIC8gRUQgY2hhcnQgwrcg0YLQvtC/0Ysgwrcg0YLQuNGALdC70LjRgdGC0Ysgwrcg0YHQtdC30L7QvdGLPC90ZXh0Pjx0ZXh0IHg9IjYwMCIgeT0iNDIwIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmb250LWZhbWlseT0ibW9ub3NwYWNlIiBmb250LXNpemU9IjI0IiBmaWxsPSIjOEI4Njk4Ij5hbmltZSBvcGVuaW5ncyAmIGVuZGluZ3MgcmFua2luZzwvdGV4dD48L3N2Zz4=" />
 
-  <link rel="stylesheet" href="index.css?v=20260818-season-rerate1" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="index-base.css?v=fast7" />
+  <link rel="stylesheet" href="index-shell-current.css?v=fast7" />
+  <link rel="stylesheet" href="index.css?v=fast7" />
+  <script defer src="aboba-fonts.js?v=fast7"></script>
   <link rel="stylesheet" href="primary-enhancements.css?v=20261225-redesign1" />
   <link rel="stylesheet" href="performance.css?v=20260729-performance1" />
   <link rel="stylesheet" href="profile-redesign.css?v=11" />
@@ -32,10 +36,12 @@
   <link rel="stylesheet" href="aboba-redesign.css?v=op-rating4" />
   <script src="winter-music.js?v=4" defer></script>
   <script src="site-background.js?v=1" defer></script>
-  <script src="catalog-admin-scope.js?v=20260730-admin-catalog1"></script>
+  <script defer src="catalog-admin-scope.js?v=20260730-admin-catalog1"></script>
   <script src="image-ahead-loader.js?v=20260817-memory-cleanup1" defer></script>
   <link rel="stylesheet" href="aboba-player.css?v=hint5" />
-  <script type="module" src="aboba-player.js?v=marks6"></script>
+  <link rel="preconnect" href="https://ordennom.ru" crossorigin>
+  <script defer src="aboba-route.js?v=route7"></script>
+  <script type="module" src="aboba-player.js?v=route7"></script>
   <link rel="stylesheet" href="album-rankings.css?v=3">
 </head>
 <body class="oc-site-background">
@@ -876,16 +882,12 @@
     <div class="oc-status" id="oc-status"></div>
   </div>
 
-  <script src="home-read.js?v=4" defer></script>
+  <script src="home-read.js?v=route7" defer></script>
   <script src="catalog-store.js?v=home1" defer></script>
-  <script defer src="aboba-check.js?v=11"></script>
-  <script type="module" src="index-app.js?v=marks6"></script>
-  <script type="module" src="firebase-app.js?v=marks6"></script>
+  <script defer src="aboba-check.js?v=route7"></script>
+  <script type="module" src="index-app.js?v=route7"></script>
+  <script type="module" src="firebase-app.js?v=route7"></script>
   <script src="sw-register.js?v=filter1" defer></script>
   <script type="module" src="season-entry-notice.js?v=quota1"></script>
 </body>
 </html>
-
-
-
-
