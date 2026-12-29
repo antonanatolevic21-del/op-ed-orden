@@ -129,18 +129,27 @@ dialog.ar-dialog{padding:15px}
 @media(max-width:600px){.ar label.ar-year-switch{width:100%;justify-content:space-between;flex-direction:row-reverse;min-height:44px}}
 @media(prefers-reduced-motion:reduce){.ar .ar-year-switch,.ar .ar-year-switch input,.ar .ar-year-switch input:before{transition:none!important}}
 @media (hover:hover) and (pointer:fine){
-  #oc-entity-grid [data-entity-open] .ar-card-action{
+  #oc-entity-grid [data-entity-open] :is(.ar-card-action,.ar-card-remove){
     opacity:0;
     transform:translateY(-18px);
     pointer-events:none;
     transition:opacity .2s ease,transform .2s ease;
   }
-  #oc-entity-grid [data-entity-open]:is(:hover,:has(:focus-visible)) .ar-card-action{
+  #oc-entity-grid [data-entity-open]:is(:hover,:has(:focus-visible)) :is(.ar-card-action,.ar-card-remove){
     opacity:1;
     transform:translateY(0);
     pointer-events:auto;
   }
 }
 @media (prefers-reduced-motion:reduce){
-  #oc-entity-grid [data-entity-open] .ar-card-action{transition:none}
+  #oc-entity-grid [data-entity-open] :is(.ar-card-action,.ar-card-remove){transition:none}
 }
+
+#oc-entity-grid .ar-card-remove{position:absolute;z-index:6;right:8px;top:8px;width:36px;height:36px;display:grid;place-items:center;padding:0;cursor:pointer;background:#120f20ef;color:#ffadc3;border:1px solid #995169;border-radius:10px;font:500 23px/1 Arial}
+#oc-entity-grid [data-entity-open]:has(.oc-entity-edit,.oc-entity-delete) .ar-card-remove{top:52px}
+#oc-entity-grid [data-entity-open]:has(.ar-card-remove) .ar-card-action{max-width:calc(100% - 58px);padding-inline:6px;white-space:normal;overflow-wrap:anywhere}
+.ar .ar-actions .ar-row-remove,.ar .ar-card-remove,.ar .ar-candidate .ar-dismiss{color:#ffadc3;border-color:#74394f;background:#281723}
+.ar .ar-actions .ar-row-remove{font-size:13px;width:100%;padding:7px;min-height:36px}
+.ar .ar-actions .ar-row-remove:hover,.ar .ar-card-remove:hover,.ar .ar-candidate .ar-dismiss:hover,#oc-entity-grid .ar-card-remove:hover{color:#fff;border-color:#ff7399;background:#6c233e}
+@media(max-width:740px){.ar .ar-actions .ar-row-remove{width:auto}}
+@media(max-width:500px){#oc-entity-grid .ar-card-remove{right:6px;top:6px}#oc-entity-grid [data-entity-open]:has(.ar-card-remove) .ar-card-action{max-width:calc(100% - 51px);font-size:11px;padding-inline:3px}}

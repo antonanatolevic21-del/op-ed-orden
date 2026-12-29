@@ -1,4 +1,4 @@
-import { mountRankings } from './album-rankings.js?v=1';
+import { mountRankings } from './album-rankings.js?v=2';
 import { bindPicker } from './filter-picker.js?v=1';
 import { attachMatcher } from './anime-match.js?v=1';
 import { difficulty, levels, statistics, weekInfo } from './weekly-quiz.js?v=2';

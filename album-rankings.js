@@ -216,7 +216,7 @@ export function mountRankings(panel, progress, score, imageUrl) {
       identity.append(element('strong',c.value),element('small',mean<0?'Нет оценки':'Средняя '+fmt(mean)+' / '+max))
       line.append(squareCover(c,imageUrl(c.image)),identity,
         button('На место № '+(suggest(list,c,'all')+1),()=>showEditor(null,[c],true)),
-        button('×',()=>save(state=>{state.queues[type]=state.queues[type].filter(id=>id!==c.id)}),'Убрать из кандидатов '+c.value,'ar-dismiss'))
+        removeButton(c,null,'ar-dismiss'))
       box.append(line)
     }
     root.append(box)
@@ -226,7 +226,7 @@ export function mountRankings(panel, progress, score, imageUrl) {
     const bar=element('div',null,'ar-flex ar-status')
     bar.setAttribute('role','status')
     bar.append(element('span',message||'Изменения сохранены'))
-    if(!top)bar.append(button('Открыть топ',()=>{top=true;draw()}))
+    if(!top&&!album)bar.append(button('Открыть топ',()=>{top=true;draw()}))
     if(undo)bar.append(button('Отменить',()=>{
       if(localStorage.getItem(key)===undo.after) {
         localStorage.setItem(key,undo.before)
@@ -237,6 +237,33 @@ export function mountRankings(panel, progress, score, imageUrl) {
     root.append(bar)
   }
   const grid = panel.querySelector('#oc-entity-grid')
+  function removeEntry(c,target){
+    save((state,list)=>{
+      if(target===null){
+        state.queues[type]=(state.queues[type]||[]).filter(id=>id!==c.id)
+        message=c.value+' · убрано из кандидатов'
+      }else{
+        const index=list.findIndex(r=>r.id===c.id)
+        if(index>=0)list.splice(index,1)
+        message=c.value+' · убрано из '+(target==='all'?'общего топа':'топа за '+target+' год')
+      }
+    },target??period)
+  }
+  function removeButton(c,target,cls,full=false){
+    const label=target===null?'Убрать из кандидатов':target==='all'?'Убрать из общего топа':'Убрать из топа за '+target+' год'
+    const btn=button(full?label:cls==='ar-row-remove'?'Убрать':'×',event=>{
+      event.preventDefault()
+      event.stopPropagation()
+      removeEntry(c,target)
+    },label+' · '+c.value,cls)
+    btn.title=label
+    return btn
+  }
+  function albumRemoval(c,full=false){
+    if(selectedAll.has(c.id))return removeButton(c,'all','ar-card-remove',full)
+    if(pending.some(r=>r.id===c.id))return removeButton(c,null,'ar-card-remove',full)
+    return null
+  }
   function cardButton(c) {
     const rank = selectedAll.get(c.id) ?? -1
     const inQueue=pending.some(item=>item.id===c.id)
@@ -261,7 +288,12 @@ export function mountRankings(panel, progress, score, imageUrl) {
         if(img)guardCover(img,c)
         else cover.replaceChildren(squareCover(c,imageUrl(c.image)))
       }
-      if(!key || !data || !c || c.type!==type) { previous?.remove(); continue }
+      const oldRemove=node.querySelector('.ar-card-remove')
+      if(!key || !data || !c || c.type!==type) { previous?.remove(); oldRemove?.remove(); continue }
+      const remove=albumRemoval(c)
+      if(!remove)oldRemove?.remove()
+      else if(!oldRemove)node.append(remove)
+      else if(remove.title!==oldRemove.title || remove.ariaLabel!==oldRemove.ariaLabel)oldRemove.replaceWith(remove)
       const next=cardButton(c)
       if(!previous) node.append(next)
       else if(previous.getAttribute('aria-label')!==next.getAttribute('aria-label')) previous.replaceWith(next)
@@ -311,10 +343,7 @@ export function mountRankings(panel, progress, score, imageUrl) {
       form.append(field)
     }
     const actions=element('div',null,'ar-flex')
-    const remove=button('Убрать из топа',()=>save((state,list)=>{
-      const i=list.findIndex(r=>r.id===who.value)
-      if(i>=0) list.splice(i,1)
-    },when.value),null,'ar-remove')
+    const remove=button('Убрать из топа',()=>removeEntry(lookup.get(who.value),when.value),null,'ar-remove')
     const submit=element('button','Добавить в топ','ar-primary')
     submit.type='submit'
     actions.append(remove,button('Отмена',()=>modal.close()),submit)
@@ -442,6 +471,7 @@ export function mountRankings(panel, progress, score, imageUrl) {
       actions.append(move)
     }
     actions.append(button('Выбор',()=>showEditor(item,[card]),'Мой выбор · '+card.value))
+    actions.append(removeButton(card,period,'ar-row-remove'))
     row.append(editing?handle(row,card,i,visible):element('div',String(i+1).padStart(2,'0'),'ar-rank'),image,name,choice,actions)
     return row
   }
@@ -479,7 +509,10 @@ export function mountRankings(panel, progress, score, imageUrl) {
       label.append(check,check.disabled?'Все треки оценены':'Я закончил оценивать')
       bar.append(label)
       bar.append(cardButton(album))
+      const remove=albumRemoval(album,true)
+      if(remove)bar.append(remove)
       root.append(bar)
+      status()
       return
     }
     const tabs = element('div',null,'ar-tabs')
