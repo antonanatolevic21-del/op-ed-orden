@@ -50,7 +50,7 @@ export function summarize(entries, score, chosen) {
   return {works, mean, count:rated.length, best}
 }
 
-export function mountRankings(panel, progress, score, imageUrl) {
+export function mountRankings(panel, progress, score, imageUrl, refresh) {
   const root = element('div',null,'ar')
   panel.querySelector('.oc-entity-hero').after(root)
   const modal = element('dialog',null,'ar ar-dialog')
@@ -74,7 +74,7 @@ export function mountRankings(panel, progress, score, imageUrl) {
       const after=JSON.stringify(state)
       localStorage.setItem(key,after)
       if(before!==after)undo={before,after}
-      period=target
+      if(period!==target){period=target;modal.close();refresh();return true}
     } catch {
       alert('Не удалось сохранить топ. Проверьте доступ к памяти браузера.')
       return false
@@ -83,10 +83,12 @@ export function mountRankings(panel, progress, score, imageUrl) {
     draw()
     return true
   }
-  function eligible(c) {
-    return data.done.includes(c.id) || progress(c).complete
+  const queueKey = (p=period) => p==='all' ? type : type+'/'+p
+  const doneId = (id,p=period) => p==='all' ? id : JSON.stringify([type,p,id])
+  function eligible(c,p=period) {
+    return data.done.includes(doneId(c.id,p)) || progress(c,p).complete
   }
-  let undo=null, message='', years=false, lookup, pending, selectedAll
+  let undo=null, message='', years=false, lookup, pending, selectedRanks
   function entriesFor(c,p) {
     return progress(c).related.filter(e=> (!e.year || Number(e.year)<=year) &&
       (p==='all'||(String(e.year)===String(p)&&['OP','ED'].includes(e.type))))
@@ -112,11 +114,10 @@ export function mountRankings(panel, progress, score, imageUrl) {
   }
   function insertBatch(state,group,withYears,onlyYears=false) {
     const batches=new Map()
-    const done=new Set()
     let count=0,annual=0,skips=0
     for(const c of group) {
-      const targets=onlyYears?[]:['all']
-      if(withYears) targets.push(...availableYears(c))
+      const targets=onlyYears?[]:[period]
+      if(withYears && period==='all') targets.push(...availableYears(c))
       for(const p of targets) {
         if(!batches.has(p)) batches.set(p,[])
         batches.get(p).push(c)
@@ -128,19 +129,20 @@ export function mountRankings(panel, progress, score, imageUrl) {
       const slots=Array.from({length:old.length+1},()=>[])
       const fresh=[]
       for(const c of items) {
-        if(ids.has(c.id)) {if(p==='all')done.add(c.id);continue}
+        if(ids.has(c.id)) {continue}
         const v=priority(c,p)
         if(v<0)skips++
         ids.add(c.id)
         fresh.push({id:c.id,v})
-        if(p==='all'){count++;done.add(c.id)} else annual++
+        if(p==='all')count++; else annual++
       }
+      const q=queueKey(p)
+      if(state.queues[q])state.queues[q]=state.queues[q].filter(id=>!ids.has(id))
       if(!fresh.length)continue
       fresh.sort((a,b)=>b.v-a.v)
       for(const {id,v} of fresh)slots[gap(values,v)].push({id,work:'',note:''})
       state.lists[k]=slots.flatMap((rows,i)=>i<old.length?[...rows,old[i]]:rows)
     }
-    state.queues[type]=(state.queues[type]||[]).filter(id=>!done.has(id))
     return [count && 'В общий топ +'+count,annual && 'В годовые +'+annual,skips && 'Без оценки · '+skips].filter(Boolean).join(' · ') || 'Все уже в топе'
   }
   function yearSwitch(box){
@@ -154,6 +156,7 @@ export function mountRankings(panel, progress, score, imageUrl) {
   function annualToggle(){
     const box=element('input')
     const label=yearSwitch(box)
+    if(period!=='all')label.style.display='none'
     box.onchange=()=>{
       const focused=document.activeElement===box
       years=box.checked
@@ -163,42 +166,82 @@ export function mountRankings(panel, progress, score, imageUrl) {
     return label
   }
   function enqueue(c){
-    const add=mark=>save(state=>{
-      if(mark&&!state.done.includes(c.id))state.done.push(c.id)
-      const ids=state.queues[type] ||= []
-      if(!ids.includes(c.id))ids.push(c.id)
-      message=c.value+' · в кандидатах'
-    },'all')
-    if(eligible(c))return add(false)
+    const mark=!eligible(c)
+    const dates=period==='all'?availableYears(c):[]
+    const choices=[]
+    const add=()=>save(state=>{
+      const targets=[period,...choices.filter(box=>box.checked).map(box=>box.value)]
+      const added=[]
+      for(const p of targets){
+        if(state.lists[type+'/'+p]?.some(row=>row.id===c.id))continue
+        const ids=state.queues[queueKey(p)] ||= []
+        if(ids.includes(c.id))continue
+        ids.push(c.id)
+        const id=doneId(c.id,p)
+        if(mark&&!state.done.includes(id))state.done.push(id)
+        added.push(p==='all'?'за всё время':p)
+      }
+      message=c.value+' · в кандидатах · '+added.join(', ')
+    })
+    if(!mark&&!dates.length)return add()
     const heading=element('h3',null,'ar-editor-heading')
     heading.append(squareCover(c,imageUrl(c.image)),c.value)
+    modal.replaceChildren(heading,element('p',period==='all'?'В кандидаты за всё время':'В кандидаты за '+period+' год'))
+    if(mark)modal.append(element('p','Оценены не все треки. Завершить оценивание вручную?'))
+    if(dates.length){
+      const all=element('input')
+      all.type='checkbox'
+      const label=element('label',null,'ar-confirm')
+      label.append(all,'Также добавить за каждый год')
+      const options=element('div',null,'ar-flex')
+      options.style.cssText='max-height:30vh;overflow:auto;padding:10px 0'
+      for(const y of dates){
+        const box=element('input')
+        box.type='checkbox'
+        box.value=y
+        const ranked=data.lists[type+'/'+y]?.some(row=>row.id===c.id)
+        const queued=data.queues[queueKey(y)]?.includes(c.id)
+        if(ranked||queued)box.disabled=box.checked=true
+        else choices.push(box)
+        const row=element('label',null,'ar-confirm')
+        row.append(box,y+(ranked?' · в топе':queued?' · в кандидатах':''))
+        options.append(row)
+        box.onchange=()=>{
+          all.checked=choices.every(item=>item.checked)
+          all.indeterminate=!all.checked&&choices.some(item=>item.checked)
+        }
+      }
+      all.disabled=!choices.length
+      all.onchange=()=>{for(const box of choices)box.checked=all.checked}
+      modal.append(label,element('small','Или выберите отдельные годы'),options)
+    }
     const actions=element('div',null,'ar-flex ar-finish')
-    actions.append(button('Отмена',()=>modal.close()),button('Завершить и в кандидаты',()=>add(true),null,'ar-primary'))
+    actions.append(button('Отмена',()=>modal.close()),button(mark?'Завершить и в кандидаты':'Добавить в кандидаты',add,null,'ar-primary'))
     modal.removeAttribute('aria-labelledby')
     modal.setAttribute('aria-label',c.value)
-    modal.replaceChildren(heading,element('p','Оценены не все треки. Завершить оценивание вручную?'),actions)
+    modal.append(actions)
     modal.showModal()
   }
   function displayBatch(group) {
     const box=element('div',null,'ar-batch')
-    const full=group.filter(c=>progress(c).complete).sort((a,b)=>a.value.localeCompare(b.value,'ru'))
-    const ready=full.filter(c=>priority(c,'all')>=0)
-    const n=full.filter(c=>!selectedAll.has(c.id)).length
+    const full=group.filter(c=>progress(c,period).complete).sort((a,b)=>a.value.localeCompare(b.value,'ru'))
+    const ready=full.filter(c=>priority(c,period)>=0)
+    const n=full.filter(c=>!selectedRanks.has(c.id)).length
     const add=button('Добавить всех в топ · '+n,()=>save(state=>{
       message=insertBatch(state,full,years)
-    },'all'),null,'ar-primary')
+    }),null,'ar-primary')
     add.disabled=!full.length||(!n&&!years)
     const line=element('div',null,'ar-flex')
     const summary=element('div',null,'ar-total')
     summary.append(element('strong','Полностью оценены · '+full.length),
-      element('small',['Вся категория, без фильтров', full.length>n && 'В топе · '+(full.length-n),full.length>ready.length && 'Без оценки · '+(full.length-ready.length)].filter(Boolean).join(' · ')))
+      element('small',[period==='all'?'Вся категория, без фильтров':'Все альбомы за '+period+' год', full.length>n && 'В топе · '+(full.length-n),full.length>ready.length && 'Без оценки · '+(full.length-ready.length)].filter(Boolean).join(' · ')))
     line.append(summary,annualToggle(),add)
     box.append(line)
-    if(years){
+    if(years && period==='all'){
       const available=[...new Set(full.flatMap(availableYears))].sort()
       box.append(element('small','Годы релизов · '+(available.join(', ')||'нет')+'. Существующие места сохранятся.'))
     }
-    if(pending.length)box.append(button('Открыть кандидатов · '+pending.length,()=>{period='all';top=true;draw()},null,'ar-open-candidates'))
+    if(pending.length)box.append(button('Открыть кандидатов · '+pending.length,()=>{top=true;draw()},null,'ar-open-candidates'))
     root.append(box)
   }
   function displayQueue() {
@@ -206,16 +249,16 @@ export function mountRankings(panel, progress, score, imageUrl) {
     const box=element('div',null,'ar-batch ar-candidates')
     const head=element('div',null,'ar-flex')
     head.append(element('h3','Кандидаты в топ · '+pending.length),annualToggle(),
-      button('Расставить всех по средней',()=>save(state=>{message=insertBatch(state,pending,years)},'all'),null,'ar-primary'))
+      button('Расставить всех по средней',()=>save(state=>{message=insertBatch(state,pending,years)}),null,'ar-primary'))
     box.append(head)
-    const list=data.lists[type+'/all']||[]
+    const list=data.lists[type+'/'+period]||[]
     for(const c of pending){
       const line=element('div',null,'ar-candidate')
-      const mean=priority(c,'all')
+      const mean=priority(c,period)
       const identity=element('div')
       identity.append(element('strong',c.value),element('small',mean<0?'Нет оценки':'Средняя '+fmt(mean)+' / '+max))
       line.append(squareCover(c,imageUrl(c.image)),identity,
-        button('На место № '+(suggest(list,c,'all')+1),()=>showEditor(null,[c],true)),
+        button('На место № '+(suggest(list,c,period)+1),()=>showEditor(null,[c])),
         removeButton(c,null,'ar-dismiss'))
       box.append(line)
     }
@@ -240,7 +283,7 @@ export function mountRankings(panel, progress, score, imageUrl) {
   function removeEntry(c,target){
     save((state,list)=>{
       if(target===null){
-        state.queues[type]=(state.queues[type]||[]).filter(id=>id!==c.id)
+        state.queues[queueKey()]=(state.queues[queueKey()]||[]).filter(id=>id!==c.id)
         message=c.value+' · убрано из кандидатов'
       }else{
         const index=list.findIndex(r=>r.id===c.id)
@@ -260,20 +303,20 @@ export function mountRankings(panel, progress, score, imageUrl) {
     return btn
   }
   function albumRemoval(c,full=false){
-    if(selectedAll.has(c.id))return removeButton(c,'all','ar-card-remove',full)
+    if(selectedRanks.has(c.id))return removeButton(c,period,'ar-card-remove',full)
     if(pending.some(r=>r.id===c.id))return removeButton(c,null,'ar-card-remove',full)
     return null
   }
   function cardButton(c) {
-    const rank = selectedAll.get(c.id) ?? -1
+    const rank = selectedRanks.get(c.id) ?? -1
     const inQueue=pending.some(item=>item.id===c.id)
     const label=rank>=0?'★ В топе · № '+(rank+1):inQueue?'✓ В кандидатах':'+ В кандидаты'
     return button(label, event=>{
       event.preventDefault()
       event.stopPropagation()
-      if(rank>=0)showEditor(data.lists[type+'/all'][rank],[c],true)
-      else if(inQueue&&!album){period='all';top=true;draw()}
-      else if(inQueue)showEditor(null,[c],true)
+      if(rank>=0)showEditor(data.lists[type+'/'+period][rank],[c])
+      else if(inQueue&&!album){top=true;draw()}
+      else if(inQueue)showEditor(null,[c])
       else enqueue(c)
     },label+' · '+c.value,'ar-card-action'+(rank<0&&!inQueue?'':' ar-ranked'))
   }
@@ -300,7 +343,7 @@ export function mountRankings(panel, progress, score, imageUrl) {
     }
   }
   new MutationObserver(decorate).observe(grid,{subtree:true,childList:true})
-  function showEditor(item, options, general=false) {
+  function showEditor(item, options) {
     const [title,,,bestLabel] = categories[type]
     const form = element('form')
     const who = element('select')
@@ -320,7 +363,8 @@ export function mountRankings(panel, progress, score, imageUrl) {
       when.length=1
       const c=options.find(c=>c.id===who.value)
       for(const y of availableYears(c))when.add(new Option(y,y))
-      when.value=general?'all':period
+      when.value=period
+      when.disabled=period!=='all'
       if(!when.value)when.value='all'
     }
     note.maxLength=220
@@ -369,7 +413,7 @@ export function mountRankings(panel, progress, score, imageUrl) {
       auto.textContent=works.length?workTitle(works[0].entry)+' · '+fmt(works[0].value):''
       work.onchange=()=>{auto.hidden=!!work.value}
       work.onchange()
-      confirm.hidden=!!item||eligible(card)
+      confirm.hidden=!!item||eligible(card,when.value)
       mark.required=!confirm.hidden
       mark.checked=false
     }
@@ -381,12 +425,13 @@ export function mountRankings(panel, progress, score, imageUrl) {
       event.preventDefault()
       save((state,list)=>{
         const id=who.value
-        if(mark.required && mark.checked && !state.done.includes(id)) state.done.push(id)
+        if(mark.required && mark.checked && !state.done.includes(doneId(id,when.value))) state.done.push(doneId(id,when.value))
         const i=list.findIndex(r=>r.id===id)
         if(i>=0) list.splice(i,1)
         list.splice(Number(place.value),0,{id,work:work.value,note:note.value.trim()})
+        const q=queueKey(when.value)
+        if(state.queues[q])state.queues[q]=state.queues[q].filter(k=>k!==id)
         if(when.value==='all'){
-          state.queues[type]=(state.queues[type]||[]).filter(k=>k!==id)
           if(also.checked)insertBatch(state,[lookup.get(id)],true,true)
         }
       },when.value)
@@ -478,6 +523,22 @@ export function mountRankings(panel, progress, score, imageUrl) {
   function draw() {
     root.replaceChildren()
     panel.classList.toggle('ar-open',Boolean(key && top && !album))
+    const categoryCards=cards.filter(c=>c.type===type)
+    const group=period==='all'?categoryCards:categoryCards.filter(c=>entriesFor(c,period).length)
+    const select=element('select')
+    select.setAttribute('aria-label','Год выпуска')
+    select.style.width='auto'
+    select.add(new Option('За всё время','all'))
+    const dates=new Set([year,...categoryCards.flatMap(availableYears).map(Number)])
+    if(period!=='all')dates.add(Number(period))
+    for(const y of [...dates].sort((a,b)=>b-a))select.add(new Option(y+' год',String(y)))
+    select.value=period
+    select.onchange=()=>{
+      period=select.value
+      message='';undo=null;years=false;editing=false
+      refresh()
+    }
+    root.append(select)
     if (!key) { decorate(); return }
     try {
       data = read()
@@ -488,25 +549,26 @@ export function mountRankings(panel, progress, score, imageUrl) {
       root.textContent = 'Для личных топов нужен доступ к памяти браузера.'
       return
     }
-    const group=cards.filter(c=>c.type===type)
     lookup=new Map(group.map(c=>[c.id,c]))
-    selectedAll=new Map((data.lists[type+'/all']||[]).map((r,i)=>[r.id,i]))
-    pending=(data.queues[type]||[]).map(id=>lookup.get(id)).filter(Boolean)
+    selectedRanks=new Map((data.lists[type+'/'+period]||[]).map((r,i)=>[r.id,i]))
+    pending=(data.queues[queueKey()]||[]).map(id=>lookup.get(id)).filter(Boolean)
     decorate()
     if (album) {
       const bar = element('div',null,'ar-flex')
       const label = element('label')
       const check = element('input')
       check.type = 'checkbox'
-      check.disabled = progress(album).complete
+      check.disabled = progress(album,period).complete
       check.checked = eligible(album)
       check.onchange = () => {
         if (!save(state=>{
-          state.done = state.done.filter(id=>id!==album.id)
-          if (check.checked) state.done.push(album.id)
+          state.done = state.done.filter(id=>id!==doneId(album.id))
+          if (check.checked) state.done.push(doneId(album.id))
         })) check.checked = !check.checked
       }
       label.append(check,check.disabled?'Все треки оценены':'Я закончил оценивать')
+      bar.append(select)
+      if(period!=='all'&&!entriesFor(album,period).length){root.append(bar);return}
       bar.append(label)
       bar.append(cardButton(album))
       const remove=albumRemoval(album,true)
@@ -521,18 +583,13 @@ export function mountRankings(panel, progress, score, imageUrl) {
       tab.setAttribute('aria-pressed',String(mode===top))
       tabs.append(tab)
     }
+    tabs.append(select)
     root.append(tabs)
     status()
     if(!top){displayBatch(group);return}
     displayQueue()
     const tools = element('div',null,'ar-flex')
-    const select = element('select')
-    select.setAttribute('aria-label','Период топа')
-    select.add(new Option('За всё время','all'))
-    for(const y of [...new Set([year,...group.flatMap(availableYears).map(Number)])].sort((a,b)=>b-a)) select.add(new Option(String(y),String(y)))
-    select.value = period
-    select.onchange = ()=>{period=select.value;draw()}
-    const grouped = cards.filter(c=>c.type===type)
+    const grouped = group
     const byId = new Map(grouped.map(c=>[c.id,c]))
     const visible = order.filter(item=>byId.has(item.id))
     const selected = new Set(order.map(item=>item.id))
@@ -540,7 +597,7 @@ export function mountRankings(panel, progress, score, imageUrl) {
       .sort((a,b)=>a.value.localeCompare(b.value,'ru'))
     const add = button('+ Добавить',()=>showEditor(null,options),null,'ar-primary')
     add.disabled = !options.length
-    tools.append(element('h3',categories[type][0]),select,button(editing?'Готово':'Изменить',()=>{editing=!editing;draw()}),add)
+    tools.append(element('h3',categories[type][0]),button(editing?'Готово':'Изменить',()=>{editing=!editing;draw()}),add)
     root.append(tools)
     if (!visible.length) root.append(element('p',options.length?'Список пока пуст. Добавьте первый альбом.':'Оцените все треки или отметьте «Я закончил оценивать» внутри альбома.'))
     visible.forEach((item,i)=>root.append(renderRow(byId.get(item.id),item,i,visible)))
@@ -553,7 +610,8 @@ export function mountRankings(panel, progress, score, imageUrl) {
     const next = owner && 'aboba.rankings.v1.'+owner
     if (next!==key || category!==type || active?.id!==album?.id) {
       modal.close()
-      if (next!==key || category!==type) {period='all';undo=null;message='';years=false}
+      if(next!==key)period='all'
+      if (next!==key || category!==type) {undo=null;message='';years=false}
       top=false
       editing=false
     }
@@ -563,5 +621,6 @@ export function mountRankings(panel, progress, score, imageUrl) {
     album=active
     max=scale
     draw()
+    return period
   }
 }

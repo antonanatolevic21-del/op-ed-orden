@@ -1,4 +1,4 @@
-import { mountRankings } from './album-rankings.js?v=2';
+import { mountRankings } from './album-rankings.js?v=year3';
 import { bindPicker } from './filter-picker.js?v=1';
 import { attachMatcher } from './anime-match.js?v=1';
 import { difficulty, levels, statistics, weekInfo } from './weekly-quiz.js?v=2';
@@ -5330,17 +5330,19 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       return titleDiff;
     }
 
-    function entityCardProgress(card) {
+    function entityCardProgress(card, period = 'all') {
       const context = `${dataVersion}|${myName}|${ratingScale}`;
       if (entityProgressKey !== context) {
         entityProgressKey = context;
         entityProgressCache.clear();
       }
-      const key = `${card.type}::${normalizedEntityValue(card.value)}`;
+      const key = `${period}::${card.type}::${normalizedEntityValue(card.value)}`;
       if (entityProgressCache.has(key)) return entityProgressCache.get(key);
-      const related = entriesForEntity(card.type, card.value);
+      const entries = entriesForEntity(card.type, card.value);
+      const related = period === 'all' ? entries : entries.filter(e =>
+        String(e.year) === period && (e.type === 'OP' || e.type === 'ED'));
       const rated = related.filter(entityHasRating).length;
-      const progress = { related, rated, complete: related.length >= ENTITY_MIN_TRACKS && rated === related.length };
+      const progress = { related, rated, complete: related.length >= (period === 'all' ? ENTITY_MIN_TRACKS : 1) && rated === related.length };
       entityProgressCache.set(key, progress);
       return progress;
     }
@@ -5380,9 +5382,14 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         if (type === 'performers') return songScoreFor(entry, myName);
         if (type === 'directors') return visualScoreFor(entry, myName);
         return entityOwnScore(entry);
-      }, normalizeUrl);
+      }, normalizeUrl, () => {
+        entityCardRenderLimit = 40;
+        entityTrackRenderLimit = 30;
+        for (const field of [entityFromYearSelect, entityFromSeasonSelect, entityToYearSelect, entityToSeasonSelect]) field.value = '';
+        renderEntityAlbums();
+      });
       const detailed = ['performers','directors'].includes(activeEntityType);
-      syncRankings(myName ? JSON.stringify([currentPersonalUid(), myName]) : '',
+      const period = syncRankings(myName ? JSON.stringify([currentPersonalUid(), myName]) : '',
         activeEntityType, firebaseEntityCards, firebaseEntityCards.find(c=>c.id === activeEntityCardId),
         detailed ? 10 : ratingMax());
       const meta = ENTITY_ALBUM_META[activeEntityType] || ENTITY_ALBUM_META.studios;
@@ -5408,7 +5415,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       if (activeEntityCardId) {
         const card = firebaseEntityCards.find(item => item.id === activeEntityCardId);
         if (!card) { activeEntityCardId = ''; renderEntityAlbums(); return; }
-        const progress = entityCardProgress(card);
+        const progress = entityCardProgress(card, period);
         entityTitleEl.textContent = card.value;
         entitySubtitleEl.textContent = progress.rated + ' из ' + progress.related.length + ' оценено';
         const search = normalizedEntityValue(entitySearchInput.value);
@@ -5445,7 +5452,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         activeEntityFilteredEntries = filtered;
         entityRateAllBtn.disabled = !filtered.length;
         const visibleTracks = filtered.slice(0, entityTrackRenderLimit);
-        const trackKey = JSON.stringify([dataVersion, myName, ratingScale, activeEntityCardId, search, trackType, fromYear, fromSeason, toYear, toSeason, progressFilter, trackSort]);
+        const trackKey = JSON.stringify([dataVersion, myName, ratingScale, activeEntityCardId, period, search, trackType, fromYear, fromSeason, toYear, toSeason, progressFilter, trackSort]);
         const trackRoot = renderEntityBatch(entityTracksEl, trackKey, visibleTracks, 'entity-tracks', (entry, index) =>
           renderUnifiedEntryCard(entry, {
             rankLabel: index + 1,
@@ -5461,11 +5468,12 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         return;
       }
 
-      const listKey = JSON.stringify([dataVersion, entityCardDataVersion, myName, ratingScale, activeEntityType, albumQuery, albumSort]);
+      const listKey = JSON.stringify([dataVersion, entityCardDataVersion, myName, ratingScale, activeEntityType, period, albumQuery, albumSort]);
       if (entityListCache.key !== listKey) {
         const cards = firebaseEntityCards.filter(card => card.type === activeEntityType)
           .filter(card => !albumQuery || normalizedEntityValue(card.value).includes(albumQuery))
-          .map(card => ({ card, progress: entityCardProgress(card) }))
+          .map(card => ({ card, progress: entityCardProgress(card, period) }))
+          .filter(row => period === 'all' || row.progress.related.length)
           .sort((a, b) => {
             if (albumSort === 'unfinished') {
               const completeDiff = Number(a.progress.complete) - Number(b.progress.complete);
@@ -5496,11 +5504,11 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         }
       }
       entityTitleEl.textContent = meta.title;
-      entitySubtitleEl.textContent = 'Альбомы с треками из каталога. Создать новый можно для объекта, у которого есть минимум ' + ENTITY_MIN_TRACKS + ' трека.';
+      entitySubtitleEl.textContent = period !== 'all' ? `Опенинги и эндинги за ${period} год · Альбомов: ${cards.length}` : 'Альбомы с треками из каталога. Создать новый можно для объекта, у которого есть минимум ' + ENTITY_MIN_TRACKS + ' трека.';
       const visibleCards = cards.slice(0, entityCardRenderLimit);
       const gridKey = `${listKey}|${isCatalogAdmin()}`;
       const gridRoot = renderEntityBatch(entityGridEl, gridKey, visibleCards, 'entity-cards', card => {
-        const progress = entityCardProgress(card);
+        const progress = entityCardProgress(card, period);
         return '<article class="oc-entity-card' + (progress.complete ? ' complete' : '') + '" data-entity-open="' + escapeHtml(card.id) + '">' +
           '<div class="oc-entity-cover">' + (card.image ? '<img src="' + escapeHtml(normalizeUrl(card.image)) + '" alt="" loading="lazy" />' : '<span>' + meta.icon + '</span>') + '</div>' +
           '<div class="oc-entity-card-body"><h3>' + escapeHtml(card.value) + '</h3><p>' + progress.rated + ' из ' + progress.related.length + ' оценено</p>' +
@@ -5509,7 +5517,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
           (isCatalogAdmin() ? '<button class="oc-entity-edit" type="button" data-entity-edit="' + escapeHtml(card.id) + '" title="Редактировать альбом" aria-label="Редактировать альбом">✎</button>' : '') +
           (isCatalogAdmin() ? '<button class="oc-entity-delete" type="button" data-entity-delete="' + escapeHtml(card.id) + '" aria-label="Удалить альбом">×</button>' : '') +
           '</div></article>';
-      }, `<div class="oc-empty">${albumQuery ? 'По этому запросу альбомов не найдено.' : 'Альбомов пока нет.'}</div>`);
+      }, `<div class="oc-empty">${albumQuery ? 'По этому запросу альбомов не найдено.' : period !== 'all' ? `За ${period} год нет опенингов и эндингов.` : 'Альбомов пока нет.'}</div>`);
       gridRoot.insertAdjacentHTML('beforeend', progressiveMoreMarkup('entity-cards', visibleCards.length, cards.length));
       installProgressiveAutoload(entityGridEl, 'entity-cards', () => {
         entityCardRenderLimit += 40;
