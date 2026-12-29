@@ -128,3 +128,19 @@ dialog.ar-dialog{padding:15px}
 .ar-dialog label.ar-year-switch{justify-content:flex-start}
 @media(max-width:600px){.ar label.ar-year-switch{width:100%;justify-content:space-between;flex-direction:row-reverse;min-height:44px}}
 @media(prefers-reduced-motion:reduce){.ar .ar-year-switch,.ar .ar-year-switch input,.ar .ar-year-switch input:before{transition:none!important}}
+@media (hover:hover) and (pointer:fine){
+  #oc-entity-grid [data-entity-open] .ar-card-action{
+    opacity:0;
+    transform:translateY(-18px);
+    pointer-events:none;
+    transition:opacity .2s ease,transform .2s ease;
+  }
+  #oc-entity-grid [data-entity-open]:is(:hover,:has(:focus-visible)) .ar-card-action{
+    opacity:1;
+    transform:translateY(0);
+    pointer-events:auto;
+  }
+}
+@media (prefers-reduced-motion:reduce){
+  #oc-entity-grid [data-entity-open] .ar-card-action{transition:none}
+}
