@@ -267,6 +267,11 @@ function extendPlayer(frame,video,bar,listen,signal,notify,reveal,context={}){
  const edit=button('edit','Изменить','Изменить комментарий'),del=button('del','','Удалить метку'),close=button('close','×','Скрыть')
  const trash='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M5 6l1 15h12l1-15M10 10v7m4-7v7M9 6V3h6v3"/></svg>'
  actions.append(edit,del,close)
+ const hint=button('add-note','','Добавить комментарий')
+ hint.removeAttribute('title')
+ hint.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-6 4V5a2 2 0 0 1 2-2Z M9 10.5h6 M12 7.5v6"/></svg>Добавить комментарий'
+ caption.before(hint)
+ hint.onclick=()=>{if(!hint.hidden)edit.click()}
  const editor=node('editor',note),input=document.createElement('textarea'),commit=button('commit','Сохранить','Сохранить (Enter)'),cancel=button('cancel','Отмена','Отменить')
  input.placeholder='Комментарий · Enter — сохранить';input.maxLength=140;input.rows=2;input.setAttribute('aria-label','Комментарий к метке');editor.append(input,cancel,commit)
  panel.hidden=end.hidden=note.hidden=editor.hidden=true
@@ -304,10 +309,10 @@ function extendPlayer(frame,video,bar,listen,signal,notify,reveal,context={}){
   const m=marks[j];if(!m)return notify('Нет метки '+(j+1))
   if(seek)jump(m.t)
   clearTimeout(leave);note.classList.remove('intent','editing','confirm');active=j;note.hidden=false;editor.hidden=true
-  actions.hidden=body.hidden=false;caption.textContent='Метка '+(j+1)+' · '+at(m.t);body.textContent=m.note;body.hidden=!m.note;edit.textContent=m.note?'Изменить':'+ Комментарий';del.innerHTML=trash
-  edit.onclick=()=>{clearTimeout(timer);video.pause();note.classList.add('editing');actions.hidden=body.hidden=true;editor.hidden=false;input.value=m.note;input.focus()}
+  actions.hidden=body.hidden=false;caption.textContent='Метка '+(j+1)+' · '+at(m.t);body.textContent=m.note;body.hidden=!m.note;edit.hidden=!m.note;hint.hidden=!!m.note;edit.textContent='Изменить';del.innerHTML=trash
+  edit.onclick=()=>{clearTimeout(timer);video.pause();note.classList.add('editing');hint.hidden=actions.hidden=body.hidden=true;editor.hidden=false;input.value=m.note;input.focus()}
   del.onclick=()=>{
-   clearTimeout(timer);note.classList.add('confirm');caption.textContent='Удалить метку '+(j+1)+'?';del.textContent='Удалить';edit.textContent='Отмена';edit.onclick=()=>show(j)
+   clearTimeout(timer);note.classList.add('confirm');caption.textContent='Удалить метку '+(j+1)+'?';hint.hidden=true;edit.hidden=false;del.textContent='Удалить';edit.textContent='Отмена';edit.onclick=()=>show(j)
    del.onclick=()=>{marks.splice(j,1);dismiss();save();focus()}
   }
   paint();delay()
