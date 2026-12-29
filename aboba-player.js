@@ -1,6 +1,6 @@
 import { bufferWebm, isNaedist } from './naedist-buffer.js?v=6';
 import { createStream, aheadAt, reserveSeconds } from './aboba-stream.js?v=4';
-import { setupControls } from './aboba-controls.js?v=route7';
+import { setupControls } from './aboba-controls.js?v=frame8';
 
 function report(message) {
   window.AbobaVideoCheck?.(message);
@@ -146,7 +146,16 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
     pending.hidden = !message;
     if (message) noticeTimer = setTimeout(() => { pending.hidden = true; }, 2200);
   }
-  const controls = setupControls(frame, video, listen, lifetime.signal, notify,target.abContext||{id:target.dataset.trackId});
+  const controls = setupControls(frame, video, listen, lifetime.signal, notify,{id:target.dataset.trackId,...target.abContext,frameSource:async()=>{
+    if(!storage)return url;
+    const endpoint=new URL('https://ordennom.ru/aboba-video');
+    endpoint.searchParams.set('source',new URL(url).pathname.slice(1));
+    const response=await (globalThis.AbobaFetch||fetch)(endpoint,{signal:AbortSignal.timeout(7000),credentials:'omit',cache:'no-store',redirect:'error'});
+    const data=await response.json();
+    if(!/^[a-f0-9]{48}$/.test(data.relay))throw Error('relay');
+    endpoint.searchParams.set('relay',data.relay);
+    return endpoint.href;
+  }});
 
   // Cutout from https://tenor.com/ru/view/yuru-camp-shima-rin-anime-gif-25741595
   const loader = new Image(), still = new Image();

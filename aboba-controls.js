@@ -6,6 +6,7 @@ const paths = {
   mute: 'M3 9h4l5-4v14l-5-4H3ZM16 9l6 6m0-6-6 6',
   expand: 'M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6',
   shrink: 'M4 10h6V4m4 0v6h6m0 4h-6v6m-4 0v-6H4',
+  camera: 'M3 7h4l2-3h6l2 3h4v13H3ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z',
   pip: 'M3 5h18v14H3ZM11 11h7v5h-7Z',
   link: 'M14 4h6v6M20 4 9 15M10 5H5v14h14v-5',
   buffer: 'M5 11a7 7 0 1 1 14 0M12 7v9m-4-4 4 4 4-4M4 17v3h16v-3'
@@ -49,6 +50,7 @@ export function setupControls(frame, video, listen, signal, notify, context={}) 
       <input class="abp-volume-range" type="range" min="0" max="1" value="1" step="0.01" aria-label="Громкость">
       <span class="abp-time">0:00 / –:––</span>
 
+      ${action('camera', 'Сохранить кадр (PNG)')}
       ${action('pip', 'Картинка в картинке')}
       ${action('expand', 'На весь экран (F)')}
     </div>`;
@@ -192,6 +194,78 @@ export function setupControls(frame, video, listen, signal, notify, context={}) 
   pip.hidden = !(document.pictureInPictureEnabled && video.requestPictureInPicture);
   listen(document, 'fullscreenchange', resize);
   listen(expand, 'click', fullscreen);
+  const shot = $('[data-abp="camera"]');
+  function encodeFrame(source) {
+    const canvas = document.createElement('canvas');
+    canvas.width = source.videoWidth;
+    canvas.height = source.videoHeight;
+    if (!canvas.width || !canvas.height) throw Error('no frame');
+    canvas.getContext('2d').drawImage(source, 0, 0);
+    return new Promise((resolve,reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(Error('encode')), 'image/png'));
+  }
+  async function capture(at) {
+    try { return await encodeFrame(video); }
+    catch (e) { if (e.name !== 'SecurityError' || !context.frameSource) throw e; }
+    const source = await context.frameSource();
+    if (!source || signal.aborted) throw Error('source');
+    const aux = document.createElement('video');
+    aux.muted = true;
+    aux.playsInline = true;
+    aux.crossOrigin = 'anonymous';
+    aux.preload = 'auto';
+    try {
+      await new Promise((resolve,reject) => {
+        const stop = () => {clearTimeout(timer);signal.removeEventListener('abort',fail);aux.onseeked=aux.onloadedmetadata=aux.onerror=null};
+        const fail = () => {stop();reject(Error('frame'))};
+        const timer = setTimeout(fail,18000);
+        signal.addEventListener('abort',fail,{once:true});
+        aux.onerror = fail;
+        aux.onloadedmetadata = () => {
+          aux.currentTime = Number.isFinite(aux.duration) ? Math.min(at, Math.max(0,aux.duration-.001)) : at;
+        };
+        aux.onseeked = () => {stop();resolve()};
+        aux.src = source;
+      });
+      return await encodeFrame(aux);
+    } finally { aux.removeAttribute('src');aux.load(); }
+  }
+  listen(shot,'click',async () => {
+    if (shot.disabled) return;
+    if (video.readyState < 2 || video.seeking) return notify('Дождись появления кадра');
+    const at = video.currentTime;
+    const name = (context.title || context.root?.querySelector('#oc-card-title,.oc-eval-title')?.firstChild?.textContent || video.getAttribute('aria-label') || 'Кадр')
+      .replace(/[\\/:*?"<>|\x00-\x1f]/g,'-').trim().slice(0,90);
+    const stamp = time(at).replace(':','-')+'-'+String(Math.floor(at*1000)%1000).padStart(3,'0');
+    const suggestedName = name+' · '+stamp+'.png';
+    shot.disabled=true;
+    let writable;
+    try {
+      // Capture immediately. Open the picker in the same user gesture.
+      const result = capture(at).then(blob=>({blob}),error=>({error}));
+      let handle;
+      if (typeof window.showSaveFilePicker==='function') {
+        try {
+          handle=await window.showSaveFilePicker({id:'aboba-frame',suggestedName,types:[{description:'Кадр PNG',accept:{'image/png':['.png']}}]});
+        } catch(e) { if(e.name!=='SecurityError'&&e.name!=='NotAllowedError') throw e; }
+      }
+      const {blob,error}=await result;
+      if(error)throw error;
+      if(handle){
+        writable=await handle.createWritable();
+        await writable.write(blob);await writable.close();writable=null;
+        notify('Кадр сохранён');
+      }else{
+        const a=document.createElement('a');
+        a.download=suggestedName;a.href=URL.createObjectURL(blob);
+        a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+        notify('Снимок передан в загрузки браузера');
+      }
+    }catch(e){
+      if(writable)await writable.abort().catch(()=>{});
+      if(e.name!=='AbortError'&&!signal.aborted)notify('Не удалось сохранить кадр. Проверь доступ к видео и папке');
+    }finally{shot.disabled=false}
+  });
+
   listen(pip, 'click', async () => {
     try {
       if (document.pictureInPictureElement === video) await document.exitPictureInPicture();
@@ -258,7 +332,7 @@ function extendPlayer(frame,video,bar,listen,signal,notify,reveal,context={}){
  const q=s=>frame.querySelector(s), row=q('.abp-row'), id=context.id, nav=context.nav
  const button=(name,text,tip)=>{const b=document.createElement('button');b.type='button';b.className='ap-'+name;b.textContent=text;b.title=tip;b.setAttribute('aria-label',tip);return b}
  const node=(name,root=frame)=>{const x=document.createElement('div');x.className='ap-'+name;root.append(x);return x}
- const add=(name,text,tip)=>{const b=button(name,text,tip);row.insertBefore(b,q('[data-abp=pip]'));return b}
+ const add=(name,text,tip)=>{const b=button(name,text,tip);row.insertBefore(b,q('[data-abp=camera]'));return b}
  const first=add('first','|◀','С начала (0)'),loop=add('loop','↻','Режим окончания'),mark=add('mark','⚑','Поставить метку (Shift)'),history=add('past','◷','Недавно смотрел')
  row.prepend(first);row.prepend(q('[data-abp=play]'))
  mark.innerHTML='⚑ <span>Метка</span> <kbd>Shift</kbd>'

@@ -222,3 +222,10 @@ dialog.abp-dialog {
 @media(prefers-reduced-motion:no-preference){.ab-player button.ap-add-note{animation:ap-note-glow 1.35s ease-out}}
 
 .ab-player .abp-storage{position:absolute;top:12px;left:15px;z-index:3;pointer-events:none;color:#ffd36b;font:750 clamp(13px,1.8cqw,20px)/1.2 system-ui;letter-spacing:.065em;text-shadow:0 1px 3px #000b}
+.ab-player [data-abp=camera]:disabled{opacity:.55;cursor:progress}
+@container ab-player (max-width:735px){.ab-player .abp-bar input.abp-volume-range{display:none}.ab-player .abp-row{gap:1px}}
+@container ab-player (max-width:590px){.ab-player .ap-guide{display:none}}
+@container ab-player (max-width:405px){.ab-player .abp-time{display:none}.ab-player .abp-row{justify-content:space-between}}
+@container ab-player (max-width:295px){.ab-player .abp-bar button{width:26px}.ab-player .abp-row{gap:0}}
+@container ab-player (max-width:530px){.ab-player .abp-bar .abp-row button:not(.ap-mark){width:30px}}
+@container ab-player (max-width:310px){.ab-player .abp-bar .abp-row button:not(.ap-mark){width:26px}}
