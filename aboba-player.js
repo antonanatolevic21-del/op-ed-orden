@@ -1,6 +1,6 @@
 import { bufferWebm, isNaedist } from './naedist-buffer.js?v=6';
 import { createStream, aheadAt, reserveSeconds } from './aboba-stream.js?v=4';
-import { setupControls } from './aboba-controls.js?v=marks3';
+import { setupControls } from './aboba-controls.js?v=mini4';
 
 function report(message) {
   window.AbobaVideoCheck?.(message);
@@ -47,11 +47,8 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
 
   const badge = document.createElement('span');
   badge.className = 'abp-storage';
-  badge.style.cssText = 'position:absolute;top:9px;left:9px;z-index:3;pointer-events:none;border:1px solid #ffc95e;border-radius:24px;padding:2px 11px 2px 2px;background:#231039ed;color:#ffe092;font:bold 12px/32px system-ui;box-shadow:0 2px 10px #0008';
-  const face = document.createElement('img');
-  face.alt = 'Йоруичи';
-  face.style.cssText = 'position:static;width:32px;height:32px;border-radius:50%;vertical-align:middle;margin-right:5px';
-  badge.append(face, '⚡ АБОБА');
+  badge.style.cssText = 'position:absolute;top:9px;left:9px;z-index:3;pointer-events:none;border:1px solid #ffc95e;border-radius:24px;padding:1px 9px;background:#231039ed;color:#ffe092;font:bold 12px/24px system-ui;box-shadow:0 2px 10px #0008';
+  badge.textContent = '⚡ АБОБА';
   let storage = '', relayUrl = '', viaRelay = false, deadline;
   function clearStorage() {
     clearTimeout(deadline);
@@ -417,7 +414,6 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
   function showStorage() {
     if (!storage || video.readyState < 2 || video.error || video.currentSrc !== storage || badge.isConnected) return;
     clearTimeout(deadline);
-    face.src = new URL('./player/yoruichi.webp', import.meta.url);
     frame.append(badge);
     report(viaRelay ? 'Первый кадр из S3 через VPS получен' : 'Первый кадр из S3 получен');
   }

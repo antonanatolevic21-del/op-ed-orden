@@ -155,6 +155,40 @@ export function setupControls(frame, video, listen, signal, notify, context={}) 
       else windowMode(true);
     } catch { if (!full()) windowMode(true); }
   }
+  // Bind the OS mini-player to this decoder even if it entered PiP paused.
+  const media = navigator.mediaSession;
+  let ownsMini = false;
+  function syncMini() {
+    if (ownsMini) media.playbackState = video.paused || video.ended ? 'paused' : 'playing';
+  }
+  function releaseMini() {
+    if (!ownsMini) return;
+    ownsMini = false;
+    if (document.pictureInPictureElement && document.pictureInPictureElement !== video) return;
+    for (const action of ['play', 'pause']) {
+      try { media.setActionHandler(action, null); } catch {}
+    }
+    media.playbackState = 'none';
+  }
+  function bindMini() {
+    if (!media?.setActionHandler || ownsMini || signal.aborted) return;
+    ownsMini = true;
+    try {
+      media.setActionHandler('play', () => {
+        if (video.paused || video.ended) {
+          if (video.ended) video.currentTime = 0;
+          video.play().catch(() => notify('Не удалось продолжить видео'));
+        }
+      });
+      media.setActionHandler('pause', () => video.pause());
+      syncMini();
+    } catch { releaseMini(); }
+  }
+  listen(video, 'enterpictureinpicture', bindMini);
+  listen(video, 'leavepictureinpicture', releaseMini);
+  for (const event of ['play', 'playing', 'pause', 'ended']) listen(video, event, syncMini);
+  signal.addEventListener('abort', releaseMini, { once: true });
+
   pip.hidden = !(document.pictureInPictureEnabled && video.requestPictureInPicture);
   listen(document, 'fullscreenchange', resize);
   listen(expand, 'click', fullscreen);

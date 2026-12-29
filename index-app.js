@@ -2225,7 +2225,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       const controls=document.createElement('div')
       controls.className='ap-card-nav';controls.dataset.kind=cover.dataset.trackType
       for(const d of ['left','right']){
-        if(!nav.can(d))continue
+        if((season&&d==='right')||!nav.can(d))continue
         const b=document.createElement('button');b.type='button';b.textContent=d==='left'?'‹ Назад':label+' ›'
         b.onclick=()=>nav.move(d);controls.append(b)
       }
@@ -2265,7 +2265,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
             let timer;
             try {
               await Promise.race([
-                import('./aboba-player.js?v=marks3').catch(() => import('./aboba-player.js?v=marks3-retry')),
+                import('./aboba-player.js?v=mini4').catch(() => import('./aboba-player.js?v=mini4-retry')),
                 new Promise(resolve => { timer = setTimeout(resolve, 3500); })
               ]);
             } catch { /* Keep the native fallback available. */ }
