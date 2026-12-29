@@ -69,7 +69,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       accessLevel = sessionStorage.getItem(ACCESS_KEY) || '';
       if (localStorage.getItem(CATALOG_VIEW_KEY) === 'compact') catalogView = 'compact';
     } catch (_) {}
-    const FILTER_DEFAULTS = { search: '', type: '', fromYear: '', fromSeason: 'winter', toYear: '', toSeason: 'fall', scoreCmp: '', scoreValue: '', missingOnly: false, hideChinese: true, hideMovie: true, hideShortened: true, studios: [], directors: [], performers: [], franchises: [] };
+    const FILTER_DEFAULTS = { search: '', type: '', fromYear: '', fromSeason: 'winter', toYear: '', toSeason: 'fall', scoreCmp: '', scoreValue: '', myScoreCmp: '', myScoreValue: '', missingOnly: false, hideChinese: true, hideMovie: true, hideShortened: true, studios: [], directors: [], performers: [], franchises: [] };
     const cloneFilterState = source => ({ ...source, studios: [...(source.studios || [])], directors: [...(source.directors || [])], performers: [...(source.performers || [])], franchises: [...(source.franchises || [])] });
     function loadFilterState(key) {
       try {
@@ -3476,6 +3476,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         ['#oc-f-from-season', catalogFilters.fromSeason], ['#oc-p-from-season', profileFilters.fromSeason],
         ['#oc-f-to-year', catalogFilters.toYear], ['#oc-p-to-year', profileFilters.toYear],
         ['#oc-f-to-season', catalogFilters.toSeason], ['#oc-p-to-season', profileFilters.toSeason],
+        ['#oc-f-my-score-cmp', catalogFilters.myScoreCmp], ['#oc-f-my-score-value', catalogFilters.myScoreValue],
         ['#oc-f-score-cmp', catalogFilters.scoreCmp], ['#oc-p-score-cmp', profileFilters.scoreCmp],
         ['#oc-f-score-value', catalogFilters.scoreValue], ['#oc-p-score-value', profileFilters.scoreValue]
       ];
@@ -3583,7 +3584,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     function filtersCacheKey() {
       return [
         dataVersion, filters.search, filters.type, filters.fromYear, filters.fromSeason, filters.toYear, filters.toSeason,
-        filters.scoreCmp, filters.scoreValue, filters.missingOnly ? 'missing' : 'allfields', filters.hideChinese ? 'hideCN' : 'showCN', filters.hideMovie ? 'hideMovie' : 'showMovie', filters.hideShortened ? 'hideShort' : 'showShort',
+        filters.scoreCmp, filters.scoreValue, filters.myScoreCmp, filters.myScoreValue, filters === catalogFilters, myName, ratingScale, filters.missingOnly ? 'missing' : 'allfields', filters.hideChinese ? 'hideCN' : 'showCN', filters.hideMovie ? 'hideMovie' : 'showMovie', filters.hideShortened ? 'hideShort' : 'showShort',
         filters.studios.join('¦'), filters.directors.join('¦'), filters.performers.join('¦'), filters.franchises.join('¦')
       ].join('|');
     }
@@ -3793,7 +3794,26 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       return missingRequiredFields(entry).length > 0;
     }
 
+    function matchesScore(score, cmp, target) {
+      if (!Number.isFinite(score) || !Number.isFinite(target)) return false;
+      switch (cmp) {
+        case '>=': return score >= target;
+        case '>': return score > target;
+        case '<=': return score <= target;
+        case '<': return score < target;
+        case '=': return Math.abs(score - target) < 0.05;
+        default: return true;
+      }
+    }
+
+    function myScoreFilterActive() {
+      return filters === catalogFilters && myName && filters.myScoreCmp && filters.myScoreValue !== '';
+    }
+
     function applyFilters(list) {
+      const useMyScore = myScoreFilterActive();
+      const myTarget = Number(String(filters.myScoreValue).replace(',', '.'));
+      const myScoreFor = isPersonalScale() ? personalScoreFor : scoreFor;
       const q = normalizedSearchValue(filters.search);
       const cacheKey = list === entries ? filtersCacheKey() : '';
       if (cacheKey && filteredCache.key === cacheKey && Array.isArray(filteredCache.value)) return filteredCache.value;
@@ -3806,15 +3826,10 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         if (filters.missingOnly && !entryHasMissingRequiredFields(e)) return false;
         if (!entryInMainFilterSeasonRange(e)) return false;
         if (filters.scoreCmp && String(filters.scoreValue || '').trim() !== '') {
-          const score = avgAny(e.scores);
           const target = Number(String(filters.scoreValue).replace(',', '.'));
-          if (score === null || !Number.isFinite(target)) return false;
-          if (filters.scoreCmp === '>=' && !(score >= target)) return false;
-          if (filters.scoreCmp === '>' && !(score > target)) return false;
-          if (filters.scoreCmp === '<=' && !(score <= target)) return false;
-          if (filters.scoreCmp === '<' && !(score < target)) return false;
-          if (filters.scoreCmp === '=' && !(Math.abs(score - target) < 0.05)) return false;
+          if (!matchesScore(avgAny(e.scores), filters.scoreCmp, target)) return false;
         }
+        if (useMyScore && !matchesScore(myScoreFor(e, myName), filters.myScoreCmp, myTarget)) return false;
         if (filters.studios.length && !filters.studios.some(s => (e.studios || []).includes(s))) return false;
         if (filters.directors.length && !filters.directors.some(s => (e.directors || []).includes(s))) return false;
         if (filters.performers.length && !filters.performers.some(s => (e.performers || []).includes(s))) return false;
@@ -3917,7 +3932,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
 
     function renderFilterStat(filteredList) {
       if (!filterStatEl) return;
-      const filterActive = filters.search || filters.type || filters.fromYear || filters.toYear || filters.scoreCmp || filters.scoreValue || filters.missingOnly || filters.hideChinese || filters.hideMovie || filters.hideShortened || filters.studios.length || filters.directors.length || filters.performers.length || filters.franchises.length;
+      const filterActive = myScoreFilterActive() || filters.search || filters.type || filters.fromYear || filters.toYear || filters.scoreCmp || filters.scoreValue || filters.missingOnly || filters.hideChinese || filters.hideMovie || filters.hideShortened || filters.studios.length || filters.directors.length || filters.performers.length || filters.franchises.length;
       if (!filterActive) {
         filterStatEl.classList.remove('show');
         filterStatEl.textContent = '';
@@ -5029,6 +5044,8 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       filters.toSeason = 'fall';
       filters.scoreCmp = '';
       filters.scoreValue = '';
+      filters.myScoreCmp = '';
+      filters.myScoreValue = '';
       filters.missingOnly = false;
       filters.studios = [];
       filters.directors = [];
@@ -8266,7 +8283,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     });
 
     function renderCatalogPreview() {
-      if (!catalogPreviewRows.length || chartPage !== 1 || sortMode !== 'added_desc'
+      if (myScoreFilterActive() || !catalogPreviewRows.length || chartPage !== 1 || sortMode !== 'added_desc'
         || filters.search || filters.type || filters.fromYear || filters.toYear || filters.scoreCmp || filters.missingOnly
         || filters.studios.length || filters.directors.length || filters.performers.length || filters.franchises.length) return false;
       const cards = applySort(applyFilters(catalogPreviewRows)).slice(0, PAGE_SIZE);
@@ -8287,6 +8304,15 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     }
 
     function render() {
+      const myCmp = $('#oc-f-my-score-cmp');
+      const myValue = $('#oc-f-my-score-value');
+      if (myCmp && myValue) {
+        myCmp.disabled = myValue.disabled = !myName;
+        myCmp.title = myValue.title = !myName ? 'Войдите, чтобы фильтровать по своей оценке' : '';
+        myValue.min = myValue.step = isPersonalScale() ? '1' : '0.5';
+        myValue.max = String(ratingMax());
+        myValue.placeholder = isPersonalScale() ? 'напр. 4' : 'напр. 8';
+      }
       populateProfileUsers();
       updateAccountDashboard();
       if (activeTab !== 'chart') {
@@ -8429,7 +8455,8 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
             }
             btn.textContent = 'Изменить оценку';
             btn.closest('.oc-card-actions')?.querySelector('[data-action="delete-rating"]')?.classList.remove('hidden');
-            updateAccountDashboard();
+            if (myScoreFilterActive()) render();
+            else updateAccountDashboard();
             setStatus(result.pending ? 'Оценка ждёт отправки в Firebase.' : 'Оценка сохранена ✓');
           } catch (err) {
             console.error(err);
@@ -9501,6 +9528,8 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     bindSimpleFilter('#oc-p-to-year', 'toYear', profileFilters);
     bindSimpleFilter('#oc-f-to-season', 'toSeason', catalogFilters);
     bindSimpleFilter('#oc-p-to-season', 'toSeason', profileFilters);
+    bindSimpleFilter('#oc-f-my-score-cmp', 'myScoreCmp', catalogFilters);
+    bindSimpleFilter('#oc-f-my-score-value', 'myScoreValue', catalogFilters, 'input');
     bindSimpleFilter('#oc-f-score-cmp', 'scoreCmp', catalogFilters);
     bindSimpleFilter('#oc-p-score-cmp', 'scoreCmp', profileFilters);
     bindSimpleFilter('#oc-f-score-value', 'scoreValue', catalogFilters, 'input');
@@ -9548,7 +9577,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
 
     function resetAllFilters() {
       filterPickers.forEach(picker => picker.clear());
-      filters.search = ''; filters.type = ''; filters.fromYear = ''; filters.fromSeason = 'winter'; filters.toYear = ''; filters.toSeason = 'fall'; filters.scoreCmp = ''; filters.scoreValue = ''; filters.missingOnly = false;
+      filters.search = ''; filters.type = ''; filters.fromYear = ''; filters.fromSeason = 'winter'; filters.toYear = ''; filters.toSeason = 'fall'; filters.scoreCmp = ''; filters.scoreValue = ''; filters.myScoreCmp = ''; filters.myScoreValue = ''; filters.missingOnly = false;
       // Режим показа китайских / фильмов / укороченных не считаем обычным фильтром.
       // Он сохраняется отдельно и не должен сбрасываться кнопкой «Сбросить фильтры».
       filters.studios = []; filters.directors = []; filters.performers = []; filters.franchises = [];
@@ -9576,6 +9605,12 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     });
 
     scaleSelect.addEventListener('change', async (e) => {
+      if (isPersonalScale() !== (e.target.value === 'five')) {
+        catalogFilters.myScoreValue = '';
+        chartPage = 1;
+        persistFilterStates();
+        syncFilterControls();
+      }
       await saveScale(e.target.value);
       render();
       if (activeTab === 'profile') renderProfile();
