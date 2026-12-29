@@ -1,6 +1,6 @@
 import { bufferWebm, isNaedist } from './naedist-buffer.js?v=6';
 import { createStream, aheadAt, reserveSeconds } from './aboba-stream.js?v=4';
-import { setupControls } from './aboba-controls.js?v=frame8';
+import { setupControls } from './aboba-controls.js?v=names9';
 
 function report(message) {
   window.AbobaVideoCheck?.(message);
@@ -146,7 +146,7 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
     pending.hidden = !message;
     if (message) noticeTimer = setTimeout(() => { pending.hidden = true; }, 2200);
   }
-  const controls = setupControls(frame, video, listen, lifetime.signal, notify,{id:target.dataset.trackId,...target.abContext,frameSource:async()=>{
+  const controls = setupControls(frame, video, listen, lifetime.signal, notify,{id:target.dataset.trackId,title:target.dataset.shotTitle,...target.abContext,frameSource:async()=>{
     if(!storage)return url;
     const endpoint=new URL('https://ordennom.ru/aboba-video');
     endpoint.searchParams.set('source',new URL(url).pathname.slice(1));
@@ -510,6 +510,7 @@ function openThumbnail(event) {
   dialog.showModal();
   event.preventDefault();
   const kind = link.dataset.trackType || (link.parentElement.querySelector('.oc-type-tag.ED') ? 'ED' : 'OP');
+  dialog.querySelector('div').dataset.shotTitle=link.dataset.shotTitle||title;
   dialog.querySelector('div').dataset.trackId=link.dataset.trackId||'';
   mount(dialog.querySelector('div'), link.href, kind, '', link.querySelector('img'));
 }

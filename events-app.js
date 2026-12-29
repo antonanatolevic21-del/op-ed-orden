@@ -1476,7 +1476,7 @@
       const embed = directType ? '' : getVideoEmbedUrl(href);
       if (!href) return `<div class="ev-image">${img}</div>`;
       return `
-        <button type="button" class="ev-video-cover" data-video-url="${escapeHtml(href)}" data-video-type="${escapeHtml(directType)}" data-embed-url="${escapeHtml(embed)}" title="Запустить видео">
+        <button type="button" class="ev-video-cover" data-shot-title="${escapeHtml(opening.title || '')}" data-video-url="${escapeHtml(href)}" data-video-type="${escapeHtml(directType)}" data-embed-url="${escapeHtml(embed)}" title="Запустить видео">
           <div class="ev-image">${img}</div>
         </button>
       `;
@@ -7930,7 +7930,7 @@
       const rankClass = idx === 0 ? 'gold' : idx === 1 ? 'silver' : idx === 2 ? 'bronze' : '';
       const img = opening.image ? `<img class="oc-track-image"${coverPositionAttribute(opening)} src="${escapeHtml(opening.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : escapeHtml(opening.type || 'OP');
       const thumb = opening.link
-        ? `<a class="ev-thumb-link" data-track-type="${opening.type === 'ED' ? 'ED' : 'OP'}" href="${escapeHtml(opening.link)}" target="_blank" rel="noopener noreferrer" title="Открыть видео"><div class="oc-season-thumb">${img}</div></a>`
+        ? `<a class="ev-thumb-link" data-shot-title="${escapeHtml(opening.title || '')}" data-track-type="${opening.type === 'ED' ? 'ED' : 'OP'}" href="${escapeHtml(opening.link)}" target="_blank" rel="noopener noreferrer" title="Открыть видео"><div class="oc-season-thumb">${img}</div></a>`
         : `<div class="oc-season-thumb">${img}</div>`;
       const meta = [opening.year, SEASON_LABEL[opening.season], opening.performers?.length ? opening.performers.join(', ') : 'исполнитель —'].filter(Boolean).join(' · ');
       return `<div class="oc-profile-rank ${rankClass}">${idx + 1}</div>

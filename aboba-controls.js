@@ -233,10 +233,18 @@ export function setupControls(frame, video, listen, signal, notify, context={}) 
     if (shot.disabled) return;
     if (video.readyState < 2 || video.seeking) return notify('Дождись появления кадра');
     const at = video.currentTime;
-    const name = (context.title || context.root?.querySelector('#oc-card-title,.oc-eval-title')?.firstChild?.textContent || video.getAttribute('aria-label') || 'Кадр')
-      .replace(/[\\/:*?"<>|\x00-\x1f]/g,'-').trim().slice(0,90);
-    const stamp = time(at).replace(':','-')+'-'+String(Math.floor(at*1000)%1000).padStart(3,'0');
-    const suggestedName = name+' · '+stamp+'.png';
+    const ending = frame.dataset.kind === 'ED';
+    const kind = ending ? 'Эндинг' : 'Опенинг';
+    const raw = context.title || context.root?.querySelector('#oc-card-title,.oc-eval-title')?.firstChild?.textContent || 'Кадр';
+    const clean = raw.replace(/[\\/:*?"<>|\x00-\x1f]/g,' - ').replace(/\s+/g,' ').trim();
+    const suffix = clean.match(/\s+[-–—·]\s*(опенинг|эндинг|OP|ED)(?=\s|\d|$)(.*)$/iu);
+    const matches = suffix && (ending ? /^(эндинг|ED)$/iu : /^(опенинг|OP)$/iu).test(suffix[1]);
+    const anime = (matches ? clean.slice(0,suffix.index) : clean).trim() || 'Кадр';
+    const number = matches ? suffix[2].trim() : String(context.trackNumber || '').trim();
+    const ms = Math.round(at*1000);
+    const stamp = [Math.floor(ms/60000),Math.floor(ms/1000)%60,ms%1000].map((n,i)=>String(n).padStart(i===2?3:2,'0')).join('-');
+    const label = kind + (number ? ' '+number.slice(0,35) : '');
+    const suggestedName = Array.from(anime).slice(0,78).join('')+' — '+label+' — '+stamp+'.png';
     shot.disabled=true;
     let writable;
     try {

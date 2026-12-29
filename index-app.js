@@ -2194,7 +2194,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     function attachPlayer(scope,cover){
       const catalog=scope===openingModal, id=cover.dataset.trackId
       const ctx=cover.abContext={id,user:myName,root:scope,scope:catalog?'catalog':evaluatorMode}
-      if(!catalog&&evaluatorMode==='blind'){delete ctx.id;return}
+      if(!catalog&&evaluatorMode==='blind'){delete ctx.id;ctx.title='Кадр';return}
       if(!id||!/^https:\/\/na[ew]dist\.animemusicquiz\.com\/[^?#]+\.webm(?:[?#]|$)/i.test(cover.dataset.videoUrl))return
       const queue=()=>catalog?applySort(applyFilters(entries)):seasonQueue
       const playable=x=>x&&/^https:\/\/na[ew]dist\.animemusicquiz\.com\/[^?#]+\.webm(?:[?#]|$)/i.test(safeExternalUrl(x.link))
@@ -2238,7 +2238,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       if (!href) return imageBlock;
       const directType = getDirectVideoType(href);
       const embedUrl = directType ? '' : getVideoEmbedUrl(href);
-      return `<button type="button" class="oc-video-cover" data-track-id="${escapeHtml(String(entry.id))}" data-track-type="${entry.type === 'ED' ? 'ED' : 'OP'}" data-video-url="${escapeHtml(href)}" data-video-type="${escapeHtml(directType)}" data-embed-url="${escapeHtml(embedUrl)}" title="Запустить видео">${imageBlock}</button>`;
+      return `<button type="button" class="oc-video-cover" data-shot-title="${escapeHtml(entry.title || '')}" data-track-id="${escapeHtml(String(entry.id))}" data-track-type="${entry.type === 'ED' ? 'ED' : 'OP'}" data-video-url="${escapeHtml(href)}" data-video-type="${escapeHtml(directType)}" data-embed-url="${escapeHtml(embedUrl)}" title="Запустить видео">${imageBlock}</button>`;
     }
 
     function bindVideoEmbeds(root) {
@@ -2258,7 +2258,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
             let timer;
             try {
               await Promise.race([
-                import('./aboba-player.js?v=frame8').catch(() => import('./aboba-player.js?v=frame8-retry')),
+                import('./aboba-player.js?v=names9').catch(() => import('./aboba-player.js?v=names9-retry')),
                 new Promise(resolve => { timer = setTimeout(resolve, 3500); })
               ]);
             } catch { /* Keep the native fallback available. */ }
@@ -4899,7 +4899,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         ? `<div class="${className} oc-image-loading"><img class="oc-track-image"${coverPositionAttribute(entry)} loading="lazy" decoding="async" src="${escapeHtml(normalizeUrl(source))}" data-fallback="${escapeHtml(normalizeUrl(entry.fallbackImage || ''))}" alt="${title}"></div>`
         : `<div class="${className}">${fallback}</div>`;
       if (!entry.link) return imageBlock;
-      return `<a class="oc-image-link" data-track-id="${escapeHtml(String(entry.id))}" data-track-type="${entry.type === 'ED' ? 'ED' : 'OP'}" href="${escapeHtml(normalizeUrl(entry.link))}" target="_blank" rel="noopener noreferrer" title="Открыть видео: ${title}">${imageBlock}</a>`;
+      return `<a class="oc-image-link" data-shot-title="${title}" data-track-id="${escapeHtml(String(entry.id))}" data-track-type="${entry.type === 'ED' ? 'ED' : 'OP'}" href="${escapeHtml(normalizeUrl(entry.link))}" target="_blank" rel="noopener noreferrer" title="Открыть видео: ${title}">${imageBlock}</a>`;
     }
 
 
