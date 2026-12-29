@@ -293,7 +293,7 @@
           </select>
         </div>
         <div class="oc-field">
-          <label for="oc-f-score-cmp">Оценка</label>
+          <label for="oc-f-score-cmp">Средняя оценка</label>
           <div class="oc-score-filter-row">
             <select id="oc-f-score-cmp">
               <option value="">любая</option>
@@ -301,9 +301,21 @@
               <option value=">">&gt;</option>
               <option value="<=">≤</option>
               <option value="<">&lt;</option>
-              <option value="=">>=</option>
+              <option value="=">=</option>
             </select>
             <input id="oc-f-score-value" type="number" min="0.5" max="10" step="0.5" placeholder="напр. 8" />
+          </div>
+          <label for="oc-f-my-score-cmp">Моя оценка</label>
+          <div class="oc-score-filter-row">
+            <select disabled id="oc-f-my-score-cmp">
+              <option value="">любая</option>
+              <option value=">=">≥</option>
+              <option value=">">&gt;</option>
+              <option value="<=">≤</option>
+              <option value="<">&lt;</option>
+              <option value="=">=</option>
+            </select>
+            <input disabled aria-label="Значение моей оценки" id="oc-f-my-score-value" type="number" min="0.5" max="10" step="0.5" placeholder="напр. 8" />
           </div>
         </div>
         <div class="oc-field oc-season-range-field">
@@ -866,7 +878,7 @@
   <script src="home-read.js?v=4" defer></script>
   <script src="catalog-store.js?v=home1" defer></script>
   <script defer src="aboba-check.js?v=11"></script>
-  <script type="module" src="index-app.js?v=video11"></script>
+  <script type="module" src="index-app.js?v=my-score1"></script>
   <script type="module" src="firebase-app.js?v=mirror2"></script>
   <script src="sw-register.js?v=filter1" defer></script>
   <script type="module" src="season-entry-notice.js?v=quota1"></script>
