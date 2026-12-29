@@ -1,3 +1,4 @@
+import { mountRankings } from './album-rankings.js?v=1';
 import { bindPicker } from './filter-picker.js?v=1';
 import { attachMatcher } from './anime-match.js?v=1';
 import { difficulty, levels, statistics, weekInfo } from './weekly-quiz.js?v=2';
@@ -5335,8 +5336,18 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       if (entityTracksEl) { entityTracksEl.replaceChildren(); entityBatchStates.delete(entityTracksEl); }
     }
 
+    let syncRankings;
     function renderEntityAlbums() {
       if (!entityPanel) return;
+      syncRankings ||= mountRankings(entityPanel, entityCardProgress, (entry, type) => {
+        if (type === 'performers') return songScoreFor(entry, myName);
+        if (type === 'directors') return visualScoreFor(entry, myName);
+        return entityOwnScore(entry);
+      }, normalizeUrl);
+      const detailed = ['performers','directors'].includes(activeEntityType);
+      syncRankings(myName ? JSON.stringify([currentPersonalUid(), myName]) : '',
+        activeEntityType, firebaseEntityCards, firebaseEntityCards.find(c=>c.id === activeEntityCardId),
+        detailed ? 10 : ratingMax());
       const meta = ENTITY_ALBUM_META[activeEntityType] || ENTITY_ALBUM_META.studios;
       const albumQuery = normalizedEntityValue(entityAlbumSearchInput?.value);
       const albumSort = String(entityAlbumSortSelect?.value || 'title');
