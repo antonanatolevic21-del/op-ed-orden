@@ -1262,3 +1262,30 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
     };
     window.dispatchEvent(new Event("oped-db-ready"));
 
+
+function remoteMarks(id,render,send){
+ let rev=0,closed=false
+ const update=r=>{if(!Array.isArray(r.marks)||!Number.isInteger(r.rev))throw Error('marks')
+  if(!closed){rev=r.rev;render(r.marks,'ready')}
+  if(r.conflict)throw Error('conflict')}
+ render([],'loading')
+ send({id}).then(update).catch(()=>{if(!closed)render([],'error')})
+ return {async save(marks){if(closed)throw Error('closed');update(await send({id,rev,marks}))},close(){closed=true}}
+}
+
+window.connectAbobaMarks=(id,render)=>{
+ let current
+ const off=onAuthStateChanged(auth,user=>{
+  current?.close();current=null
+  if(!user||user.isAnonymous)return render([],'login')
+  current=remoteMarks(id,render,async data=>{
+   const token=await user.getIdToken()
+   if(auth.currentUser?.uid!==user.uid)throw Error('account')
+   const response=await fetch('https://ordennom.ru/player-marks',{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(data),signal:AbortSignal.timeout(12000)})
+   if(!response.ok)throw Error('marks')
+   return response.json()
+  })
+ })
+ return {save(data){if(!current)throw Error('closed');return current.save(data)},close(){off();current?.close()}}
+}
+window.dispatchEvent(new Event('aboba-account-ready'))

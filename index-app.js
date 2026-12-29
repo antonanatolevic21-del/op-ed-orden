@@ -2190,6 +2190,49 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       return '';
     }
 
+    let playerTrail=[]
+    function attachPlayer(scope,cover){
+      const catalog=scope===openingModal, id=cover.dataset.trackId
+      const ctx=cover.abContext={id,user:myName,root:scope,scope:catalog?'catalog':evaluatorMode}
+      if(!catalog&&evaluatorMode==='blind'){delete ctx.id;return}
+      if(!id||!/^https:\/\/na[ew]dist\.animemusicquiz\.com\/[^?#]+\.webm(?:[?#]|$)/i.test(cover.dataset.videoUrl))return
+      const queue=()=>catalog?applySort(applyFilters(entries)):seasonQueue
+      const playable=x=>x&&/^https:\/\/na[ew]dist\.animemusicquiz\.com\/[^?#]+\.webm(?:[?#]|$)/i.test(safeExternalUrl(x.link))
+      const trail=playerTrail;playerTrail=[]
+      const season=!catalog&&evaluatorMode==='season'
+      function findNext(){
+        const a=queue(), i=catalog?a.findIndex(x=>String(x.id)===id):seasonQueueIndex
+        return a.slice(i+1).concat(catalog?a.slice(0,Math.max(0,i)):[]).find(x=>String(x.id)!==id&&playable(x)&&(catalog?scoreFor(x,myName)==null:!season||x.type!=='ED'))
+      }
+      const lookup=k=>catalog?entriesById.get(String(k)):seasonQueue.find(x=>String(x.id)===k)
+      const label=catalog?'Следующий неоценённый':season?'Следующий опенинг сезона':'Следующая заставка'
+      const nav=ctx.nav={label,can:d=>d==='left'?!!trail.length:!!findNext(),
+        recent(k){const x=lookup(k);return playable(x)?x.type+' · '+x.title:''},
+        async rate(){if(document.fullscreenElement)await document.exitFullscreen();scope.querySelector('#oc-card-score,#oc-eval-score')?.focus()},
+        move(d,key){
+          const x=d==='right'?findNext():lookup(d==='left'?trail.at(-1):key)
+          if(!playable(x)||!scope.contains(controls))return
+          if(scope.querySelector('.ap-editor:not([hidden])')&&!confirm('Закрыть несохранённый комментарий?'))return
+          if([...scope.querySelectorAll('input,textarea')].some(i=>!i.closest('.ab-player')&&i.type!=='range'&&(i.type==='checkbox'?i.checked!==i.defaultChecked:i.value!==i.defaultValue))&&!confirm('Перейти без сохранения изменений в карточке?'))return
+          playerTrail=d==='left'?trail.slice(0,-1):[...trail,id].slice(-50)
+          try{
+            if(catalog)openCardModal(x.id)
+            else{seasonQueueIndex=seasonQueue.indexOf(x);renderEvaluator()}
+            const next=scope.querySelector('.oc-video-cover')
+            if(next&&next.dataset.trackId===String(x.id))next.click()
+          }finally{playerTrail=[]}
+        }}
+      const controls=document.createElement('div')
+      controls.className='ap-card-nav';controls.dataset.kind=cover.dataset.trackType
+      for(const d of ['left','right']){
+        if(!nav.can(d))continue
+        const b=document.createElement('button');b.type='button';b.textContent=d==='left'?'‹ Назад':label+' ›'
+        b.onclick=()=>nav.move(d);controls.append(b)
+      }
+      cover.after(controls)
+    }
+
+
     function renderOpeningVideoBlock(entry) {
       const source = entry.image || entry.fallbackImage;
       const imageSource = escapeHtml(normalizeUrl(source || ''));
@@ -2202,7 +2245,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       if (!href) return imageBlock;
       const directType = getDirectVideoType(href);
       const embedUrl = directType ? '' : getVideoEmbedUrl(href);
-      return `<button type="button" class="oc-video-cover" data-track-type="${entry.type === 'ED' ? 'ED' : 'OP'}" data-video-url="${escapeHtml(href)}" data-video-type="${escapeHtml(directType)}" data-embed-url="${escapeHtml(embedUrl)}" title="Запустить видео">${imageBlock}</button>`;
+      return `<button type="button" class="oc-video-cover" data-track-id="${escapeHtml(String(entry.id))}" data-track-type="${entry.type === 'ED' ? 'ED' : 'OP'}" data-video-url="${escapeHtml(href)}" data-video-type="${escapeHtml(directType)}" data-embed-url="${escapeHtml(embedUrl)}" title="Запустить видео">${imageBlock}</button>`;
     }
 
     function bindVideoEmbeds(root) {
@@ -2210,6 +2253,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       scope.querySelectorAll('.oc-video-cover').forEach(videoCover => {
         if (videoCover.dataset.videoBound === '1') return;
         videoCover.dataset.videoBound = '1';
+        attachPlayer(scope,videoCover);
         videoCover.addEventListener('click', async () => {
           const videoUrl = videoCover.dataset.videoUrl || '';
           const videoType = videoCover.dataset.videoType || '';
@@ -2221,7 +2265,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
             let timer;
             try {
               await Promise.race([
-                import('./aboba-player.js?v=11').catch(() => import('./aboba-player.js?v=11-retry')),
+                import('./aboba-player.js?v=marks3').catch(() => import('./aboba-player.js?v=marks3-retry')),
                 new Promise(resolve => { timer = setTimeout(resolve, 3500); })
               ]);
             } catch { /* Keep the native fallback available. */ }
@@ -4862,7 +4906,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         ? `<div class="${className} oc-image-loading"><img class="oc-track-image"${coverPositionAttribute(entry)} loading="lazy" decoding="async" src="${escapeHtml(normalizeUrl(source))}" data-fallback="${escapeHtml(normalizeUrl(entry.fallbackImage || ''))}" alt="${title}"></div>`
         : `<div class="${className}">${fallback}</div>`;
       if (!entry.link) return imageBlock;
-      return `<a class="oc-image-link" data-track-type="${entry.type === 'ED' ? 'ED' : 'OP'}" href="${escapeHtml(normalizeUrl(entry.link))}" target="_blank" rel="noopener noreferrer" title="Открыть видео: ${title}">${imageBlock}</a>`;
+      return `<a class="oc-image-link" data-track-id="${escapeHtml(String(entry.id))}" data-track-type="${entry.type === 'ED' ? 'ED' : 'OP'}" href="${escapeHtml(normalizeUrl(entry.link))}" target="_blank" rel="noopener noreferrer" title="Открыть видео: ${title}">${imageBlock}</a>`;
     }
 
 

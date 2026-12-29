@@ -39,7 +39,7 @@ function restoreSound(video) {
 }
 
 // All controls operate on the same decoder, including when switching to a Blob.
-export function setupControls(frame, video, listen, signal, notify) {
+export function setupControls(frame, video, listen, signal, notify, context={}) {
   const bar = frame.querySelector('.abp-bar');
   bar.innerHTML = `
     <input class="abp-seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Позиция видео" disabled>
@@ -48,21 +48,16 @@ export function setupControls(frame, video, listen, signal, notify) {
       ${action('volume', 'Выключить звук (M)')}
       <input class="abp-volume-range" type="range" min="0" max="1" value="1" step="0.01" aria-label="Громкость">
       <span class="abp-time">0:00 / –:––</span>
-      <span class="abp-rate"><span>1×</span>
-        <select aria-label="Скорость воспроизведения" title="Скорость воспроизведения">
-          ${[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(n => '<option value="' + n + '"' + (n === 1 ? ' selected' : '') + '>' + String(n).replace('.', ',') + '×</option>').join('')}
-        </select>
-      </span>
+
       ${action('pip', 'Картинка в картинке')}
       ${action('expand', 'На весь экран (F)')}
     </div>`;
-  frame.querySelector('[data-abp="buffer"]').insertAdjacentHTML('afterbegin', icon('buffer'));
-  frame.querySelector('.abp-tools a').insertAdjacentHTML('beforeend', icon('link'));
+  frame.querySelector('[data-abp="buffer"]')?.insertAdjacentHTML('afterbegin', icon('buffer'));
+  frame.querySelector('.abp-tools a')?.insertAdjacentHTML('beforeend', icon('link'));
   const $ = selector => bar.querySelector(selector);
   const play = $('[data-abp="play"]'), mute = $('[data-abp="volume"]');
   const pip = $('[data-abp="pip"]'), expand = $('[data-abp="expand"]');
   const seek = $('.abp-seek'), volume = $('.abp-volume-range'), clock = $('.abp-time');
-  const speed = $('select'), rate = $('.abp-rate span');
   let hideTimer, scrubbing = false, tapped = false;
   const duration = () => Number.isFinite(video.duration) ? video.duration : 0;
   const pct = n => (clamp(n, 1) * 100).toFixed(2) + '%';
@@ -70,8 +65,8 @@ export function setupControls(frame, video, listen, signal, notify) {
   function reveal() {
     clearTimeout(hideTimer);
     frame.classList.remove('abp-idle');
-    if (!video.paused && !bar.hidden && !scrubbing) {
-      hideTimer = setTimeout(() => frame.classList.add('abp-idle'), 2600);
+    if (!bar.hidden && !scrubbing) {
+      hideTimer = setTimeout(() => {if(!frame.querySelector('.abp-bar :is(button,input):hover,.abp-tools :hover'))frame.classList.add('abp-idle')}, matchMedia('(hover:hover)').matches?250:1800);
     }
   }
   signal.addEventListener('abort', () => clearTimeout(hideTimer), { once: true });
@@ -131,7 +126,8 @@ export function setupControls(frame, video, listen, signal, notify) {
     });
   }
   const wide = () => frame.classList.contains('abp-wide');
-  const full = () => document.fullscreenElement === frame || wide();
+  const fullRoot=context.root||frame;
+  const full = () => document.fullscreenElement === fullRoot || wide();
   function resize() {
     label(expand, full() ? 'Свернуть (F)' : 'На весь экран (F)', full() ? 'shrink' : 'expand');
     reveal();
@@ -155,7 +151,7 @@ export function setupControls(frame, video, listen, signal, notify) {
     if (wide()) return windowMode(false);
     try {
       if (full()) await document.exitFullscreen();
-      else if (document.fullscreenEnabled && frame.requestFullscreen) await frame.requestFullscreen();
+      else if (document.fullscreenEnabled && fullRoot.requestFullscreen) await fullRoot.requestFullscreen();
       else windowMode(true);
     } catch { if (!full()) windowMode(true); }
   }
@@ -171,11 +167,6 @@ export function setupControls(frame, video, listen, signal, notify) {
   listen(play, 'click', toggle);
   listen(mute, 'click', toggleMute);
   listen(volume, 'input', () => setVolume(Number(volume.value)));
-  listen(speed, 'change', () => { video.defaultPlaybackRate = video.playbackRate = Number(speed.value); });
-  listen(video, 'ratechange', () => {
-    speed.value = video.playbackRate;
-    rate.textContent = String(video.playbackRate).replace('.', ',') + '×';
-  });
   listen(seek, 'pointerdown', () => { scrubbing = true; });
   listen(seek, 'input', () => { if (duration()) video.currentTime = Number(seek.value); timeline(); });
   const release = () => { if (scrubbing) { scrubbing = false; timeline(); reveal(); } };
@@ -190,7 +181,7 @@ export function setupControls(frame, video, listen, signal, notify) {
     tapped = e.pointerType !== 'mouse' && frame.classList.contains('abp-idle');
     reveal();
   });
-  listen(frame, 'focusin', reveal);
+  listen(frame, 'focusin', reveal);listen(frame,'pointerleave',reveal);
   listen(video, 'click', e => {
     frame.focus({ preventScroll: true });
     if (!tapped && !bar.hidden && e.detail <= 2) toggle();
@@ -198,6 +189,7 @@ export function setupControls(frame, video, listen, signal, notify) {
   });
   listen(video, 'dblclick', () => { if (!bar.hidden) void fullscreen(); });
   listen(frame, 'keydown', e => {
+    if(e.target.closest('textarea'))return;
     if (e.key === 'Escape' && wide()) {
       e.preventDefault();
       e.stopPropagation();
@@ -211,8 +203,8 @@ export function setupControls(frame, video, listen, signal, notify) {
     if (e.target.closest('input') && e.code.startsWith('Arrow')) return;
     const commands = {
       KeyK: toggle, Space: toggle, KeyM: toggleMute, KeyF: fullscreen,
-      ArrowLeft: () => { if (duration()) video.currentTime = clamp(video.currentTime - 5, duration()); },
-      ArrowRight: () => { if (duration()) video.currentTime = clamp(video.currentTime + 5, duration()); },
+      ArrowLeft: () => { if (duration()) video.currentTime = clamp(video.currentTime - (video.paused ? .1 : 5), duration()); },
+      ArrowRight: () => { if (duration()) video.currentTime = clamp(video.currentTime + (video.paused ? .1 : 5), duration()); },
       ArrowUp: () => setVolume(video.volume + 0.05), ArrowDown: () => setVolume(video.volume - 0.05)
     };
     if (!Object.hasOwn(commands, e.code)) return;
@@ -221,8 +213,161 @@ export function setupControls(frame, video, listen, signal, notify) {
     reveal();
     if (!e.repeat || e.code.startsWith('Arrow')) commands[e.code]();
   });
+  extendPlayer(frame,video,bar,listen,signal,notify,reveal,context);
   sound();
   timeline();
   state();
   return { reveal, timeline };
+}
+
+function extendPlayer(frame,video,bar,listen,signal,notify,reveal,context={}){
+ const q=s=>frame.querySelector(s), row=q('.abp-row'), id=context.id, nav=context.nav
+ const button=(name,text,tip)=>{const b=document.createElement('button');b.type='button';b.className='ap-'+name;b.textContent=text;b.title=tip;b.setAttribute('aria-label',tip);return b}
+ const node=(name,root=frame)=>{const x=document.createElement('div');x.className='ap-'+name;root.append(x);return x}
+ const add=(name,text,tip)=>{const b=button(name,text,tip);row.insertBefore(b,q('[data-abp=pip]'));return b}
+ const first=add('first','|◀','С начала (0)'),loop=add('loop','↻','Режим окончания'),mark=add('mark','⚑','Поставить метку (Shift)'),history=add('past','◷','Недавно смотрел')
+ row.prepend(first);row.prepend(q('[data-abp=play]'))
+ mark.innerHTML='⚑ <span>Метка</span> <kbd>Shift</kbd>'
+ const guide=document.createElement('small');guide.className='ap-guide';guide.textContent='1–9 к меткам';mark.after(guide)
+ const ticks=node('ticks',bar), panel=node('panel'),end=node('end'),note=node('note'),actions=node('actions',note),caption=node('caption',note),body=node('body',note)
+ const edit=button('edit','Изменить','Изменить комментарий'),del=button('del','','Удалить метку'),close=button('close','×','Скрыть')
+ const trash='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M5 6l1 15h12l1-15M10 10v7m4-7v7M9 6V3h6v3"/></svg>'
+ actions.append(edit,del,close)
+ const editor=node('editor',note),input=document.createElement('textarea'),commit=button('commit','Сохранить','Сохранить (Enter)'),cancel=button('cancel','Отмена','Отменить')
+ input.placeholder='Комментарий · Enter — сохранить';input.maxLength=140;input.rows=2;input.setAttribute('aria-label','Комментарий к метке');editor.append(input,cancel,commit)
+ panel.hidden=end.hidden=note.hidden=editor.hidden=true
+ let timer,leave,held=null,active=-1,marks=[],store,ready=false,writing=false,queued=false,epoch=0,confirmed=[],mode=0,historyTimer,showing=''
+ const pref='aboba-player-end-v1'
+ try{mode=Number(localStorage.getItem(pref))||0}catch{}
+ function modeSet(n){
+  mode=n;video.loop=n===1;loop.textContent=['↻','∞','↤'][n];loop.title=['Финальный экран','По кругу','На паузу в начале'][n];loop.setAttribute('aria-label','Режим · '+loop.title)
+  loop.classList.toggle('ap-active',!!n)
+ }
+ modeSet(mode)
+ function dismiss(){clearTimeout(timer);clearTimeout(leave);active=-1;note.hidden=editor.hidden=true;note.classList.remove('intent','editing','confirm');input.value='';paint()}
+ function delay(){clearTimeout(timer);if(!note.matches(':hover')&&editor.hidden&&!note.hidden&&!note.classList.contains('confirm'))timer=setTimeout(dismiss,3000)}
+ function hide(){panel.hidden=true;showing=''}
+ function menu(kind){const on=showing!==kind;hide();dismiss();if(!on)return false;showing=kind;panel.hidden=false;panel.replaceChildren();return true}
+ const focus=()=>frame.focus({preventScroll:true})
+ const at=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')+','+Math.floor(t*10)%10
+ function jump(t,play=false){
+  if(!Number.isFinite(video.duration))return
+  hide();end.hidden=true;dismiss();video.pause();video.currentTime=Math.min(t,video.duration)
+  if(play)video.play().catch(()=>notify('Нажми «Воспроизвести»'))
+  focus();reveal()
+ }
+ function paint(){
+  ticks.replaceChildren()
+  if(!Number.isFinite(video.duration)||!video.duration)return
+  marks.forEach((m,j)=>{
+   const b=button('tick',String(j+1),at(m.t)+' · '+(m.note||'Метка '+(j+1)))
+   b.style.left=Math.max(1,Math.min(99,100*m.t/video.duration))+'%'
+   b.classList.toggle('ap-active',active===j)
+   b.onclick=()=>show(j,true);ticks.append(b)
+  })
+ }
+ function show(j,seek=false){
+  const m=marks[j];if(!m)return notify('Нет метки '+(j+1))
+  if(seek)jump(m.t)
+  clearTimeout(leave);note.classList.remove('intent','editing','confirm');active=j;note.hidden=false;editor.hidden=true
+  actions.hidden=body.hidden=false;caption.textContent='Метка '+(j+1)+' · '+at(m.t);body.textContent=m.note;body.hidden=!m.note;edit.textContent=m.note?'Изменить':'+ Комментарий';del.innerHTML=trash
+  edit.onclick=()=>{clearTimeout(timer);video.pause();note.classList.add('editing');actions.hidden=body.hidden=true;editor.hidden=false;input.value=m.note;input.focus()}
+  del.onclick=()=>{
+   clearTimeout(timer);note.classList.add('confirm');caption.textContent='Удалить метку '+(j+1)+'?';del.textContent='Удалить';edit.textContent='Отмена';edit.onclick=()=>show(j)
+   del.onclick=()=>{marks.splice(j,1);dismiss();save();focus()}
+  }
+  paint();delay()
+ }
+ for(const text of [caption,body])listen(text,'pointerenter',()=>{clearTimeout(leave);clearTimeout(timer);note.classList.add('intent')})
+ listen(note,'pointerenter',()=>{clearTimeout(leave);clearTimeout(timer)})
+ listen(note,'pointerleave',()=>{leave=setTimeout(()=>note.classList.remove('intent'),180);delay()})
+ close.onclick=()=>{dismiss();focus()}
+ cancel.onclick=()=>{show(active);focus()}
+ commit.onclick=()=>{if(editor.hidden||!marks[active])return;marks[active].note=input.value.trim().slice(0,140);show(active);save();focus()}
+ listen(input,'keydown',e=>{e.stopPropagation();if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();cancel.click()}if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(!e.repeat)commit.click()}})
+ const copy=a=>a.map(m=>({...m}))
+ function receive(values,status){
+  if(signal.aborted)return
+  ready=status==='ready'
+  if(!ready){epoch++;writing=queued=false}
+  const changed=JSON.stringify(confirmed)!==JSON.stringify(values)
+  confirmed=copy(values)
+  if(writing)return
+  if(changed||!ready){dismiss();marks=copy(values);paint()}
+  mark.title=ready?'Поставить метку (Shift)':status==='login'?'Войдите для сохранения меток':'Личные метки недоступны'
+ }
+ function connect(){
+  if(!id)mark.title='Метки доступны в карточке';if(!id||store||signal.aborted)return
+  const open=context.connect||window.connectAbobaMarks
+  if(open)store=open(id,receive)
+ }
+ connect();listen(window,'aboba-account-ready',connect)
+ async function save(){
+  if(writing){queued=true;return}
+  const g=epoch;writing=true
+  try{
+   do{queued=false;const next=copy(marks);await store.save(next);if(g!==epoch)return;confirmed=next}while(queued)
+  }catch(e){if(!signal.aborted&&g===epoch){dismiss();marks=copy(confirmed);paint();notify('Изменение не сохранено. Проверь подключение и метки.')}}
+  finally{if(g===epoch)writing=false}
+ }
+ function addMark(t){
+  if(!ready)return notify(mark.title)
+  if(!Number.isFinite(video.duration))return
+  if(marks.length>=9)return notify('Уже 9 меток')
+  if(!end.hidden)jump(0)
+  marks.push({t:Math.round(t*1000)/1000,note:''});show(marks.length-1);save()
+ }
+ mark.onclick=()=>{addMark(end.hidden?video.currentTime:0);focus()}
+ first.onclick=()=>jump(0,!video.paused)
+ loop.onclick=()=>{
+  if(!menu('mode'))return
+  ;['Финальный экран','По кругу','В начало на паузу'].forEach((label,j)=>{
+   const b=button('choice',label,label);b.classList.toggle('ap-active',mode===j)
+   b.onclick=()=>{modeSet(j);try{localStorage.setItem(pref,String(j))}catch{}hide();if(!end.hidden&&j)jump(0,j===1);focus()};panel.append(b)
+  })
+ }
+ const historyKey='aboba-recent-v2:'+String(context.user||'guest')+':'+String(context.scope||'catalog')
+ function recent(){try{const a=JSON.parse(localStorage.getItem(historyKey));return Array.isArray(a)?a.filter(x=>typeof x==='string').slice(0,20):[]}catch{return []}}
+ function remember(){if(!id||!nav)return;try{localStorage.setItem(historyKey,JSON.stringify([id,...recent().filter(x=>x!==id)].slice(0,20)))}catch{}}
+ let watched=0,previous=0,recorded=false
+ listen(video,'timeupdate',()=>{const t=video.currentTime;if(!video.paused&&t>previous&&t-previous<1)watched+=t-previous;previous=t;if(!recorded&&watched>=10){recorded=true;remember()}})
+ history.hidden=!nav?.recent
+ history.onclick=()=>{
+  if(!menu('recent'))return
+  panel.textContent='Недавно смотрел'
+  for(const x of recent()){const name=nav.recent(x);if(!name||x===id)continue
+   const b=button('choice',name,name);b.onclick=()=>go('recent',x);panel.append(b)}
+  if(!panel.children.length)panel.append(' · пока пусто')
+  const b=button('choice','Очистить','Очистить историю');b.onclick=()=>{try{localStorage.removeItem(historyKey)}catch{}hide()};panel.append(b)
+ }
+ const prev=button('edge','','Предыдущая заставка'),next=button('edge','',nav?.label||'Следующая заставка')
+ for(const [b,d] of [[prev,'left'],[next,'right']]){
+  b.removeAttribute('title');b.dataset.side=d;b.innerHTML='<svg viewBox="0 0 32 48" aria-hidden="true"><path d="M10 4l11.55 20L10 44"/></svg>';frame.append(b)
+  b.hidden=!nav?.can(d);b.onclick=()=>go(d)
+ }
+ function go(side,key){if(!editor.hidden&&!confirm('Закрыть несохранённый комментарий?'))return;if(writing)return notify('Сохраняю метку…');if(nav){editor.hidden=true;nav.move(side,key)}}
+ const replay=button('again','↻ Ещё раз','Смотреть ещё раз')
+ replay.onclick=()=>jump(0,true);end.append(replay)
+ if(nav?.rate){const rate=button('rate','Оценить','Открыть оценку в карточке');rate.onclick=nav.rate;end.append(rate)}
+ if(!next.hidden){const more=button('next',nav.label,nav.label);more.onclick=()=>go('right');end.append(more)}
+ if(!history.hidden){const past=button('past','Недавние','Недавно смотрел');past.onclick=history.onclick;end.append(past)}
+ listen(video,'ended',()=>{remember();if(!mode){if(editor.hidden)dismiss();end.hidden=false}else jump(0,mode===1)})
+ listen(video,'play',()=>{end.hidden=true;hide()})
+ listen(video,'seeking',()=>{if(!video.ended)end.hidden=true})
+ listen(video,'loadedmetadata',paint)
+ listen(video,'ratechange',()=>{if(video.playbackRate!==1)video.playbackRate=1})
+ listen(frame,'keydown',e=>{
+  if(e.target.closest('textarea,select,[contenteditable],input:not([type=range])')||e.ctrlKey||e.altKey||e.metaKey||!editor.hidden)return
+  if(e.key==='Shift'){if(!e.repeat)held=end.hidden?video.currentTime:0;return}
+  held=null
+  if(e.shiftKey||e.repeat)return
+  if(/^(Digit|Numpad)[1-9]$/.test(e.code)){e.preventDefault();e.stopPropagation();show(+e.code.slice(-1)-1,true)}
+  if(e.code==='Digit0'){e.preventDefault();jump(0)}
+  if(e.code==='KeyR'){e.preventDefault();loop.click()}
+ })
+ listen(frame,'keyup',e=>{if(e.key==='Shift'&&held!==null){const t=held;held=null;if(editor.hidden&&!e.ctrlKey&&!e.altKey&&!e.metaKey)addMark(t)}})
+ listen(window,'blur',()=>held=null)
+ listen(frame,'focusout',e=>{if(!frame.contains(e.relatedTarget))held=null})
+ listen(frame,'pointerdown',e=>{if(!e.target.closest('.ap-panel,.ap-loop,.ap-past'))hide()})
+ signal.addEventListener('abort',()=>{store?.close();clearTimeout(timer);clearTimeout(leave);clearTimeout(historyTimer)},{once:true})
 }
