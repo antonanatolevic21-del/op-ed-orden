@@ -150,6 +150,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
  .track{overflow:hidden}
  .row .title,.row .by{min-height:0;min-width:0;display:block;padding:0;max-width:100%;text-align:left;color:inherit}
  .row .title:hover,.row .by:hover{text-decoration:underline;background:none;color:var(--green)}
+ .fresh-label{display:inline-block;background:#204638;color:#8effc5;border-radius:4px;padding:0 5px;margin-right:5px;font-weight:700;font-size:11px}
  .row .credits{margin-top:3px;color:var(--muted);font-size:12px;line-height:1.55;white-space:normal;overflow-wrap:anywhere}
  .row .by{display:inline;padding:0;border-radius:0;font:inherit;white-space:normal}
  .insights{padding:0 24px}.insights:empty{display:none}
@@ -243,6 +244,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
  .tile[aria-pressed=true]::after{content:'✓';position:absolute;top:15px;right:15px;width:23px;height:23px;border-radius:50%;background:#69edab;color:#092119;display:grid;place-items:center;font-weight:800;box-shadow:0 2px 6px #0005}
  .tile:focus-visible{outline-offset:-3px}
  .tile-img{display:grid;width:100%;aspect-ratio:1;border-radius:8px;overflow:hidden;grid-template-columns:1fr;grid-template-rows:1fr;margin-bottom:9px;background:linear-gradient(140deg,#4c8270,#203e39 70%,#1d3331)}
+ .tile-img.liked-cover{background:linear-gradient(140deg,#5226b4,#7367d7 55%,#a7e9dd);color:white}.liked-cover svg{fill:currentColor}
  .tile-img.mosaic{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
  .tile-img .cover,.tile-img .plist-thumb{width:100%;height:100%;min-height:0;min-width:0;border-radius:0;object-fit:cover}
  .tile-img.blank{place-items:center;color:#bcfddd}.blank svg{width:34%;height:34%}
@@ -287,7 +289,9 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
  const time=t=>isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'0:00'
  let queue=[],original=[],pos=-1,mode=0,mixed=false,view='catalog',selection='',page=0,search='',shown=[],failed=0,notice='',saving=false,ahead=null,activeBlob='',serial=0
  const current=()=>queue[pos]
- const selected=()=>rows().find(p=>p.id===selection)
+ const favoriteId=':favorites'
+ const favoriteList=()=>({id:favoriteId,title:'Избранные песни',trackIds:[...lib.tracks].reverse()})
+ const selected=()=>selection===favoriteId?favoriteList():rows().find(p=>p.id===selection)
  const status=t=>qs('.status').textContent=t
  const nextIndex=()=>pos+1<queue.length?pos+1:mode===1?0:-1
  const transport=()=>'<div class="transport">'+btn('prev','prev','Предыдущий')+btn('toggle',audio.paused?'play':'pause',audio.paused?'Слушать':'Пауза')+btn('next','next','Следующий')+'</div>'
@@ -450,7 +454,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   let d
   try{d=JSON.parse(localStorage.getItem(storageKey())||'{}')}catch{localOK=false}
   const ids=x=>new Set(Array.isArray(x)?x.filter(v=>typeof v==='string'):[])
-  return {votes:new Map(Array.isArray(d?.votes)?d.votes.filter(v=>Array.isArray(v)&&typeof v[0]==='string'&&[1,-1].includes(v[1])):[]),daily:d?.daily||null,artists:ids(d?.artists),tracks:ids(d?.tracks),enabled:d?.enabled===true,events:Array.isArray(d?.events)?d.events.filter(v=>typeof v?.id==='string'&&Number.isFinite(v.at)).slice(-500):[]}
+  return {includeNew:d?.includeNew!==false,votes:new Map(Array.isArray(d?.votes)?d.votes.filter(v=>Array.isArray(v)&&typeof v[0]==='string'&&[1,-1].includes(v[1])):[]),daily:d?.daily||null,artists:ids(d?.artists),tracks:ids(d?.tracks),enabled:d?.enabled===true,events:Array.isArray(d?.events)?d.events.filter(v=>typeof v?.id==='string'&&Number.isFinite(v.at)).slice(-500):[]}
  }
  let lib=readLibrary()
  function persist(){
@@ -537,22 +541,50 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   }
   return {blocked,liked,musicians,series}
  }
+ let newIds=new Set()
+ function seasonRules(day){
+  const [year,month,date]=day.split('-').map(Number)
+  const season=['winter','spring','summer','fall'][Math.floor((month-1)/3)]
+  const stamp=year+'-'+String(month).padStart(2,'0')+'-'+String(date).padStart(2,'0')
+  const active=month%3!==0
+  let offset=0
+  for(const ch of owner)offset=(offset*31+ch.codePointAt(0))>>>0
+  const serial=Math.floor(Date.UTC(year,month-1,date)/86400000)
+  const target=[9,12,8,11,7,10][(serial+offset)%6]
+  function classify(e){
+   if(!e)return 0
+   if(e.releaseDate)return e.releaseDate>stamp?-1:Number(e.releaseDate.startsWith(stamp.slice(0,active?4:7))&&(!active||Math.ceil(Number(e.releaseDate.slice(5,7))/3)===Math.ceil(month/3)))
+   return Number(active&&Number(e.year)===year&&e.season===season)
+  }
+  return {classify,active,target}
+ }
  function makeMix(){
+  newIds=new Set()
   buildArtists()
   if(mixKind==='votes'){
    mix=[...lib.votes.keys()].reverse().map(id=>byId.get(id)).filter(Boolean)
    mixInfo='Здесь можно изменить оценку или снять её повторным нажатием. Оценки миксов хранятся отдельно от рейтингов каталога в этом браузере.'
    return
   }
-  const day=calendarDay()
+  const day=calendarDay(),rules=seasonRules(day)
   if(!loaded.length){mix=[];mixInfo='Загружаем каталог…';return}
   if(lib.daily?.day!==day||!['daily','repeat','discover'].every(k=>Array.isArray(lib.daily?.[k]?.ids))){
-   const batch={day}
-   for(const name of ['daily','discover','repeat'])batch[name]=compose(name,day)
+   const last=lib.daily
+   const recent=Array.isArray(last?.recent)?last.recent.filter(Array.isArray).slice(0,4):[]
+   if(last?.day&&last.day!==day)recent.unshift([...(last.daily?.ids||[]),...(last.discover?.ids||[])].slice(0,60))
+   const batch={day,recent}
+   const previous=new Set(recent.flat().map(id=>byId.get(id)).filter(Boolean).map(songGroup))
+   const usedToday=new Set()
+   for(const name of ['daily','discover','repeat']){
+    batch[name]=compose(name,day,previous,usedToday,rules)
+    for(const id of [...batch[name].ids,...batch[name].older])usedToday.add(songGroup(byId.get(id)))
+   }
    lib.daily=batch;persist()
   }
   const saved=lib.daily[mixKind]
-  mix=playable(saved.ids.map(id=>byId.get(id)))
+  newIds=new Set(saved.ids.filter(id=>rules.classify(byId.get(id))===1))
+  const ids=lib.includeNew?saved.ids:saved.older||saved.ids.filter(id=>!newIds.has(id))
+  mix=playable(ids.map(id=>byId.get(id)))
   mixInfo=saved.info+' Обновление раз в день по местному времени.'
  }
  function updateDay(){
@@ -562,18 +594,19 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
  }
  document.addEventListener('visibilitychange',updateDay)
  setInterval(updateDay,60000)
- function compose(mixKind,day){
+ function songGroup(e){return e.sameSongGroupId||file(e)||key(e)}
+ function compose(mixKind,day,previous,usedToday,rules){
   let seed=127
   for(const ch of owner+'|'+day+'|'+mixKind)seed=(Math.imul(seed,31)+ch.codePointAt(0))>>>0
   const roll=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return (seed+.5)/4294967296}
   const pref=preferences()
-  const {plays}=analyze(),weights=new Map(),groups=new Set(),candidates=[]
-  const group=e=>e.sameSongGroupId||file(e)||key(e)
+  const {plays}=analyze(),weights=new Map(),groups=new Set();let candidates=[]
+  const group=songGroup,hearts=new Set()
   const add=(a,n)=>weights.set(a,(weights.get(a)||0)+n)
   for(const a of lib.artists)add(a,5)
   for(const id of lib.tracks){
    const e=byId.get(id);if(!e)continue
-   groups.add(group(e));for(const a of artistsOf(e))add(a,3)
+   hearts.add(group(e));groups.add(group(e));for(const a of artistsOf(e))add(a,3)
   }
   for(const {id,at} of lib.events){
    const e=byId.get(id);if(!e||pref.blocked.has(group(e)))continue
@@ -614,21 +647,49 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
    const warm=positive||bias>0
    const relevance=(.08+Math.min(weight,10)+(fav?5:0)+Math.min(n,4))*(bias<0 ? 0.12 : 1)+Math.min(Math.max(bias,0),3)*6+(positive?12:0)
    const score=mixKind==='repeat'?n+roll()*.15:Math.pow(roll(),1/relevance)
-   candidates.push({e,score,primary:names[0],group:group(e),match:warm||bias>=0&&!!(fav||weight||n)})
+   const novelty=rules.classify(e)
+   if(novelty<0)continue
+   candidates.push({novelty,id,names,score,group:ref,series:e.franchises||[],favorite:hearts.has(ref),match:warm||bias>=0&&!!(fav||weight||n)})
   }
   candidates.sort((a,b)=>b.score-a.score)
-  const used=new Set(),counts=new Map()
-  const mix=[]
-  for(const limit of [2,3,30]){
+  const used=new Set(),counts=new Map(),seriesCount=new Map(),mix=[],older=[]
+  let favorites=0,newCount=0
+  const boost=rules.active&&mixKind!=='repeat'
+  function take(pass){
    for(const row of candidates){
-    if(mix.length>=30)break
-    if(limit===2&&(mixKind==='repeat'||!row.match||mix.length>=21))continue
-    if(used.has(row.group)||mixKind!=='repeat'&&(counts.get(row.primary)||0)>=limit)continue
-    mix.push(row.e);used.add(row.group);counts.set(row.primary,(counts.get(row.primary)||0)+1)
+    if(mix.length>=30||pass.personal&&mix.length>=21||pass.season&&newCount>=rules.target)break
+    if(used.has(row.group)||row.favorite&&favorites>=2)continue
+    if(pass.season&&!row.novelty||pass.personal&&!row.match)continue
+    if(row.novelty&&boost&&(newCount>=rules.target||previous.has(row.group)))continue
+    if(pass.fresh&&previous.has(row.group))continue
+    if(mixKind==='discover'&&usedToday.has(row.group))continue
+    if(row.names.some(a=>counts.get(a)>=pass.limit)||row.series.some(a=>seriesCount.get(a)>=pass.limit))continue
+    used.add(row.group);mix.push(row)
+    if(row.novelty)newCount++
+    if(row.favorite)favorites++
+    for(const a of row.names)counts.set(a,(counts.get(a)||0)+1)
+    for(const a of row.series)seriesCount.set(a,(seriesCount.get(a)||0)+1)
    }
   }
-  const info=mixKind==='repeat'?'Треки по числу прослушиваний в этом браузере на момент создания.':!personalized?'Стартовая подборка. Добавь избранное или включи историю для следующего микса.':mixKind==='discover'?'Новые песни с учётом любимых исполнителей. Без песен из избранного, подборок и истории на момент создания.':'Учитываем оценки миксов, избранное, подборки профиля и прослушивания.'
-  return {ids:mix.map(key),info}
+  if(boost)take({limit:1,fresh:true,season:true})
+  const passes=mixKind==='repeat'?[{limit:30}]:[
+   {limit:1,fresh:true,personal:true},{limit:1,fresh:true},
+   {limit:2,fresh:true},{limit:2},{limit:30}
+  ]
+  for(const pass of passes)take(pass)
+  if(boost)for(let i=mix.length-1;i>0;i--){
+   const j=Math.floor(roll()*(i+1));[mix[i],mix[j]]=[mix[j],mix[i]]
+  }
+  const ids=mix.map(row=>row.id)
+  for(const row of mix)if(!row.novelty)older.push(row.id)
+  if(newCount){
+   candidates=candidates.filter(row=>!row.novelty)
+   mix.length=0;used.clear();counts.clear();seriesCount.clear();favorites=0
+   for(const pass of passes)take(pass)
+   older.splice(0,older.length,...mix.map(row=>row.id))
+  }
+  const info=mixKind==='repeat'?'Треки по числу прослушиваний в этом браузере на момент создания.':!personalized?'Стартовая подборка. Добавь избранное или включи историю для следующего микса.':mixKind==='discover'?'Незнакомые песни с учётом любимых исполнителей. Без песен из избранного, подборок и истории на момент создания.':'Учитываем оценки миксов, избранное, подборки профиля и прослушивания.'
+  return {ids,older,info:info+(mixKind==='discover'?'':' Не больше двух треков из избранного.')}
  }
  function heart(action,id,on,label=''){
   const title=on?'Убрать из избранного':'В избранное'
@@ -639,6 +700,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   if(set.has(id))set.delete(id);else set.add(id)
   persist()
   if(!panel.hidden){
+   if(view==='saved'&&group==='tracks')draw()
    if(view==='favorites'||view==='artists'&&savedOnly||view==='catalog'&&(filters.liked||filters.following))fill()
    for(const b of root.querySelectorAll('.heart')){
     if(b.dataset.id!==id||(b.dataset.c==='follow')!==(group==='artists'))continue
@@ -649,7 +711,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
  }
  function artistLinks(e){
   const links=(e.performers||[]).map(n=>'<button class="by" data-c="artist" data-artist="'+h(artistId(n))+'">'+h(n)+'</button>').join(', ')
-  return '<div class="copy track"><button class="title" data-c="single"><strong>'+h(title(e))+'</strong></button><div class="credits">'+(e.sameSongTitle?h(e.title)+' · ':'')+(links||h(e.type))+'</div></div>'
+  return '<div class="copy track"><button class="title" data-c="single"><strong>'+h(title(e))+'</strong></button><div class="credits">'+(view==='mixes'&&lib.includeNew&&newIds.has(key(e))?'<span class="fresh-label">Новое</span>':'')+(e.sameSongTitle?h(e.title)+' · ':'')+(links||h(e.type))+'</div></div>'
  }
  function vinyl(a){
   let tone=0
@@ -678,7 +740,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
    tools.innerHTML=actions
    hint.textContent='Избранное хранится в этом браузере отдельно для каждого профиля.'
   }else if(view==='mixes'){
-   tools.innerHTML=select('daily','Для тебя',mixKind==='daily')+select('discover','Открытия',mixKind==='discover')+select('repeatMix','На повторе',mixKind==='repeat')+select('votes','Мои оценки',mixKind==='votes')+(mixKind==='votes'?'':listenAll+'<button data-c="saveMix">Сохранить как плейлист</button>')
+   tools.innerHTML=select('daily','Для тебя',mixKind==='daily')+select('discover','Открытия',mixKind==='discover')+select('repeatMix','На повторе',mixKind==='repeat')+select('votes','Мои оценки',mixKind==='votes')+(mixKind==='votes'?'':select('includeNew','Новинки '+(lib.includeNew?'✓':'выкл.'),lib.includeNew)+listenAll+'<button data-c="saveMix">Сохранить как плейлист</button>')
    hint.textContent=mixInfo+(mixKind==='votes'?'':' Лайк и дизлайк влияют на следующие миксы. Сердце добавляет в избранное.')
    if(mixKind!=='votes')stats()
   }
@@ -709,6 +771,8 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
    case 'following':savedOnly=!savedOnly;page=0;draw();break
    case 'alphabet':artistSort=artistSort==='name'?'count':'name';page=0;draw();break
    case 'react':react(b);break
+   case 'includeNew':
+    lib.includeNew=!lib.includeNew;persist();page=0;makeMix();draw();break
    case 'saveMix':
     if(!mix.length){toast('В миксе пока нет треков');break}
     edit('new',null,{ids:mix.map(key),title:qs('h3').textContent+' · '+new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'})})
@@ -983,6 +1047,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
  strip.addEventListener('scroll',shelfArrows,{passive:true})
  new ResizeObserver(shelfArrows).observe(strip)
  function collectionArt(p){
+  if(p.id===favoriteId)return '<span class="tile-img blank liked-cover">'+svg('heart')+'</span>'
   if(safeCover(p))return '<span class="tile-img">'+thumb(p)+'</span>'
   const covers=[]
   for(const id of p.trackIds){
@@ -999,12 +1064,13 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   if(!saved){strip.replaceChildren();return}
   const before=strip.scrollLeft
   const focused=strip.contains(root.activeElement)
-  strip.innerHTML=all.map((p,i)=>{
+  strip.innerHTML=[favoriteList(),...all].map((p,index)=>{
+   const i=index-1
    const n=p.trackIds.length
    const word=n%100>=11&&n%100<=14?'треков':n%10===1?'трек':[2,3,4].includes(n%10)?'трека':'треков'
    return '<button class="tile" data-c="pick" data-key="'+i+'" title="'+h(p.title)+'" aria-pressed="'+(selection===p.id)+'">'+collectionArt(p)+'<strong>'+h(p.title)+'</strong><small>'+n+' '+word+'</small></button>'
   }).join('')
-  strip.hidden=!all.length
+  strip.hidden=false
   strip.scrollLeft=before
   const active=strip.querySelector('[aria-pressed=true]')
   if(active){
@@ -1021,7 +1087,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   qs('.head').hidden=view==='artists'
   root.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.c===(view==='artist'?'artists':view))))
   const all=rows()
-  if(!selected())selection=all[0]?.id||''
+  if(!selected())selection=all[0]?.id||favoriteId
   const saved=view==='saved',browse=view==='catalog',q=view==='queue'
   libraryButtons(all,saved)
   showShelf(all,saved)
@@ -1031,10 +1097,10 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   const controls=qs('.tools')
   controls.innerHTML=
     (browse?'<input type="search" class="field" placeholder="Трек, аниме или исполнитель" aria-label="Поиск музыки" value="'+h(search)+'">':'')+
-    (q||saved&&!all.length?'':'<button class="primary" data-c="all">'+svg('play')+'Слушать</button>')+
+    (q?'':'<button class="primary" data-c="all">'+svg('play')+'Слушать</button>')+
     (browse?['','OP','ED'].map((k,i)=>'<button class="kind" data-c="kind" data-kind="'+k+'" aria-pressed="'+(kind===k)+'">'+['Все','OP','ED'][i]+'</button>').join('')+'<button data-c="filters">Фильтры</button>':'')+
-    (saved?(all.length?'<button data-c="rename">Название и обложка</button><button data-c="delete">Удалить</button>':''):'<button data-c="save">В плейлист</button>')
-  qs('.hint').textContent=browse?(filterMode?'Применены фильтры из каталога.':''):q?'Изменения очереди не меняют сохранённый плейлист.':'Плейлисты видны в подборках профиля. До 200 треков в каждом.'
+    (saved?(selection!==favoriteId?'<button data-c="rename">Название и обложка</button><button data-c="delete">Удалить</button>':''):'<button data-c="save">В плейлист</button>')
+  qs('.hint').textContent=browse?(filterMode?'Применены фильтры из каталога.':''):q?'Изменения очереди не меняют сохранённый плейлист.':selection===favoriteId?'Сюда попадают песни с сердечком. Хранятся в этом браузере без лимита в 200 треков.':'Плейлисты видны в подборках профиля. До 200 треков в каждом.'
   drawFilters()
   if(browse){
    prepare()
@@ -1081,8 +1147,8 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
    return '<div class="row" data-i="'+i+'"><span class="number">'+(i+1)+'</span>'+pic(e)+artistLinks(e)+'<span class="tag">'+h(e.type)+'</span>'+(view==='mixes'?reactions(e):'')+heart('like',key(e),lib.tracks.has(key(e)))+
    (!file(e)?'<span class="unavailable">Без аудио</span>':
    (q?btn('up','up','Выше')+btn('down','down','Ниже'):btn('enqueue','add','В очередь'))+
-   (saved||q?btn('remove','close','Убрать'):btn('one','list','В плейлист')))+'</div>'
-  }).join('')||'<div class="empty">'+(view==='favorites'?'Нажми на сердечко рядом с треком, чтобы добавить его сюда.':view==='mixes'&&mixKind==='votes'?'Лайки и дизлайки из миксов появятся здесь.':view==='mixes'?'Для этого микса нужны прослушивания. Новая подборка появится завтра.':view==='artist'?'Нет треков этого типа.':q?'Выбери треки в обзоре':saved?(rows().length?'Нет доступных треков':'Создай плейлист или выбери трек в обзоре'):!sourceList?.length?'Загружаем каталог…':'Ничего не нашли. Попробуй другое название или измени фильтры.')+'</div>'
+   (saved&&selection!==favoriteId||q?btn('remove','close','Убрать'):btn('one','list','В плейлист')))+'</div>'
+  }).join('')||'<div class="empty">'+(view==='favorites'||saved&&selection===favoriteId?'Нажми на сердечко рядом с треком, чтобы добавить его сюда.':view==='mixes'&&mixKind==='votes'?'Лайки и дизлайки из миксов появятся здесь.':view==='mixes'?'Для этого микса нужны прослушивания. Новая подборка появится завтра.':view==='artist'?'Нет треков этого типа.':q?'Выбери треки в обзоре':saved?(rows().length?'Нет доступных треков':'Создай плейлист или выбери трек в обзоре'):!sourceList?.length?'Загружаем каталог…':'Ничего не нашли. Попробуй другое название или измени фильтры.')+'</div>'
   mark()
   pagination(shown.length)
  }
@@ -1182,7 +1248,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
    ed('[data-login]').onclick=()=>{editor.close();bridge.requestLogin()}
    editor.showModal();return
   }
-  if(write&&action!=='new'&&!list)return
+  if(write&&action!=='new'&&(!list||list.id===favoriteId))return
   const [heading,label,description]={
    new:snapshot?['Сохранить микс','Сохранить','Треков: '+snapshot.ids.length+'. Сохраним весь микс по порядку в подборках профиля. Плейлист не будет обновляться автоматически.']:['Новый плейлист','Создать','Плейлист появится в подборках профиля. Можно добавить до 200 треков.'],
    rename:['Изменить плейлист','Сохранить','Название и обложка видны в подборках профиля.'],
@@ -1208,7 +1274,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
    ev.preventDefault()
    if(saving||submit.disabled)return
    if(!write){
-    lib.events=[];baseline=secondsPlayed()
+    lib.events=[];baseline=secondsPlayed();if(lib.daily)lib.daily.recent=[]
     if(lib.daily)for(const k of ['daily','discover','repeat'])lib.daily[k]={ids:[],info:'История очищена. Новый микс появится завтра.'}
     persist();makeMix();draw();editor.close()
     if(localOK)status('История очищена')
@@ -1267,7 +1333,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   if(a==='showLiked'){savedOnly=true;artistPage=0;artistQuery='';open('artists');return}
   if(handleLibrary(a,b))return
   if(a==='leftShelf'||a==='rightShelf'){strip.scrollBy({left:(a==='leftShelf'?-1:1)*strip.clientWidth*.85,behavior:'smooth'});return}
-  if(a==='pick'){selection=rows()[+b.dataset.key]?.id;if(b.classList.contains('tile')){page=0;status('');draw()}else open('saved');return}
+  if(a==='pick'){selection=b.dataset.key==='-1'?favoriteId:rows()[+b.dataset.key]?.id;if(b.classList.contains('tile')){page=0;status('');draw()}else open('saved');return}
   if(a==='kind'){kind=b.dataset.kind;page=0;draw();return}
   if(a==='filters'){filtersOpen=!filtersOpen;drawFilters();return}
   if(a==='resetFilters'){filters=defaults();filterMode=false;kind='';search='';page=0;status('');draw();return}
