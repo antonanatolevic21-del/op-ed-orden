@@ -1003,6 +1003,7 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
         id: String(row?.id || `collection_${Date.now()}_${index}`).replace(/[^a-z0-9_-]+/gi, "_").slice(0, 80),
         title: String(row?.title || "").trim().slice(0, 100),
         description: String(row?.description || "").trim().slice(0, 500),
+        ...(typeof row?.cover === "string" && row.cover.length <= 12000 && /^data:image\/(?:webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(row.cover) ? { cover: row.cover } : {}),
         trackIds: Array.from(new Set((Array.isArray(row?.trackIds) ? row.trackIds : []).map(String).filter(Boolean))).slice(0, 200),
         createdAtLocal: String(row?.createdAtLocal || new Date().toISOString()),
         updatedAtLocal: new Date().toISOString()
