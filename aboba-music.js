@@ -217,6 +217,18 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
  .editor .p-note{line-height:1.55}.editor .danger{background:#ffb1b8;color:#40131d}
  .editor .danger:hover{background:#ffc9cf}.editor form button[disabled]{opacity:.5}
  @media(max-width:390px){.editor .p-icon{display:none}}
+ .artform{display:flex;align-items:center;gap:14px;background:#111916;border:1px dashed #405e50;padding:12px;border-radius:14px}
+ .artform .preview{width:85px;height:85px;flex:none;display:grid;place-items:center;background:linear-gradient(135deg,#367858,#244139);color:#aff7d2;border-radius:10px}
+ .preview svg{width:32px;height:32px}
+ .plist-thumb,.custom-art{width:100%;height:100%;object-fit:cover;border-radius:inherit;min-width:0;min-height:0}
+ .custom-art{grid-column:1/-1;grid-row:1/-1}
+ .artform .choose{background:#264538;color:#abffcf;padding:7px 9px;font-size:13px;font-weight:650}
+ .artform .erase,.artform .bad{color:#ffbabb;font-size:12px}
+ .artform small{white-space:normal;margin-top:6px}
+ .inline-art .preview{width:62px;height:62px}.inline-art .artform{padding:9px}
+ .picker:has(.inline-art:not([hidden])){max-height:91dvh}
+ .picker .results:empty{display:none}
+ @media(max-width:390px){.artform{gap:9px;padding:8px}.artform .preview{width:68px;height:68px}.artform .choose{font-size:12px}}
  </style>
  <audio crossorigin="anonymous" preload="auto"></audio>
  <div class="studio" hidden>
@@ -635,8 +647,55 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   }
   return true
  }
+ const safeCover=p=>typeof p?.cover==='string'&&p.cover.length<=12000&&/^data:image\/(?:webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(p.cover)?p.cover:''
+ const thumb=p=>safeCover(p)?'<img alt="" class="plist-thumb" src="'+safeCover(p)+'">':svg('note')
+ const artForm='<div class="artform"><div class="preview"></div><div><button type="button" class="choose">Выбрать обложку</button><button type="button" class="erase" hidden>Убрать</button><small>JPG, PNG или WebP · до 12 МБ</small><small class="bad" role="status"></small></div><input hidden type="file" accept="image/png,image/jpeg,image/webp" aria-label="Файл обложки"></div>'
+ async function thumbnail(file){
+  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>12*1024*1024)throw Error()
+  const src=URL.createObjectURL(file)
+  try{
+   const img=new Image()
+   img.src=src;await img.decode()
+   const w=img.naturalWidth,h=img.naturalHeight,edge=Math.min(w,h)
+   if(!edge||w*h>60000000)throw Error()
+   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{alpha:false})
+   for(const size of [320,256,192,144,96]){
+    canvas.width=canvas.height=Math.min(size,edge)
+    ctx.fillStyle='#192620';ctx.fillRect(0,0,canvas.width,canvas.height)
+    ctx.imageSmoothingQuality='high'
+    ctx.drawImage(img,(w-edge)/2,(h-edge)/2,edge,edge,0,0,canvas.width,canvas.height)
+    for(const quality of [.84,.65,.46]){
+     let data=canvas.toDataURL('image/webp',quality)
+     if(!data.startsWith('data:image/webp'))data=canvas.toDataURL('image/jpeg',quality)
+     if(safeCover({cover:data}))return data
+    }
+   }
+   throw Error()
+  }finally{URL.revokeObjectURL(src)}
+ }
+ function attachArt(box,state,onChange){
+  const button=box.querySelector('.choose'),erase=box.querySelector('.erase'),input=box.querySelector('input'),error=box.querySelector('.bad')
+  const sync=()=>{
+   box.querySelector('.preview').innerHTML=thumb(state)
+   erase.hidden=!state.cover
+   button.textContent=state.busy?'Подготовка…':state.cover?'Заменить обложку':'Выбрать обложку'
+   button.disabled=erase.disabled=!!state.busy
+   onChange()
+  }
+  button.onclick=()=>input.click()
+  erase.onclick=()=>{state.cover='';error.textContent='';sync()}
+  input.onchange=async()=>{
+   const file=input.files[0];input.value=''
+   if(!file)return
+   error.textContent='';state.busy=true;sync()
+   try{state.cover=await thumbnail(file)}
+   catch{error.textContent='Не удалось открыть файл. Выбери JPG, PNG или WebP до 12 МБ.'}
+   finally{state.busy=false;if(box.isConnected)sync()}
+  }
+  sync()
+ }
  function libraryButtons(all,saved){
-  qs('.library').innerHTML=all.map((p,i)=>'<button data-c="pick" data-key="'+i+'" aria-pressed="'+(saved&&p.id===selection)+'"><b>'+svg('note')+'</b><span>'+h(p.title)+'<small>'+p.trackIds.length+' треков</small></span></button>').join('')||'<button data-c="new">'+svg('add')+'Новый плейлист</button>'
+  qs('.library').innerHTML=all.map((p,i)=>'<button data-c="pick" data-key="'+i+'" aria-pressed="'+(saved&&p.id===selection)+'"><b>'+thumb(p)+'</b><span>'+h(p.title)+'<small>'+p.trackIds.length+' треков</small></span></button>').join('')||'<button data-c="new">'+svg('add')+'Новый плейлист</button>'
  }
  window.addEventListener('aboba:add-track',ev=>{
   const e=lookup(String(ev.detail?.id||''))
@@ -662,7 +721,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
    '<input class="field find" type="search" aria-label="Найти плейлист" placeholder="Найти плейлист" autocomplete="off">'+
    '<button class="add-new" data-do="create">'+svg('add')+'Новый плейлист</button>'+
    '<div class="newname" hidden><input class="field" placeholder="Название плейлиста" maxlength="100" aria-label="Название плейлиста"><button data-do="cancelnew" aria-label="Отменить создание">'+svg('close')+'</button></div>'+
-   '<div class="results"></div><div class="p-msg" role="status"></div><div class="p-note">Видно в подборках профиля · До 200 треков</div>'+
+   '<div class="inline-art" hidden></div><div class="results"></div><div class="p-msg" role="status"></div><div class="p-note">Видно в подборках профиля · До 200 треков</div>'+
    '<footer><button data-do="close">Отмена</button><button class="primary" data-do="done" disabled>Готово</button></footer>')
   if(permitted){
    popup('.find').oninput=renderChoices
@@ -675,7 +734,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   if(!activePick||!popup('.results'))return
   const count=activePick.chosen.size+Number(!!activePick.newName)
   const done=popup('[data-do=done]')
-  done.disabled=!count||saving||(!popup('.newname').hidden&&!activePick.newName)
+  done.disabled=!!activePick.busy||!count||saving||(!popup('.newname').hidden&&!activePick.newName)
   done.textContent=saving?'Сохранение…':count?'Готово · '+count:'Готово'
  }
  function renderChoices(){
@@ -689,7 +748,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
    const full=n+add>200
    const state=!add?'Уже добавлено':full?'Не хватает места':n+' / 200'
    if(!add||full)activePick.chosen.delete(p.id)
-   return '<label><span class="p-icon">'+svg('note')+'</span><span class="p-meta"><strong>'+h(p.title)+'</strong><small>'+state+'</small></span><input type="checkbox" value="'+h(p.id)+'" '+(!add||activePick.chosen.has(p.id)?'checked ':'')+(!add||full?'disabled':'')+'></label>'
+   return '<label><span class="p-icon">'+thumb(p)+'</span><span class="p-meta"><strong>'+h(p.title)+'</strong><small>'+state+'</small></span><input type="checkbox" value="'+h(p.id)+'" '+(!add||activePick.chosen.has(p.id)?'checked ':'')+(!add||full?'disabled':'')+'></label>'
   }).join('')||'<small>'+(term?'Совпадений нет':'Создай свой первый плейлист')+'</small>'
   popup('[data-do=create]').disabled=all.length>=40
   updateChoice()
@@ -712,6 +771,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   if(destinations.length!==chosen.size)return message('Список плейлистов изменился. Открой окно заново.')
   if(newName){
    const p={id:'music_'+crypto.randomUUID(),title:newName,description:'',trackIds:[]}
+   if(activePick.cover)p.cover=activePick.cover
    lists.push(p);destinations.push(p)
   }
   if(!destinations.length)return
@@ -760,8 +820,8 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
    case 'close':picker.close();break
    case 'login':picker.close();bridge.requestLogin();break
    case 'done':void commitPick();break
-   case 'create':popup('.add-new').hidden=true;popup('.newname').hidden=false;popup('.newname input').focus();updateChoice();break
-   case 'cancelnew':activePick.newName='';popup('.newname input').value='';popup('.newname').hidden=true;popup('.add-new').hidden=false;updateChoice();break
+   case 'create':popup('.add-new').hidden=true;popup('.newname').hidden=false;popup('.inline-art').hidden=false;popup('.inline-art').innerHTML=artForm;attachArt(popup('.inline-art .artform'),activePick,updateChoice);popup('.newname input').focus();updateChoice();break
+   case 'cancelnew':activePick={...activePick,newName:'',cover:'',busy:false};popup('.inline-art').replaceChildren();popup('.inline-art').hidden=true;popup('.newname input').value='';popup('.newname').hidden=true;popup('.add-new').hidden=false;updateChoice();break
   }
  }
 
@@ -855,7 +915,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
     (browse?'<input type="search" class="field" placeholder="Трек, аниме или исполнитель" aria-label="Поиск музыки" value="'+h(search)+'">':'')+
     (q?'':'<button class="primary" data-c="all">'+svg('play')+'Слушать</button>')+
     (browse?['','OP','ED'].map((k,i)=>'<button class="kind" data-c="kind" data-kind="'+k+'" aria-pressed="'+(kind===k)+'">'+['Все','OP','ED'][i]+'</button>').join('')+'<button data-c="filters">Фильтры</button>':'')+
-    (saved?'<button data-c="new">Новый</button>'+(choices?'<button data-c="rename">Переименовать</button><button data-c="delete">Удалить</button>':''):'<button data-c="save">В плейлист</button>')
+    (saved?'<button data-c="new">Новый</button>'+(choices?'<button data-c="rename">Название и обложка</button><button data-c="delete">Удалить</button>':''):'<button data-c="save">В плейлист</button>')
   qs('.hint').textContent=browse?(filterMode?'Применены фильтры из каталога.':''):q?'Изменения очереди не меняют сохранённый плейлист.':'Плейлисты видны в подборках профиля. До 200 треков в каждом.'
   drawFilters()
   if(browse){
@@ -910,6 +970,11 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   pagination(shown.length)
  }
  function album(shown){
+  const custom=view==='saved'?safeCover(selected()):''
+  if(custom){
+   if(albumKey!==custom)qs('.album').innerHTML='<img class="custom-art" alt="Обложка плейлиста" src="'+custom+'">'
+   albumKey=custom;return
+  }
   const covers=shown.slice(0,4)
   const id=covers.map(key).join(',')
   if(id!==albumKey||!qs('.album').children.length){
@@ -1003,21 +1068,22 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   if(write&&action!=='new'&&!list)return
   const [heading,label,description]={
    new:['Новый плейлист','Создать','Плейлист появится в подборках профиля. Можно добавить до 200 треков.'],
-   rename:['Переименовать плейлист','Сохранить','Название изменится и в подборках профиля.'],
+   rename:['Изменить плейлист','Сохранить','Название и обложка видны в подборках профиля.'],
    delete:['Удалить плейлист?','Удалить','«'+(list?.title||'')+'» исчезнет из подборок профиля. Восстановить плейлист будет нельзя.'],
    remove:['Убрать трек?','Убрать','«'+title(e)+'» будет удалён из плейлиста «'+(list?.title||'')+'».'],
    clear:['Очистить историю?','Очистить','История прослушиваний и сегодняшние миксы исчезнут из этого браузера. Избранное останется.']
   }[action]
   editor.innerHTML='<header><span id="ed-heading">'+heading+'</span><button data-dismiss aria-label="Закрыть">'+svg('close')+'</button></header>'+
-   '<form><div class="ed-body"><div class="p-icon">'+svg(text?'note':'list')+'</div><div class="ed-fields">'+
+   '<form><div class="ed-body">'+(text?'':'<div class="p-icon">'+svg('list')+'</div>')+'<div class="ed-fields">'+
    (text?'<label for="ed-name">Название плейлиста</label><input id="ed-name" class="field" placeholder="Например, В дорогу" autocomplete="off" maxlength="100" required>':'')+
-   '<p class="p-note">'+h(description)+'</p></div></div><div class="p-msg" role="alert"></div>'+
+   '<p class="p-note">'+h(description)+'</p></div></div>'+(text?artForm:'')+'<div class="p-msg" role="alert"></div>'+
    '<footer><button type="button" data-dismiss>Отмена</button><button type="submit" class="'+(text?'primary':'danger')+'">'+label+'</button></footer></form>'
-  const input=ed('input'),submit=ed('[type=submit]')
+  const image={cover:action==='rename'?safeCover(list):''}
+  const input=ed('#ed-name'),submit=ed('[type=submit]')
   if(text){
    input.value=action==='rename'?list.title:''
-   input.oninput=()=>{submit.disabled=!input.value.trim()||action==='rename'&&input.value.trim()===list.title;ed('.p-msg').textContent=''}
-   input.oninput()
+   input.oninput=()=>{submit.disabled=image.busy||!input.value.trim()||action==='rename'&&input.value.trim()===list.title&&image.cover===safeCover(list);ed('.p-msg').textContent=''}
+   attachArt(ed('.artform'),image,input.oninput)
   }
   editor.showModal()
   if(input){input.focus({preventScroll:true});input.select()}else ed('footer [data-dismiss]').focus()
@@ -1044,6 +1110,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
    else if(action==='delete')lists.splice(lists.indexOf(p),1)
    else if(action==='rename')p.title=input.value.trim()
    else if(action==='remove')p.trackIds=p.trackIds.filter(x=>String(x)!==key(e))
+   if(text){if(image.cover)p.cover=image.cover;else delete p.cover}
    try{
     saving=true
     for(const node of editor.querySelectorAll('input,button'))node.disabled=true
@@ -1053,7 +1120,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
     editor.close()
     selection=action==='delete'?lists[0]?.id||'':p.id
     if(view==='saved'){if(action!=='remove')page=0;draw()}else libraryButtons(rows(),false)
-    toast(({new:'Плейлист создан',rename:'Название сохранено',remove:'Трек убран',delete:'Плейлист удалён'})[action])
+    toast(({new:'Плейлист создан',rename:'Плейлист обновлён',remove:'Трек убран',delete:'Плейлист удалён'})[action])
    }catch{msg('Не удалось сохранить. Проверь соединение и попробуй снова.')}
    finally{
     saving=false;submit.textContent=label
