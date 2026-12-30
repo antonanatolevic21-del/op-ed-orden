@@ -297,7 +297,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   titlesLoading=true
   const source=loadSongTitles?loadSongTitles():fetch(new URL('./song-titles.json?v=1',import.meta.url)).then(r=>r.json())
   source.then(data=>{
-   titles=data;searchCache=new WeakMap();index=[]
+   titles=data;searchCache=new WeakMap();if(sourceList)buildIndex()
    if(!panel.hidden)fill()
    if(current()){paint();media()}
    if(card)decorate()
@@ -536,10 +536,15 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   return result
  }
  let searchCache=new WeakMap()
+ const exactKeys=new Map()
  function exactName(name,q){
   if(!name)return false
-  if(compact(normalize(name))===q)return true
-  return compact(reading(name)).split('|').includes(q)
+  let keys=exactKeys.get(name)
+  if(!keys){
+   keys=[compact(normalize(name)),...compact(reading(name)).split('|')]
+   exactKeys.set(name,keys)
+  }
+  return keys.includes(q)
  }
  function exactFirst(list,test){
   const first=[],rest=[]
@@ -564,32 +569,46 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  const ruKeys="ёйцукенгшщзхъфывапролджэячсмитьбю"
  function remapKeys(value,from,to){
   return value.replace(/./gu,c=>{
+   if(from===enKeys&&c===':')return 'Ж'
+   if(from===enKeys&&c==='"')return 'Э'
    const lower=c.toLowerCase(),i=from.indexOf(lower)
    if(i<0)return c
    return c===lower?to[i]:to[i].toUpperCase()
   })
  }
+ function includesWords(text,words){
+  for(const w of words)if(!text.includes(w))return false
+  return true
+ }
  function correctedQuery(value,artistsOnly){
   const field=qs('.tools input[type=search]')
-  if(!field||field.value!==value||field.dataset.composing||value.length>180||compact(normalize(value)).length<3)return value
-  const matches=query=>{
-   const norm=normalize(query)
-   if(!norm)return false
+  if(!field||field.value!==value||field.dataset.composing||value.length>180)return value
+  const norm=normalize(value),term=compact(norm)
+  if(term.length<3)return value
+  const cyr=/[а-яё]/i.test(value),lat=/[a-z]/i.test(value)
+  // A stray layout key inside a word must not be interpreted as a separate search term.
+  const keyAfterRu=/[а-яё][\[\];',.:\x22]/i.test(value)
+  const splitWord=keyAfterRu||/[а-яё][a-z]|[a-z][а-яё]/i.test(value)
+  const has=(query,phrase=false)=>{
+   const q=normalize(query)
+   if(!q)return false
    if(artistsOnly){
-    const part=compact(norm)
+    const part=compact(q)
     return artistOrder.some(a=>a.query.includes(part))
    }
-   const words=norm.split(' ')
-   return base.some((e,i)=>{
-    const text=index[i]??(index[i]=indexed(e))
-    return words.every(w=>text.includes(w))
-   })
+   if(phrase)return index.some(text=>text.includes(q))
+   const words=q.split(' ')
+   return index.some(text=>includesWords(text,words))
   }
-  if(matches(value))return value
+  if(!splitWord&&has(value))return value
   const options=[]
-  if(/[а-яё]/i.test(value))options.push(remapKeys(value,ruKeys,enKeys))
-  if(/[a-z]/i.test(value))options.push(remapKeys(value,enKeys,ruKeys))
-  const found=options.filter(matches)
+  if(lat||keyAfterRu)options.push(remapKeys(value,enKeys,ruKeys))
+  if(cyr&&!keyAfterRu)options.push(remapKeys(value,ruKeys,enKeys))
+  let found=splitWord?options.filter(q=>has(q,true)):[]
+  if(!found.length){
+   if(splitWord&&has(value))return value
+   found=options.filter(q=>has(q))
+  }
   if(found.length!==1)return value
   const start=field.selectionStart,end=field.selectionEnd,direction=field.selectionDirection
   field.value=found[0]
@@ -608,16 +627,25 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  function prepare(){
   const list=available()
   if(sourceList===list)return
-  sourceList=list;base=playable(list);index=new Array(base.length)
+  sourceList=list;base=playable(list);buildIndex()
+ }
+ function buildIndex(){
+  // Keep the first keystroke independent of the slower phonetic index.
   const id=++version
+  index=base.map(e=>searchCache.get(e)??[e.title,song(e),e.sameSongTitle,credit(e),...(e.performers||[]),...(e.alternativeTitles||[]),e.type,e.year].join(' ').toLowerCase().replace(/ё/g,'е'))
   let i=0
   function batch(){
    if(id!==version||panel.hidden)return
    const until=performance.now()+4
    while(i<base.length&&performance.now()<until){index[i]=indexed(base[i]);i++}
-   if(i<base.length)setTimeout(batch,15)
+   if(i<base.length)yieldBatch()
+   else if(view==='catalog'&&search&&!timer)fill()
   }
-  setTimeout(batch,20)
+  function yieldBatch(){
+   if(globalThis.scheduler?.yield)globalThis.scheduler.yield().then(batch)
+   else setTimeout(batch,0)
+  }
+  yieldBatch()
  }
  // Favorites and optional listening history stay in this browser.
  const artistId=name=>String(name||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase()
@@ -943,7 +971,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   if(view==='artists'){
    tools.innerHTML=filter+select('following','В избранном',savedOnly)+select('alphabet','А — Я',artistSort==='name')
    hint.textContent='Совместные треки есть у каждого исполнителя.'
-   qs('.field').oninput=e=>{artistQuery=e.target.value;page=0;clearTimeout(timer);timer=setTimeout(()=>{timer=0;fill()},100)}
+   qs('.field').oninput=e=>{artistQuery=e.target.value;page=0;clearTimeout(timer);timer=setTimeout(()=>{timer=0;fill()},35)}
   }else if(view==='artist'){
    tools.innerHTML='<button data-c="artists">← Исполнители</button>'+actions+heart('follow',artist,lib.artists.has(artist),true)+['','OP','ED'].map(t=>'<button data-c="type" data-value="'+t+'" aria-pressed="'+(artistType===t)+'">'+(t||'Все')+'</button>').join('')
    hint.textContent=''
@@ -1324,7 +1352,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    prepare()
    qs('.field').oninput=e=>{
     search=e.target.value;page=0;clearTimeout(timer)
-    timer=setTimeout(()=>{timer=0;fill()},120)
+    timer=setTimeout(()=>{timer=0;fill()},35)
    }
   }
   fill()
@@ -1350,8 +1378,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
     if(tests.length&&!tests.every(test=>test(e)))return false
     if(kind&&kind!==e.type)return false
     if(!words.length)return true
-    const text=index[i]??(index[i]=indexed(e))
-    return words.every(w=>text.includes(w))
+    return includesWords(index[i],words)
    })
    const term=words.join('')
    if(term.length>=3&&!filters.sort&&shown.length>1){
