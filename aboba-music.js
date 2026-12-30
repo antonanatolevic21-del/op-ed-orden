@@ -206,6 +206,17 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
  .dock [data-c=saveone]{border:1.5px solid currentColor;border-radius:50%;min-width:26px;width:26px;min-height:26px;height:26px;padding:3px;color:var(--green)}
  @media(max-width:720px){.dock{grid-template-columns:34px minmax(0,1fr) auto auto auto auto}.dock [data-c=saveone]{display:inline-flex;margin:0 3px}}
  @media(max-width:350px){.dock{grid-template-columns:minmax(0,1fr) auto auto auto auto}.dock .cover{display:none}}
+ .editor form{display:grid;gap:14px}.editor .ed-body{display:flex;align-items:flex-start;gap:12px}
+ .editor .ed-fields{min-width:0;flex:1;overflow-wrap:anywhere}
+ .editor .p-icon{width:50px;height:50px;border-radius:12px;background:linear-gradient(145deg,#347954,#1c3e33);color:#abfcd5}
+ .editor .p-icon svg{width:25px;height:25px}
+ .editor label{display:block;color:#ccded4;padding:0 0 7px;font-size:12px;cursor:default}
+ .editor label:hover{background:none}.editor .field{background:#0d1411;border:1px solid #456357}
+ .editor .field:focus{outline:2px solid var(--green)}
+ .editor input+.p-note{margin-top:10px}
+ .editor .p-note{line-height:1.55}.editor .danger{background:#ffb1b8;color:#40131d}
+ .editor .danger:hover{background:#ffc9cf}.editor form button[disabled]{opacity:.5}
+ @media(max-width:390px){.editor .p-icon{display:none}}
  </style>
  <audio crossorigin="anonymous" preload="auto"></audio>
  <div class="studio" hidden>
@@ -221,7 +232,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
  <div class="space" hidden style="height:112px"></div>
  <section class="dock" aria-label="Плеер" hidden></section>
  <dialog class="picker" aria-label="Добавить в плейлист"></dialog>
- <div class="toast" role="status" hidden></div>`
+ <dialog class="editor picker" aria-labelledby="ed-heading"></dialog><div class="toast" role="status" hidden></div>`
  const audio=qs('audio'),panel=qs('.studio'),dock=qs('.dock'),items=qs('.items')
  const aac=!audio.canPlayType('audio/webm; codecs="opus"')||/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
  const file=e=>/^https:\/\/na[ew]dist\.animemusicquiz\.com\/([\w.-]+\.webm)(?:[?#]|$)/i.exec(e?.link||'')?.[1]
@@ -619,11 +630,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
    case 'tracking':
     lib.enabled=!lib.enabled;baseline=secondsPlayed();persist();stats()
     status(localOK?(lib.enabled?'История включена на этом устройстве':'Новые прослушивания не сохраняются'):'Не удалось сохранить настройку');break
-   case 'clear':
-    if(confirm('Удалить историю и сегодняшние миксы из этого браузера? Избранное останется.')){
-     lib.events=[];baseline=secondsPlayed();if(lib.daily){for(const k of ['daily','discover','repeat'])lib.daily[k]={ids:[],info:'История очищена. Новый микс появится завтра.'}}persist();makeMix();draw()
-     if(localOK)status('История очищена')
-    }break
+   case 'clear':edit('clear');break
    default:return false
   }
   return true
@@ -973,38 +980,86 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   if(queue.some(x=>key(x)===key(e))){status('Уже в очереди');return}
   queue.push(e);original.push(e);warmNext();status('Добавлено в очередь')
  }
- async function edit(action,e){
+ const editor=qs('.editor')
+ const ed=s=>editor.querySelector(s)
+ editor.addEventListener('keydown',e=>e.stopPropagation())
+ editor.oncancel=e=>{if(saving)e.preventDefault()}
+ editor.onclick=e=>{
+  e.stopPropagation()
   if(saving)return
-  const user=bridge.snapshot().currentUser
-  if(!user?.authenticated){status('Для сохранения войди в аккаунт Абобы.');return}
-  const profile=bridge.profileData()
-  if(!profile||profile.authUid&&profile.authUid!==user.uid){status('Дождись загрузки профиля и попробуй снова.');return}
-  let lists=structuredClone(rows()),p=lists.find(x=>x.id===selection)
-  if(action==='new'){
-   if(lists.length>=40){status('В профиле уже 40 подборок');return}
-   const name=prompt('Название плейлиста')?.trim()
-   if(!name)return
-   p={id:'music_'+crypto.randomUUID(),title:name.slice(0,100),description:'',trackIds:[]};lists.push(p)
+  const r=editor.getBoundingClientRect()
+  if(e.target.closest('[data-dismiss]')||e.target===editor&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))editor.close()
+ }
+ function edit(action,e){
+  if(saving||editor.open||picker.open)return
+  const uid=bridge.snapshot().currentUser?.uid
+  const list=selected(),id=list?.id,write=action!=='clear'
+  const text=action==='new'||action==='rename'
+  if(write&&!bridge.snapshot().currentUser?.authenticated){
+   editor.innerHTML='<header><span id="ed-heading">Плейлисты</span><button data-dismiss aria-label="Закрыть">'+svg('close')+'</button></header><p>Чтобы сохранять плейлисты, войди в аккаунт Абобы.</p><footer><button data-dismiss>Отмена</button><button class="primary" data-login>Войти</button></footer>'
+   ed('[data-login]').onclick=()=>{editor.close();bridge.requestLogin()}
+   editor.showModal();return
   }
-  if(!p)return
-  if(action==='delete'){
-   if(!confirm('Удалить подборку «'+p.title+'» из профиля?'))return
-   lists=lists.filter(x=>x!==p)
+  if(write&&action!=='new'&&!list)return
+  const [heading,label,description]={
+   new:['Новый плейлист','Создать','Плейлист появится в подборках профиля. Можно добавить до 200 треков.'],
+   rename:['Переименовать плейлист','Сохранить','Название изменится и в подборках профиля.'],
+   delete:['Удалить плейлист?','Удалить','«'+(list?.title||'')+'» исчезнет из подборок профиля. Восстановить плейлист будет нельзя.'],
+   remove:['Убрать трек?','Убрать','«'+title(e)+'» будет удалён из плейлиста «'+(list?.title||'')+'».'],
+   clear:['Очистить историю?','Очистить','История прослушиваний и сегодняшние миксы исчезнут из этого браузера. Избранное останется.']
+  }[action]
+  editor.innerHTML='<header><span id="ed-heading">'+heading+'</span><button data-dismiss aria-label="Закрыть">'+svg('close')+'</button></header>'+
+   '<form><div class="ed-body"><div class="p-icon">'+svg(text?'note':'list')+'</div><div class="ed-fields">'+
+   (text?'<label for="ed-name">Название плейлиста</label><input id="ed-name" class="field" placeholder="Например, В дорогу" autocomplete="off" maxlength="100" required>':'')+
+   '<p class="p-note">'+h(description)+'</p></div></div><div class="p-msg" role="alert"></div>'+
+   '<footer><button type="button" data-dismiss>Отмена</button><button type="submit" class="'+(text?'primary':'danger')+'">'+label+'</button></footer></form>'
+  const input=ed('input'),submit=ed('[type=submit]')
+  if(text){
+   input.value=action==='rename'?list.title:''
+   input.oninput=()=>{submit.disabled=!input.value.trim()||action==='rename'&&input.value.trim()===list.title;ed('.p-msg').textContent=''}
+   input.oninput()
   }
-  if(action==='rename'){
-   const name=prompt('Название плейлиста',p.title)?.trim()
-   if(!name)return
-   p.title=name.slice(0,100)
+  editor.showModal()
+  if(input){input.focus({preventScroll:true});input.select()}else ed('footer [data-dismiss]').focus()
+  ed('form').onsubmit=async ev=>{
+   ev.preventDefault()
+   if(saving||submit.disabled)return
+   if(!write){
+    lib.events=[];baseline=secondsPlayed()
+    if(lib.daily)for(const k of ['daily','discover','repeat'])lib.daily[k]={ids:[],info:'История очищена. Новый микс появится завтра.'}
+    persist();makeMix();draw();editor.close()
+    if(localOK)status('История очищена')
+    return
+   }
+   const msg=t=>ed('.p-msg').textContent=t
+   const user=bridge.snapshot().currentUser,profile=bridge.profileData()
+   if(!user?.authenticated||user.uid!==uid||!profile||profile.authUid&&profile.authUid!==uid)return msg('Профиль недоступен. Открой окно заново.')
+   const lists=structuredClone(rows())
+   let p=lists.find(x=>x.id===id)
+   if(action==='new'){
+    if(lists.length>=40)return msg('В профиле уже 40 подборок.')
+    p={id:'music_'+crypto.randomUUID(),title:input.value.trim(),description:'',trackIds:[]}
+    lists.push(p)
+   }else if(!p||p.title!==list.title)return msg('Плейлист изменился. Открой окно заново.')
+   else if(action==='delete')lists.splice(lists.indexOf(p),1)
+   else if(action==='rename')p.title=input.value.trim()
+   else if(action==='remove')p.trackIds=p.trackIds.filter(x=>String(x)!==key(e))
+   try{
+    saving=true
+    for(const node of editor.querySelectorAll('input,button'))node.disabled=true
+    submit.textContent='Сохраняю…'
+    await bridge.saveCollections(lists)
+    if(bridge.snapshot().currentUser?.uid!==uid)return
+    editor.close()
+    selection=action==='delete'?lists[0]?.id||'':p.id
+    if(view==='saved'){if(action!=='remove')page=0;draw()}else libraryButtons(rows(),false)
+    toast(({new:'Плейлист создан',rename:'Название сохранено',remove:'Трек убран',delete:'Плейлист удалён'})[action])
+   }catch{msg('Не удалось сохранить. Проверь соединение и попробуй снова.')}
+   finally{
+    saving=false;submit.textContent=label
+    for(const node of editor.querySelectorAll('input,button'))node.disabled=false
+   }
   }
-  if(action==='remove'){
-   if(!confirm('Убрать трек из подборки «'+p.title+'»?'))return
-   p.trackIds=p.trackIds.filter(id=>String(id)!==key(e))
-  }
-  try{
-   saving=true;status('Сохраняю…')
-   await bridge.saveCollections(lists)
-   selection=p.id;page=0;draw();status('Сохранено в подборках профиля')
-  }catch{status('Не получилось сохранить. Проверь соединение и аккаунт.')}finally{saving=false}
  }
  function change(i,action){
   const keep=current(),e=queue[i]
@@ -1031,7 +1086,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   if(a==='kind'){kind=b.dataset.kind;page=0;draw();return}
   if(a==='filters'){filtersOpen=!filtersOpen;drawFilters();return}
   if(a==='resetFilters'){filters=defaults();filterMode=false;kind='';search='';page=0;status('');draw();return}
-  if(a==='new'&&view!=='saved')open('saved')
+
   if(['catalog','queue','saved'].includes(a))return open(a)
   if(['new','rename','delete'].includes(a)||a==='remove'&&view==='saved')return void edit(a,e)
   if(['up','down','remove'].includes(a))return change(i,a)
@@ -1095,6 +1150,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
  window.addEventListener('oped:app-data-updated',()=>{
   const uid=bridge.snapshot().currentUser?.uid
   if(account&&account!==uid){stop();close();selection='';if(picker.open)picker.close()}
+  if(editor.open&&uid!==account)editor.close()
   if(picker.open&&activePick?.uid!==uid)picker.close()
   account=uid
   const nextOwner=identity()
