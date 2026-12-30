@@ -68,7 +68,7 @@ export function setupControls(frame, video, listen, signal, notify, context={}) 
     clearTimeout(hideTimer);
     frame.classList.remove('abp-idle');
     if (!bar.hidden && !scrubbing) {
-      hideTimer = setTimeout(() => {if(!frame.querySelector('.abp-bar :is(button,input):hover,.abp-tools :hover'))frame.classList.add('abp-idle')}, matchMedia('(hover:hover)').matches?250:1800);
+      hideTimer = setTimeout(() => {if(!frame.querySelector('.abp-volume-range:active,.abp-bar :is(button,input):hover,.abp-tools :hover'))frame.classList.add('abp-idle')}, matchMedia('(hover:hover)').matches?250:1800);
     }
   }
   signal.addEventListener('abort', () => clearTimeout(hideTimer), { once: true });
@@ -282,6 +282,15 @@ export function setupControls(frame, video, listen, signal, notify, context={}) 
   });
   listen(play, 'click', toggle);
   listen(mute, 'click', toggleMute);
+  for (const control of [mute, volume]) {
+    listen(control, 'wheel', e => {
+      if (e.ctrlKey || e.metaKey || !e.deltaY) return;
+      e.preventDefault();
+      reveal();
+      const level = video.muted ? 0 : video.volume;
+      setVolume((Math.round(level * 100) - Math.sign(e.deltaY) * 5) / 100);
+    });
+  }
   listen(volume, 'input', () => setVolume(Number(volume.value)));
   listen(seek, 'pointerdown', () => { scrubbing = true; });
   listen(seek, 'input', () => { if (duration()) video.currentTime = Number(seek.value); timeline(); });
