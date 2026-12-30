@@ -1,3 +1,4 @@
+import {stageNames} from './music-readings.js?v=1'
 // One persistent HTMLAudioElement. Only the site's verified uploads are served.
 export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,loadSongTitles,artistAlbums,releaseAlbums,normalizeImage}){
  scores??={avg:e=>{const values=Object.values(e.scores||{}).filter(Number.isFinite);return values.length?values.reduce((a,b)=>a+b,0)/values.length:null},mine:e=>window.OC_APP_BRIDGE.userScore(e.id),compare:(x,op,y)=>Number.isFinite(x)&&({'>':x>y,'<':x<y,'>=':x>=y,'<=':x<=y,'=':Math.abs(x-y)<.05})[op],allowed:(e,c,m,t)=>!(c&&e.isChinese||m&&e.isMovie||t&&e.isShortened)}
@@ -366,7 +367,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  function cancelResume(){clearTimeout(resumeTimer);resumeTimer=0}
  function reloadAt(position){
   if(!current())return
-  cancelResume();serial++;failed=0
+  cancelResume();serial++
   audio.src=activeBlob||url(current())
   // Setting the default playback position before metadata arrives preserves the user gesture.
   if(position>0)audio.currentTime=position
@@ -376,9 +377,9 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   if(!current()||!audio.paused)return
   cancelResume()
   const at=audio.currentTime,n=serial
-  if(audio.error){reloadAt(at);return}
+  if(audio.error){retried=false;reloadAt(at||lastPosition);return}
   play()
-  if(audio.ended||at<=0)return
+  if(audio.ended)return
   const stuck=()=>n===serial&&!audio.paused&&!audio.ended&&Math.abs(audio.currentTime-at)<.04
   resumeTimer=setTimeout(()=>{
    if(!stuck())return
@@ -429,8 +430,54 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
     if(ahead===job)job.blob=blob
    }).catch(()=>{if(ahead===job)ahead=null}).finally(()=>clearTimeout(timeout))
  }
- function start(i){
+ let queueSession='',lastPosition=0,positionStamp=0,retried=false
+ const queueKey=()=>storageKey()+':queue'
+ function keepQueue(){
+  if(!queue.length||!current())return
+  try{
+   queueSession=crypto.randomUUID()
+   localStorage.setItem(queueKey(),JSON.stringify({session:queueSession,ids:queue.map(key),order:mixed?original.map(key):null,pos,mode}))
+   keepPosition(true)
+  }catch{queueSession=''}
+ }
+ function keepPosition(force=false){
+  if(!queueSession||!current()||!force&&Date.now()-positionStamp<5000)return
+  positionStamp=Date.now()
+  try{localStorage.setItem(queueKey()+':time',JSON.stringify({session:queueSession,at:lastPosition}))}catch{}
+ }
+ function savedQueue(){
+  try{
+   const data=JSON.parse(localStorage.getItem(queueKey()))
+   if(!Array.isArray(data?.ids)||!data.ids.length||!data.ids[data.pos])return null
+   const stamp=JSON.parse(localStorage.getItem(queueKey()+':time'))
+   return {...data,at:stamp?.session===data.session&&Number.isFinite(stamp.at)?Math.max(0,stamp.at):0}
+  }catch{return null}
+ }
+ function restoreQueue(){
+  const data=savedQueue()
+  if(!data||current())return
+  const tracks=playable(data.ids.map(id=>lookup(id)))
+  if(!tracks.length){toast('Очередь пока недоступна. Дождись загрузки каталога.');return}
+  const i=tracks.findIndex(e=>key(e)===data.ids[data.pos])
+  mode=[0,1,2].includes(data.mode)?data.mode:0
+  queue=tracks;original=Array.isArray(data.order)?playable(data.order.map(id=>lookup(id))):queue.slice()
+  mixed=!!data.order;failed=0
+  start(Math.max(0,i),i<0?0:data.at)
+  draw()
+ }
+ function forgetQueue(){
+  try{
+   if(queueSession&&savedQueue()?.session===queueSession){
+    localStorage.removeItem(queueKey());localStorage.removeItem(queueKey()+':time')
+   }
+  }catch{}
+  queueSession=''
+ }
+ window.addEventListener('pagehide',()=>keepPosition(true))
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)keepPosition(true)})
+ function start(i,at=0){
   if(!queue[i])return
+  retried=false;lastPosition=at
   cancelResume();loadTitles();playedOnce=false;baseline=0;pos=i;serial++;notice='Загрузка…'
   document.querySelectorAll('video,audio').forEach(x=>{if(!x.paused)x.pause()})
   const source=url(current())
@@ -439,6 +486,8 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   const previous=activeBlob
   activeBlob=ready?URL.createObjectURL(ready):''
   audio.src=activeBlob||source
+  if(at>0)audio.currentTime=at
+  keepQueue();qs('.tools [data-c=restoreQueue]')?.remove()
   if(previous)URL.revokeObjectURL(previous)
   play();media();paint()
   if(!panel.hidden&&view==='queue'&&page!==Math.floor(pos/PAGE)){page=Math.floor(pos/PAGE);fill()}
@@ -449,14 +498,33 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   if(!list.length){status('Нет доступных треков');return}
   queue=list.slice();original=queue.slice();mixed=false;failed=0;start(i)
  }
- function stop(){
+ function stop(preserve=false){
+  if(preserve){keepPosition(true);queueSession=''}else forgetQueue()
   cancelResume();serial++;cancelAhead();audio.pause();audio.removeAttribute('src');audio.load();releaseBlob();queue=[];original=[];pos=-1;notice='';mixed=false;paint()
   if(navigator.mediaSession){navigator.mediaSession.metadata=null;for(const n of ['play','pause','nexttrack','previoustrack','seekto'])try{navigator.mediaSession.setActionHandler(n,null)}catch{}}
  }
- audio.onended=()=>{if(mode===2)start(pos);else if(nextIndex()>=0)start(nextIndex());else{notice='Очередь закончилась';paint()}}
+ audio.onended=()=>{if(mode===2)start(pos);else if(nextIndex()>=0)start(nextIndex());else{forgetQueue();notice='Очередь закончилась';paint()}}
  audio.onerror=()=>{
   if(!current()||!audio.hasAttribute('src'))return
-  if(activeBlob){releaseBlob();audio.src=url(current());play();return}
+  const at=audio.currentTime||lastPosition
+  if(activeBlob){releaseBlob();reloadAt(at);return}
+  if(!navigator.onLine){notice='Нет сети. Нажми ▶ после подключения';paint();return}
+  if(!retried){
+   retried=true
+   const n=serial
+   notice='Проверяем доступность…';paint()
+   fetch(url(current()),{method:'HEAD',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(6000)})
+    .then(r=>r.status).catch(()=>0).then(code=>{
+     if(n!==serial||!current()||!audio.error)return
+     if([404,410,422].includes(code)){unavailable();return}
+     if(!code||code===429||code>=500){notice='Сервис временно недоступен. Нажми ▶ для повтора';paint();return}
+     reloadAt(at)
+    })
+   return
+  }
+  unavailable()
+ }
+ function unavailable(){
   if(++failed<Math.min(5,queue.length)&&nextIndex()>=0){status('Недоступный трек пропущен');start(nextIndex())}
   else{notice='Не удалось загрузить. Нажми ▶ ещё раз';paint()}
  }
@@ -464,8 +532,8 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   failed=0;notice='';paint();media()
   warmNext()
  }
- audio.onpause=()=>{if(audio.paused)cancelResume();if(current())paint()}
- audio.ontimeupdate=()=>{clock();record()};audio.ondurationchange=clock
+ audio.onpause=()=>{if(audio.paused){cancelResume();keepPosition(true)}if(current())paint()}
+ audio.ontimeupdate=()=>{if(current()&&!audio.error&&audio.readyState>=1){lastPosition=audio.currentTime;keepPosition()}clock();record()};audio.ondurationchange=clock
  // Only signal once per audible playback, including muted videos that get unmuted later.
  let focusChannel
  try{focusChannel=new BroadcastChannel('aboba:music:focus:v1')}catch{}
@@ -510,17 +578,6 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  const PAGE=20, normalize=value=>String(value ?? '').normalize('NFKC').toLowerCase().replace(/ё/g,'е').replace(/[\p{P}\p{S}\s]+/gu,' ').trim()
  const compact=v=>v.replaceAll(' ','')
  // Common stage names and English readings that aren't predictable from romaji.
- const stageNames=new Map(Object.entries({
-  spyair:'спайэйр спайэр спай эйр спайр спайеир спайейр спай эир',vaundy:'ваунди ваунды вонди',yoasobi:'йоасоби ёасоби',lisa:'лиса лиза',aimer:'эмер эймер амер аймер',asaka:'асака асако',ado:'адо',
-  kenshiyonezu:'кенси ёнэдзу кенши йонезу кенши ёнезу кенси йонедзу',eve:'ив еве',kinggnu:'кинг ну кинг гну',
-  flow:'флоу',honeyworks:'хани воркс ханиворкс',oneokrock:'ван ок рок ван оу кей рок',mrsGreenApple:'миссис грин эпл',
-  creepyNuts:'крипи натс',officialhigedandism:'офишиал хигэ дандисм хигедан',unisonsquaregarden:'юнисон сквер гарден',
-  tkfromlingtositesigure:'тк линг тосите сигуре',lingtositesigure:'линг тосите сигуре',reona:'реона рэона',
-  fripside:'фрипсайд',mythroid:'миф энд роид миф энд ройд',theoralcigarettes:'орал сигаретс',bumpofchicken:'бамп оф чикен',
-  radwimps:'радвимпс рэдвимпс',asianKungFuGeneration:'эйжан кунг фу дженерейшн',manwithamission:'мэн виз э мишн',
-  zutomayo:'зутомайо дзутомаё',yorushika:'ёрушика йорушика йорусика',yui:'юи юй',claris:'кларис',supercell:'суперселл',
-  angela:'анджела ангела',queenbee:'квин би',kanaboon:'кана бун',sawanohiroyukinzk:'савано хироюки',openyoureyes:'оупен ёр айз оупен йор айз'
- }).map(([key,v])=>[key.toLowerCase(),v]))
  const romaji={shi:'ши',chi:'чи',tsu:'цу',sha:'ша',shu:'шу',sho:'шо',cha:'ча',chu:'чу',cho:'чо',sh:'ш',ch:'ч',ts:'ц',ja:'джа',ji:'джи',jo:'джо',ju:'джу',ya:'я',yu:'ю',yo:'ё',ye:'е',ei:'эй',ai:'ай',ou:'о',oo:'о',uu:'у',ph:'ф',th:'т',qu:'кв',a:'а',b:'б',c:'к',d:'д',e:'е',f:'ф',g:'г',h:'х',i:'и',j:'дж',k:'к',l:'л',m:'м',n:'н',o:'о',p:'п',q:'к',r:'р',s:'с',t:'т',u:'у',v:'в',w:'в',x:'кс',y:'и',z:'з'}
  const syllables=new RegExp(Object.keys(romaji).join('|'),'g')
  const readings=new Map()
@@ -580,7 +637,9 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   for(const w of words)if(!text.includes(w))return false
   return true
  }
+ let searchHit=null
  function correctedQuery(value,artistsOnly){
+  searchHit=null
   const field=qs('.tools input[type=search]')
   if(!field||field.value!==value||field.dataset.composing||value.length>180)return value
   const norm=normalize(value),term=compact(norm)
@@ -598,7 +657,10 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    }
    if(phrase)return index.some(text=>text.includes(q))
    const words=q.split(' ')
-   return index.some(text=>includesWords(text,words))
+   const hits=[]
+   for(let i=0;i<index.length;i++)if(includesWords(index[i],words))hits.push(base[i])
+   if(hits.length)searchHit={q,items:hits}
+   return !!hits.length
   }
   if(!splitWord&&has(value))return value
   const options=[]
@@ -658,7 +720,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   let d
   try{d=JSON.parse(localStorage.getItem(storageKey())||'{}')}catch{localOK=false}
   const ids=x=>new Set(Array.isArray(x)?x.filter(v=>typeof v==='string'):[])
-  return {includeNew:d?.includeNew!==false,votes:new Map(Array.isArray(d?.votes)?d.votes.filter(v=>Array.isArray(v)&&typeof v[0]==='string'&&[1,-1].includes(v[1])):[]),daily:d?.daily||null,artists:ids(d?.artists),tracks:ids(d?.tracks),enabled:d?.enabled===true,events:Array.isArray(d?.events)?d.events.filter(v=>typeof v?.id==='string'&&Number.isFinite(v.at)).slice(-500):[]}
+  return {prefsMigrated:d?.prefsMigrated===true,includeNew:d?.includeNew!==false,votes:new Map(Array.isArray(d?.votes)?d.votes.filter(v=>Array.isArray(v)&&typeof v[0]==='string'&&[1,-1].includes(v[1])):[]),daily:d?.daily||null,artists:ids(d?.artists),tracks:ids(d?.tracks),enabled:d?.enabled===true,events:Array.isArray(d?.events)?d.events.filter(v=>typeof v?.id==='string'&&Number.isFinite(v.at)).slice(-500):[]}
  }
  let lib=readLibrary()
  function persist(){
@@ -670,28 +732,61 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  const favoriteKey=()=>storageKey()+':changes'
  let syncing=null,revision=-1,retryTimer=0,retryDelay=3000,lastRead=0,offline=false
  let pending=[]
+ const acknowledged=new Set()
+ let dirty=false,mixWait=0,provisional=false,historySync=false
+ const historyKey=()=>storageKey()+':history-sync'
  function readPending(){
-  let data
-  try{data=JSON.parse(localStorage.getItem(favoriteKey()))}catch{}
-  return Array.isArray(data)?data.filter(c=>Array.isArray(c)&&favoriteGroups.includes(c[0])&&typeof c[1]==='string'&&[true,false,'import'].includes(c[2])):null
+  try{
+   const data=JSON.parse(localStorage.getItem(favoriteKey()))
+   if(!Array.isArray(data))return null
+   return data.filter(c=>Array.isArray(c)&&typeof c[1]==='string'&&c[1]&&c[1].length<=1024&&
+    [...favoriteGroups,'vote','voteImport','setting','settingImport','listen','clearHistory'].includes(c[0]))
+  }catch{return null}
  }
  function savePending(){
-  try{localStorage.setItem(favoriteKey(),JSON.stringify(pending))}catch{localOK=false}
+  try{localStorage.setItem(favoriteKey(),JSON.stringify(pending));dirty=false}
+  catch{dirty=true}
+ }
+ function mergePending(){
+  const disk=readPending()?.filter(c=>!acknowledged.has(c[3]))
+  if(!disk)return
+  if(!dirty){pending=disk;return}
+  const known=new Set(pending.map(c=>c[3]))
+  pending=[...disk.filter(c=>!known.has(c[3])),...pending]
  }
  function applyPending(){
-  for(const [group,id,on] of pending){
-   if(on)lib[group].add(id)
-   else lib[group].delete(id)
+  for(const [kind,id,val] of pending){
+   if(favoriteGroups.includes(kind)){
+    if(val)lib[kind].add(id)
+    else lib[kind].delete(id)
+   }else if(kind==='vote'||kind==='voteImport'){
+    if(val)lib.votes.set(id,val);else lib.votes.delete(id)
+   }else if(kind.startsWith('setting'))lib.includeNew=val
+   else if(kind==='clearHistory')lib.events=[]
+   else if(kind==='listen'&&historySync&&!lib.events.some(e=>e.id===id&&e.at===val))lib.events.push({id,at:val})
   }
+  lib.events=lib.events.slice(-500)
  }
+ const operation=(kind,id,value)=>[kind,id,value,crypto.randomUUID()]
  function initFavorites(){
-  clearTimeout(retryTimer);syncing=null;revision=-1;retryDelay=3000;offline=false;lastRead=0;pending=[]
+  clearTimeout(retryTimer);clearTimeout(mixWait);mixWait=0;provisional=false
+  syncing=null;revision=-1;retryDelay=3000;offline=false;lastRead=0;pending=[];dirty=false;historySync=false
   if(owner==='guest')return
-  pending=readPending()??favoriteGroups.flatMap(group=>[...lib[group]].map(id=>[group,id,'import']))
+  try{historySync=lib.enabled&&localStorage.getItem(historyKey())==='yes'}catch{}
+  acknowledged.clear()
+  const saved=readPending()
+  pending=(saved??favoriteGroups.flatMap(group=>[...lib[group]].map(id=>operation(group,id,'import')))).map(c=>c[3]?c:operation(...c))
+  if(!lib.prefsMigrated){
+   for(const [id,val] of lib.votes)pending.push(operation('voteImport',id,val))
+   if(!lib.includeNew)pending.push(operation('settingImport','includeNew',false))
+  }
+  if(!historySync&&!dirty)pending=pending.filter(c=>c[0]!=='listen')
   applyPending();savePending()
+  if(!dirty&&!lib.prefsMigrated){lib.prefsMigrated=true;persist()}
  }
  function favoritesNote(){
   if(owner==='guest')return 'Гостевое избранное хранится в этом браузере.'
+  if(dirty&&pending.length)return 'Не закрывай вкладку. Изменения пока хранятся только в памяти.'
   if(offline)return 'Нет связи с сервером. Повторим синхронизацию автоматически.'
   if(pending.length||revision<0)return 'Синхронизируем избранное с аккаунтом…'
   return 'Избранное синхронизировано с аккаунтом.'
@@ -702,15 +797,17 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  }
  function changedFavorite(group,id,on){
   if(owner==='guest')return
-  pending=(readPending()??pending).filter(c=>c[0]!==group||c[1]!==id)
-  pending.push([group,id,on,crypto.randomUUID()])
+  mergePending()
+  if(group!=='listen')pending=pending.filter(c=>c[0]!==group||c[1]!==id)
+  pending.push(operation(group,id,on))
   savePending()
   syncFavorites()
  }
  function refreshFavorites(){
   if(current())paint()
   if(panel.hidden)return
-  if(view==='saved'||view==='favorites'||view==='artist'||view==='artists')draw()
+  if(view==='mixes'){makeMix();draw()}
+  else if(view==='saved'||view==='favorites'||view==='artist'||view==='artists')draw()
   else{
    libraryButtons(rows(),false)
    if(!timer)fill()
@@ -725,30 +822,38 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    if(!active())return
    let changed=false
    do{
-    pending=readPending()??pending
-    const sent=pending.slice(0,100)
-    const result=await window.OPED_DB.syncMusicFavorites(account.slice(5),{revision,changes:sent.map(c=>c.slice(0,3))})
+    mergePending()
+    if(!historySync||!lib.enabled)pending=pending.filter(c=>c[0]!=='listen')
+    const sent=pending.slice(0,100),more=pending.length>sent.length,withHistory=historySync&&lib.enabled
+    const result=await window.OPED_DB.syncMusicFavorites(account.slice(5),{protocol:2,history:withHistory,revision,changes:sent,more})
     if(!active())return
-    if(!Number.isSafeInteger(result.revision)||(!result.unchanged&&!favoriteGroups.every(k=>Array.isArray(result[k]))))throw Error('Invalid sync result')
-    const done=new Set(sent.map(c=>JSON.stringify(c)))
-    pending=(readPending()??pending).filter(c=>!done.has(JSON.stringify(c)))
-    if(!result.unchanged){
-     const old=favoriteGroups.map(k=>[...lib[k]])
+    const full=!result.partial&&!result.unchanged
+    if(!Number.isSafeInteger(result.revision)||result.partial&&!more||full&&!favoriteGroups.every(k=>Array.isArray(result[k])))throw Error('Invalid sync result')
+    const done=new Set(sent.map(c=>c[3]))
+    mergePending()
+    pending=pending.filter(c=>!done.has(c[3]))
+    if(full){
+     const old=JSON.stringify([[...lib.tracks],[...lib.artists],[...lib.votes],lib.includeNew,lib.events])
      for(const k of favoriteGroups)lib[k]=new Set(result[k])
+     if(Array.isArray(result.votes))lib.votes=new Map(result.votes)
+     if(typeof result.includeNew==='boolean')lib.includeNew=result.includeNew
+     if(historySync&&withHistory&&Array.isArray(result.events))lib.events=result.events.slice(-500)
      applyPending()
-     changed=changed||favoriteGroups.some((k,i)=>JSON.stringify(old[i])!==JSON.stringify([...lib[k]]))
+     changed=changed||old!==JSON.stringify([[...lib.tracks],[...lib.artists],[...lib.votes],lib.includeNew,lib.events])
      persist()
     }
-    if(sent.length)savePending()
-    revision=result.revision;offline=false;lastRead=Date.now();retryDelay=3000
-   }while(pending.length&&active())
-   if(changed)refreshFavorites()
+    if(sent.length){savePending();if(dirty){for(const id of done)acknowledged.add(id)}else acknowledged.clear()}
+    if(!result.partial)revision=result.revision
+    offline=false;lastRead=Date.now();retryDelay=3000
+    if(withHistory!==(historySync&&lib.enabled))revision=-1
+   }while((pending.length||revision<0)&&active())
+   if(changed||view==='mixes'&&(provisional||mixWait))refreshFavorites()
    syncHint()
   }
   syncing=(navigator.locks?navigator.locks.request(lock,work):work()).catch(()=>{
    if(!active())return
-   if(!offline&&pending.length)toast(localOK?'Изменения на устройстве. Повторим отправку автоматически.':'Не удалось сохранить избранное')
-   offline=true;syncHint()
+   if(!offline&&pending.length)toast(dirty?'Изменения только в памяти. Не закрывай вкладку до восстановления связи.':localOK?'Изменения на устройстве. Повторим отправку автоматически.':'Не удалось сохранить избранное')
+   offline=true;syncHint();if(mixWait&&!panel.hidden&&view==='mixes'){makeMix();draw()}
    retryTimer=setTimeout(syncFavorites,retryDelay)
    retryDelay=Math.min(60000,retryDelay*2)
   }).finally(()=>{if(library===lib)syncing=null})
@@ -756,6 +861,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  initFavorites()
  window.addEventListener('online',syncFavorites)
  window.addEventListener('storage',e=>{
+  if(e.key===historyKey()){historySync=lib.enabled&&e.newValue==='yes';revision=-1;if(!historySync)pending=pending.filter(c=>c[0]!=='listen');syncFavorites()}
   if(e.key===favoriteKey()&&e.newValue==='[]')syncFavorites()
  })
  document.addEventListener('visibilitychange',()=>{
@@ -789,6 +895,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   playedOnce=true
   lib.events.push({id:key(current()),at:Date.now()})
   lib.events=lib.events.slice(-500);persist()
+  if(historySync)changedFavorite("listen",key(current()),lib.events.at(-1).at)
   if(view==='mixes'&&mixKind!=='votes'&&!panel.hidden)stats()
  }
  function analyze(){
@@ -801,12 +908,20 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   }
   return {popular,plays}
  }
+ function setHistorySync(on){
+  try{localStorage.setItem(historyKey(),on?'yes':'no')}catch{if(on){toast('Не удалось сохранить согласие на этом устройстве');return}}
+  historySync=on;revision=-1
+  mergePending();pending=pending.filter(c=>c[0]!=='listen')
+  if(on)for(const e of lib.events)pending.push(operation('listen',e.id,e.at))
+  savePending();syncFavorites();stats()
+  if(!on)toast('Синхронизация отключена. Ранее сохранённая история осталась на сервере.')
+ }
  function stats(){
   const {popular,plays}=analyze()
   const top=[...popular].sort((a,b)=>b[1]-a[1]).slice(0,3)
   qs('.insights').innerHTML='<div class="numbers"><span>Прослушиваний <b>'+lib.events.length+'</b></span><span>Треков <b>'+plays.size+'</b></span><span>Исполнителей <b>'+popular.size+'</b></span></div>'+
    (top.length?'<div class="leaders">Чаще слушаешь '+top.map(([id,n])=>'<button data-c="artist" data-artist="'+h(id)+'">'+h(byArtist.get(id)?.name)+' · '+n+'</button>').join('')+'</div>':'')+
-   '<div class="privacy"><span>История '+(lib.enabled?'включена':'выключена')+'. Только в этом браузере, последние 500 прослушиваний. Засчитываем 30 секунд или половину короткого трека.</span><button data-c="tracking">'+(lib.enabled?'Выключить':'Включить историю')+'</button>'+(lib.events.length?'<button data-c="clear">Очистить</button>':'')+'</div>'
+   '<div class="privacy"><span>История '+(lib.enabled?'включена':'выключена')+'. '+(historySync?'В аккаунте':'В этом браузере')+', последние 500 прослушиваний. Засчитываем 30 секунд или половину короткого трека.</span><button data-c="tracking">'+(lib.enabled?'Выключить':'Включить историю')+'</button>'+(owner!=='guest'&&(lib.enabled||historySync)?'<button data-c="historySync" aria-pressed="'+historySync+'">'+(historySync?'Отключить синхронизацию истории':'Синхронизировать историю')+'</button>':'')+(lib.events.length||historySync?'<button data-c="clear">Очистить</button>':'')+'</div>'
  }
  function calendarDay(){
   const now=new Date()
@@ -822,7 +937,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   const before=lib.votes.get(id)
   lib.votes.delete(id)
   if(before!==choice)lib.votes.set(id,choice)
-  persist()
+  persist();changedFavorite('vote',id,lib.votes.get(id)||0)
   if(mixKind==='votes'&&choice===before){makeMix();fill()}
   else for(const button of b.parentNode.children)button.setAttribute('aria-pressed',String(+button.dataset.vote===lib.votes.get(id)))
   toast(!localOK?'Не удалось сохранить в браузере':before===choice?'Оценка снята':choice===1?'Больше похожих в следующих миксах':'Трек исключён из следующих миксов')
@@ -864,28 +979,42 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   buildArtists()
   if(mixKind==='votes'){
    mix=[...lib.votes.keys()].reverse().map(id=>byId.get(id)).filter(Boolean)
-   mixInfo='Здесь можно изменить оценку или снять её повторным нажатием. Оценки миксов хранятся отдельно от рейтингов каталога в этом браузере.'
+   mixInfo='Здесь можно изменить оценку или снять её повторным нажатием. Оценки миксов хранятся отдельно от рейтингов каталога.'
    return
   }
   const day=calendarDay(),rules=seasonRules(day)
   if(!loaded.length){mix=[];mixInfo='Загружаем каталог…';return}
+  const waiting=owner!=='guest'&&revision<0
+  if(waiting&&lib.daily?.day!==day&&!offline&&!provisional){
+   mix=[];mixInfo='Загружаем избранное для микса…'
+   if(!mixWait)mixWait=setTimeout(()=>{mixWait=0;provisional=true;if(view==='mixes'&&!panel.hidden){makeMix();draw()}},2500)
+   return
+  }
+  clearTimeout(mixWait);mixWait=0
+  const lastDay=lib.daily
   if(lib.daily?.day!==day||!['daily','repeat','discover'].every(k=>Array.isArray(lib.daily?.[k]?.ids))){
    const last=lib.daily
    const recent=Array.isArray(last?.recent)?last.recent.filter(Array.isArray).slice(0,4):[]
-   if(last?.day&&last.day!==day)recent.unshift([...(last.daily?.ids||[]),...(last.discover?.ids||[])].slice(0,60))
+   if(last?.day&&last.day!==day)recent.unshift(['daily','discover'].flatMap(k=>last[k]?.shownIds??(lib.includeNew?last[k]?.ids:last[k]?.older)??last[k]?.ids??[]).slice(0,120))
    const batch={day,recent}
    const previous=new Set(recent.flat().map(id=>byId.get(id)).filter(Boolean).map(songGroup))
-   const usedToday=new Set()
+   const usedToday=new Set(),pool=mixPool(rules)
    for(const name of ['daily','discover','repeat']){
-    batch[name]=compose(name,day,previous,usedToday,rules)
+    batch[name]=compose(name,day,previous,usedToday,rules,pool)
     for(const id of [...batch[name].ids,...batch[name].older])usedToday.add(songGroup(byId.get(id)))
    }
-   lib.daily=batch;persist()
+   lib.daily=batch;provisional=waiting
   }
   const saved=lib.daily[mixKind]
   newIds=new Set(saved.ids.filter(id=>rules.classify(byId.get(id))===1))
   const ids=lib.includeNew?saved.ids:saved.older||saved.ids.filter(id=>!newIds.has(id))
   mix=playable(ids.map(id=>byId.get(id)))
+  if(provisional&&waiting&&lastDay!==lib.daily){
+   lib.daily=lastDay;mixInfo='Временная подборка до синхронизации избранного.';return
+  }
+  provisional=false
+  const delivered=[...new Set([...(saved.shownIds||[]),...ids])]
+  if(lastDay!==lib.daily||delivered.length!==saved.shownIds?.length){saved.shownIds=delivered;persist()}
   mixInfo=saved.info+' Обновление раз в день по местному времени.'
  }
  function updateDay(){
@@ -896,10 +1025,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  document.addEventListener('visibilitychange',updateDay)
  setInterval(updateDay,60000)
  function songGroup(e){return e.sameSongGroupId||file(e)||key(e)}
- function compose(mixKind,day,previous,usedToday,rules){
-  let seed=127
-  for(const ch of owner+'|'+day+'|'+mixKind)seed=(Math.imul(seed,31)+ch.codePointAt(0))>>>0
-  const roll=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return (seed+.5)/4294967296}
+ function mixPool(rules){
   const pref=preferences()
   const {plays}=analyze(),weights=new Map(),groups=new Set();let candidates=[]
   const group=songGroup,hearts=new Set()
@@ -936,8 +1062,6 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    const id=key(e),n=plays.get(id)||0,fav=lib.tracks.has(id)||picks.has(id),known=groups.has(group(e))
    const ref=group(e)
    if(pref.blocked.has(ref))continue
-   if(mixKind==='repeat'&&!n)continue
-   if(mixKind==='discover'&&(known||pref.liked.has(ref)))continue
    const names=artistsOf(e)
    let weight=0
    for(const a of names)weight=Math.max(weight,weights.get(a)||related.get(a)||0)
@@ -947,12 +1071,24 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    const positive=pref.liked.has(ref)
    const warm=positive||bias>0
    const relevance=(.08+Math.min(weight,10)+(fav?5:0)+Math.min(n,4))*(bias<0 ? 0.12 : 1)+Math.min(Math.max(bias,0),3)*6+(positive?12:0)
-   const score=mixKind==='repeat'?n+roll()*.15:Math.pow(roll(),1/relevance)
    const novelty=rules.classify(e)
    if(novelty<0)continue
-   candidates.push({novelty,id,names,score,group:ref,series:e.franchises||[],favorite:hearts.has(ref),match:warm||bias>=0&&!!(fav||weight||n)})
+   candidates.push({novelty,id,names,n,relevance,known:known||positive,group:ref,series:e.franchises||[],favorite:hearts.has(ref),match:warm||bias>=0&&!!(fav||weight||n)})
+  }
+  return {pool:candidates,personalized}
+ }
+ function compose(mixKind,day,previous,usedToday,rules,{pool,personalized}){
+  let seed=127
+  for(const ch of owner+'|'+day+'|'+mixKind)seed=(Math.imul(seed,31)+ch.codePointAt(0))>>>0
+  const roll=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return (seed+.5)/4294967296}
+  let candidates=[]
+  for(const row of pool){
+   if(mixKind==='repeat'&&!row.n||mixKind==='discover'&&row.known)continue
+   const score=mixKind==='repeat'?row.n+roll()*.15:Math.pow(roll(),1/row.relevance)
+   candidates.push({row,score})
   }
   candidates.sort((a,b)=>b.score-a.score)
+  candidates=candidates.map(x=>x.row)
   const used=new Set(),counts=new Map(),seriesCount=new Map(),mix=[],older=[]
   let favorites=0,newCount=0
   const boost=rules.active&&mixKind!=='repeat'
@@ -1016,7 +1152,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
     if(b.closest('.tools'))b.outerHTML=heart(b.dataset.c,id,on,true)
   }
   const message=set.has(id)?(owner==='guest'?'В избранном гостя':'В избранном'):'Удалено из избранного'
-  const note=owner==='guest'&&!localOK?'Не удалось сохранить в браузере':offline?favoritesNote():message
+  const note=owner==='guest'&&!localOK?'Не удалось сохранить в браузере':offline||dirty?favoritesNote():message
   if(panel.hidden)toast(note);else status(note)
   syncHint()
  }
@@ -1072,7 +1208,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    tools.innerHTML='<button data-c="artists">← Исполнители</button>'+actions+heart('follow',artist,lib.artists.has(artist),true)+['','OP','ED'].map(t=>'<button data-c="type" data-value="'+t+'" aria-pressed="'+(artistType===t)+'">'+(t||'Все')+'</button>').join('')
    hint.textContent=''
   }else if(view==='favorites'){
-   tools.innerHTML=actions
+   tools.innerHTML=actions+'<button data-c="exportFavorites">Экспорт избранного</button>'
    hint.textContent=favoritesNote()
   }else if(view==='mixes'){
    tools.innerHTML=select('daily','Для тебя',mixKind==='daily')+select('discover','Открытия',mixKind==='discover')+select('repeatMix','На повторе',mixKind==='repeat')+select('votes','Мои оценки',mixKind==='votes')+(mixKind==='votes'?'':select('includeNew','Новинки '+(lib.includeNew?'✓':'выкл.'),lib.includeNew)+listenAll+'<button data-c="saveMix">Сохранить как плейлист</button>')
@@ -1109,7 +1245,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    case 'alphabet':artistSort=artistSort==='name'?'count':'name';page=0;draw();break
    case 'react':react(b);break
    case 'includeNew':
-    lib.includeNew=!lib.includeNew;persist();page=0;makeMix();draw();break
+    lib.includeNew=!lib.includeNew;persist();changedFavorite('setting','includeNew',lib.includeNew);page=0;makeMix();draw();break
    case 'saveMix':
     if(!mix.length){toast('В миксе пока нет треков');break}
     edit('new',null,{ids:mix.map(key),title:qs('h3').textContent+' · '+new Date().toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'})})
@@ -1117,8 +1253,25 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    case 'daily':case 'discover':case 'votes':case 'repeatMix':
     mixKind=a==='repeatMix'?'repeat':a
     page=0;makeMix();draw();break
+   case 'exportFavorites':{
+    const rows=[...lib.tracks].map(id=>{const e=lookup(id);return e?{id,song:title(e),artist:credit(e),anime:e.title}:{id}})
+    const data={tracks:rows,artists:[...lib.artists].map(id=>({id,name:byArtist?.get(id)?.name||id}))}
+    const link=document.createElement('a')
+    link.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
+    link.download='aboba-favorites-'+calendarDay()+'.json';link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000);break
+   }
+   case 'historySync':
+    if(owner==='guest')break
+    if(!historySync){
+     editor.innerHTML='<header>Синхронизация истории</header><p>Передать последние 500 прослушиваний из этого браузера в личный аккаунт на сервере Абобы и сохранять там новые? На других устройствах историю нужно подключить отдельно. Синхронизацию можно выключить в любой момент.</p><footer><button data-dismiss>Отмена</button><button class="primary" data-enable>Включить</button></footer>'
+     const account=owner
+     ed('[data-enable]').onclick=()=>{editor.close();if(account===owner&&lib.enabled)setHistorySync(true)}
+     editor.showModal()
+    }else setHistorySync(false)
+    break
    case 'tracking':
-    lib.enabled=!lib.enabled;baseline=secondsPlayed();persist();stats()
+    lib.enabled=!lib.enabled;if(!lib.enabled&&historySync)setHistorySync(false);baseline=secondsPlayed();persist();stats()
     status(localOK?(lib.enabled?'История включена на этом устройстве':'Новые прослушивания не сохраняются'):'Не удалось сохранить настройку');break
    case 'clear':edit('clear');break
    default:return false
@@ -1249,7 +1402,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   const message=t=>{popup('.p-msg').textContent=t}
   const user=bridge.snapshot().currentUser,profile=bridge.profileData()
   if(!user?.authenticated||user.uid!==uid||!profile||profile.authUid&&profile.authUid!==uid)return message('Профиль изменился или загружается. Открой окно заново.')
-  const lists=structuredClone(rows())
+  const baseLists=structuredClone(rows()),lists=structuredClone(baseLists)
   if(newName&&lists.length>=40)return message('В профиле уже 40 подборок.')
   const destinations=lists.filter(p=>chosen.has(p.id))
   if(destinations.length!==chosen.size)return message('Список плейлистов изменился. Открой окно заново.')
@@ -1267,7 +1420,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   try{
    saving=true;updateChoice();popup('.results').inert=true
    for(const el of picker.querySelectorAll('input,button'))el.disabled=true
-   await bridge.saveCollections(lists)
+   await bridge.saveCollections(lists,baseLists)
    if(activePick!==pick)return
    picker.close()
    const msg=destinations.length===1?'Добавлено в «'+destinations[0].title+'»':'Добавлено в плейлисты: '+destinations.length
@@ -1443,6 +1596,10 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
     (browse?['','OP','ED'].map((k,i)=>'<button class="kind" data-c="kind" data-kind="'+k+'" aria-pressed="'+(kind===k)+'">'+['Все','OP','ED'][i]+'</button>').join('')+'<button data-c="filters">Фильтры</button>':'')+
     (saved?(selection!==favoriteId?'<button data-c="rename">Название и обложка</button><button data-c="delete">Удалить</button>':''):'<button data-c="save">В плейлист</button>')
   qs('.hint').textContent=browse?(filterMode?'Применены фильтры из каталога.':''):q?'Изменения очереди не меняют сохранённый плейлист.':selection===favoriteId?favoritesNote():'Плейлисты видны в подборках профиля. До 200 треков в каждом.'
+  if((q||browse)&&!current()){
+   const resumeData=savedQueue()
+   if(resumeData)controls.insertAdjacentHTML('beforeend','<button data-c="restoreQueue">Продолжить · '+time(resumeData.at)+'</button>')
+  }
   drawFilters()
   if(browse){
    prepare()
@@ -1470,10 +1627,11 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    search=correctedQuery(search,false)
    const words=normalize(search).split(' ').filter(Boolean)
    const tests=criteria()
-   shown=!kind&&!words.length&&!tests.length?base:base.filter((e,i)=>{
+   const found=searchHit&&searchHit.q===words.join(' ')?searchHit.items:null
+   shown=!kind&&!tests.length&&(found||!words.length)?(found||base):(found||base).filter((e,i)=>{
     if(tests.length&&!tests.every(test=>test(e)))return false
     if(kind&&kind!==e.type)return false
-    if(!words.length)return true
+    if(found||!words.length)return true
     return includesWords(index[i],words)
    })
    const term=words.join('')
@@ -1494,7 +1652,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    (!file(e)?'<span class="unavailable">Без аудио</span>':
    (q?btn('up','up','Выше')+btn('down','down','Ниже'):btn('enqueue','add','В очередь'))+
    (saved&&selection!==favoriteId||q?btn('remove','close','Убрать'):btn('one','list','В плейлист')))+'</div>'
-  }).join('')||'<div class="empty">'+(view==='favorites'||saved&&selection===favoriteId?'Нажми на сердечко рядом с треком, чтобы добавить его сюда.':view==='mixes'&&mixKind==='votes'?'Лайки и дизлайки из миксов появятся здесь.':view==='mixes'?'Для этого микса нужны прослушивания. Новая подборка появится завтра.':view==='artist'?'Нет треков этого типа.':q?'Выбери треки в обзоре':saved?(rows().length?'Нет доступных треков':'Создай плейлист или выбери трек в обзоре'):!sourceList?.length?'Загружаем каталог…':'Ничего не нашли. Попробуй другое название или измени фильтры.')+'</div>'
+  }).join('')||'<div class="empty">'+(view==='favorites'||saved&&selection===favoriteId?'Нажми на сердечко рядом с треком, чтобы добавить его сюда.':view==='mixes'&&mixKind==='votes'?'Лайки и дизлайки из миксов появятся здесь.':view==='mixes'&&mixWait?'Загружаем микс…':view==='mixes'?'Для этого микса нужны прослушивания. Новая подборка появится завтра.':view==='artist'?'Нет треков этого типа.':q?'Выбери треки в обзоре':saved?(rows().length?'Нет доступных треков':'Создай плейлист или выбери трек в обзоре'):!sourceList?.length?'Загружаем каталог…':'Ничего не нашли. Попробуй другое название или измени фильтры.')+'</div>'
   mark()
   pagination(shown.length)
  }
@@ -1588,7 +1746,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  function enqueue(e){
   if(!current()){begin([e]);return}
   if(queue.some(x=>key(x)===key(e))){status('Уже в очереди');return}
-  queue.push(e);original.push(e);warmNext();status('Добавлено в очередь')
+  queue.push(e);original.push(e);keepQueue();warmNext();status('Добавлено в очередь')
  }
  const editor=qs('.editor')
  const ed=s=>editor.querySelector(s)
@@ -1616,7 +1774,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    rename:['Изменить плейлист','Сохранить','Название и обложка видны в подборках профиля.'],
    delete:['Удалить плейлист?','Удалить','«'+(list?.title||'')+'» исчезнет из подборок профиля. Восстановить плейлист будет нельзя.'],
    remove:['Убрать трек?','Убрать','«'+title(e)+'» будет удалён из плейлиста «'+(list?.title||'')+'».'],
-   clear:['Очистить историю?','Очистить','История прослушиваний и сегодняшние миксы исчезнут из этого браузера. Избранное останется.']
+   clear:['Очистить историю?','Очистить',historySync?'Удалить историю прослушиваний из аккаунта и этого браузера? Сегодняшние миксы на этом устройстве тоже очистятся. Избранное останется.':'История прослушиваний и сегодняшние миксы исчезнут из этого браузера. Избранное останется.']
   }[action]
   editor.innerHTML='<header><span id="ed-heading">'+heading+'</span><button data-dismiss aria-label="Закрыть">'+svg('close')+'</button></header>'+
    '<form><div class="ed-body">'+(text?'':'<div class="p-icon">'+svg('list')+'</div>')+'<div class="ed-fields">'+
@@ -1636,6 +1794,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    ev.preventDefault()
    if(saving||submit.disabled)return
    if(!write){
+    if(historySync){mergePending();pending=pending.filter(c=>c[0]!=='listen');savePending();changedFavorite('clearHistory','all',true)}
     lib.events=[];baseline=secondsPlayed();if(lib.daily)lib.daily.recent=[]
     if(lib.daily)for(const k of ['daily','discover','repeat'])lib.daily[k]={ids:[],info:'История очищена. Новый микс появится завтра.'}
     persist();makeMix();draw();editor.close()
@@ -1645,13 +1804,13 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    const msg=t=>ed('.p-msg').textContent=t
    const user=bridge.snapshot().currentUser,profile=bridge.profileData()
    if(!user?.authenticated||user.uid!==uid||!profile||profile.authUid&&profile.authUid!==uid)return msg('Профиль недоступен. Открой окно заново.')
-   const lists=structuredClone(rows())
+   const baseLists=structuredClone(rows()),lists=structuredClone(baseLists)
    let p=lists.find(x=>x.id===id)
    if(action==='new'){
     if(lists.length>=40)return msg('В профиле уже 40 подборок.')
     p={id:'music_'+crypto.randomUUID(),title:input.value.trim(),description:'',trackIds:snapshot?.ids||[]}
     lists.push(p)
-   }else if(!p||p.title!==list.title)return msg('Плейлист изменился. Открой окно заново.')
+   }else if(!p||p.title!==list.title||safeCover(p)!==safeCover(list)||action==='delete'&&JSON.stringify(p.trackIds)!==JSON.stringify(list.trackIds))return msg('Плейлист изменился. Открой окно заново.')
    else if(action==='delete')lists.splice(lists.indexOf(p),1)
    else if(action==='rename')p.title=input.value.trim()
    else if(action==='remove')p.trackIds=p.trackIds.filter(x=>String(x)!==key(e))
@@ -1660,7 +1819,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
     saving=true
     for(const node of editor.querySelectorAll('input,button'))node.disabled=true
     submit.textContent='Сохраняю…'
-    await bridge.saveCollections(lists)
+    await bridge.saveCollections(lists,baseLists)
     if(bridge.snapshot().currentUser?.uid!==uid)return
     editor.close()
     selection=action==='delete'?lists[0]?.id||'':p.id
@@ -1686,7 +1845,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    ;[queue[i],queue[j]]=[queue[j],queue[i]];pos=queue.indexOf(keep)
    mixed=false;original=queue.slice()
   }
-  warmNext();draw();paint()
+  keepQueue();warmNext();draw();paint()
  }
  root.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-c]')||ev.target.closest('.row .cover');if(!b)return
@@ -1714,6 +1873,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    case 'enqueue':enqueue(e);break
    case 'back':page--;fill();qs('.tools').scrollIntoView();break
    case 'forward':page++;fill();qs('.tools').scrollIntoView();break
+   case 'restoreQueue':restoreQueue();break
    case 'show':open('queue');break
    
    case 'stop':stop();if(!panel.hidden&&view==='queue')draw();break
@@ -1721,7 +1881,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    case 'next':next();break
    case 'toggle':toggle();break
    case 'mute':if(!audio.volume)volume(.5);else audio.muted=!audio.muted;paint();break
-   case 'repeat':mode=(mode+1)%3;warmNext();paint();break
+   case 'repeat':mode=(mode+1)%3;keepQueue();warmNext();paint();break
    case 'shuffle':{
     const keep=current()
     mixed=!mixed
@@ -1730,7 +1890,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
      for(let j=queue.length-1;j>0;j--){const k=Math.floor(Math.random()*(j+1));[queue[j],queue[k]]=[queue[k],queue[j]]}
      queue.unshift(keep)
     }else queue=original.slice()
-    pos=queue.indexOf(keep);page=Math.floor(pos/PAGE);warmNext();draw();paint();break
+    pos=queue.indexOf(keep);page=Math.floor(pos/PAGE);keepQueue();warmNext();draw();paint();break
    }
   }
  })
@@ -1773,7 +1933,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  let account=bridge.snapshot().currentUser?.uid
  window.addEventListener('oped:app-data-updated',()=>{
   const uid=bridge.snapshot().currentUser?.uid
-  if(account&&account!==uid){stop();close();selection='';if(picker.open)picker.close()}
+  if(account&&account!==uid){stop(true);close();selection='';if(picker.open)picker.close()}
   if(editor.open&&uid!==account)editor.close()
   if(picker.open&&activePick?.uid!==uid)picker.close()
   account=uid
