@@ -105,6 +105,14 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  .cover{width:48px;height:48px;border-radius:6px;object-fit:cover;flex:none;background:#224334;display:grid;place-items:center;color:var(--green)}
  .footer{justify-content:space-between;padding:8px 24px}
  .empty{color:var(--muted);padding:30px 12px;text-align:center}
+ .dock .load-report{position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);width:min(680px,calc(100vw - 20px));display:flex;align-items:center;gap:10px;padding:12px 14px;background:#1a231f;border:1px solid #45594f;border-radius:14px;box-shadow:0 6px 24px #0006;text-align:left;white-space:normal;box-sizing:border-box}
+ .dock .load-report[hidden]{display:none}
+ .load-report>div{flex:1;min-width:0;overflow-wrap:anywhere;user-select:text}
+ .dock .load-report strong,.dock .load-report small{display:block;white-space:normal;font-size:13px;line-height:1.4;color:#fff}
+ .dock .load-report small{color:#b4c9bd;font-size:12px;margin-top:3px}
+ .dock .load-report [data-c=report-copy]{color:var(--green);font-size:13px;padding:6px 10px;background:#293b32}
+ .dock .load-report [data-c=report-hide]{font-size:21px}
+ @media(max-width:550px){.dock .load-report{display:grid;grid-template-columns:1fr auto;gap:6px}.load-report>div{grid-column:1/-1}.load-report button{justify-self:start}}
  .dock{position:fixed;inset:auto 0 0;margin:auto;z-index:1140;background:#101512;border-top:1px solid #34463d;box-shadow:0 -4px 24px #0004;padding:12px max(16px,calc((100vw - 1300px)/2)) max(12px,env(safe-area-inset-bottom));gap:10px}
  .dock .copy{max-width:320px}.dock .copy:hover{background:transparent}
  .transport{gap:4px}.transport [data-c=toggle]{border-radius:50%;width:41px;height:41px}
@@ -308,8 +316,8 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   if(!song(e)&&!e?.sameSongTitle)return ''
   return '<button class="copy-song" data-c="copySong" aria-label="Копировать название и исполнителя" title="Копировать: '+h(queryText(e))+'">'+svg('copySong')+'</button>'
  }
- async function copySong(e){
-  const text=queryText(e)
+ async function copySong(e){return copyText(queryText(e))}
+ async function copyText(text,diagnostic=false){
   try{await navigator.clipboard.writeText(text)}
   catch{
    const tmp=document.createElement('textarea')
@@ -317,6 +325,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    document.body.append(tmp);tmp.select()
    try{if(!document.execCommand('copy'))throw Error()}catch{toast('Не удалось скопировать. Проверь доступ к буферу обмена.');return}finally{tmp.remove()}
   }
+  if(diagnostic){report.querySelector('[data-c=report-copy]').textContent='Скопировано';return}
   toast('Скопировано: '+text)
  }
  const title=e=>song(e)||e?.sameSongTitle||e?.title||'Без названия'
@@ -345,6 +354,38 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    el.lastElementChild.textContent=time(audio.duration)
   })
  }
+ const report=document.createElement('aside')
+ report.className='load-report'
+ report.hidden=true
+ report.innerHTML='<div><strong role="status"></strong><small></small></div><button type="button" data-c="report-copy">Скопировать</button><button type="button" data-c="report-hide" aria-label="Закрыть сообщение">×</button>'
+ let reportTimer,reportId='',reportStart=0,reportText='',lastIssue=''
+ function hideReport(){
+  clearTimeout(reportTimer);report.hidden=true;reportId='';lastIssue=''
+ }
+ function reportLoad(reason,detail='',remember=false){
+  const e=current()
+  if(!e)return
+  clearTimeout(reportTimer)
+  if(reportId!==key(e))lastIssue=''
+  reportId=key(e)
+  const seconds=Math.round((performance.now()-reportStart)/1000)
+  const state=['нет метаданных','есть метаданные','данных для старта пока мало','идёт буферизация','данные доступны'][audio.readyState]
+  const network=['нет запроса','ожидание','загрузка','источник не выбран'][audio.networkState]
+  const snapshot=[title(e),file(e),aac?'AAC':'WebM',seconds+' с',state,network,'позиция '+Math.floor(audio.currentTime||lastPosition||0)+' с',detail].filter(Boolean).join(' · ')
+  reportText=[reason,snapshot,lastIssue].filter(Boolean).join('\n')
+  if(remember)lastIssue=reason+' '+detail
+  report.querySelector('strong').textContent=reason
+  report.querySelector('small').textContent=snapshot
+  report.querySelector('[data-c=report-copy]').textContent='Скопировать'
+  report.hidden=false
+ }
+ function mediaIssue(){
+  const code=audio.error?.code
+  return [null,'Браузер прервал загрузку','Ошибка сети при загрузке аудио','Браузер не смог декодировать аудио','Браузер не смог открыть источник аудио'][code]||'Ошибка воспроизведения'
+ }
+ function httpIssue(code){
+  return ({403:'Сервер отклонил запрос',404:'Файл не найден',410:'Файл больше недоступен',416:'Сервер отклонил диапазон байтов',422:'Не удалось подготовить аудио',429:'Слишком много запросов',502:'Ошибка получения аудио на сервере',503:'Сервис временно недоступен',504:'Сервер не дождался ответа'})[code]||'Неожиданный ответ сервера'
+ }
  function paint(){
   const e=current()
   document.body.classList.toggle('am-playing',!!e)
@@ -353,6 +394,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   const mix=btn('shuffle','shuffle','Перемешать')
   const repeat=btn('repeat','repeat',['Без повтора','Повтор очереди','Повтор трека'][mode])
   dock.innerHTML=e?summary+mix+transport()+repeat+'<div class="seek"><span></span><input aria-label="Позиция" type="range" step=".1"><span></span></div><div class="volume">'+btn('mute',audio.muted||!audio.volume?'mute':'sound','Звук')+'<input aria-label="Громкость" type="range" min="0" max="1" step=".01" value="'+(audio.muted?0:audio.volume)+'"></div>'+btn('saveone','add','В плейлист')+btn('show','list','Очередь')+btn('stop','close','Закрыть плеер'):''
+  if(e)dock.append(report)
   qs('.controls').innerHTML=e?mix+repeat+'<small>'+['Без повтора','Вся очередь','Один трек'][mode]+'</small>':''
   root.querySelectorAll('[data-c=shuffle]').forEach(x=>x.setAttribute('aria-pressed',String(mixed)))
   root.querySelectorAll('[data-c=repeat]').forEach(x=>{x.setAttribute('aria-pressed',String(!!mode));x.dataset.one=String(mode===2)})
@@ -379,6 +421,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   if(!current()||!audio.paused)return
   cancelResume()
   const at=audio.currentTime,n=serial
+  hideReport();reportStart=performance.now()
   if(audio.error||needsReload){retried=false;reloadAt(at||lastPosition);return}
   play()
   if(audio.ended)return
@@ -397,14 +440,16 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  function clearStartup(){
   const job=startup
   startup=null
-  if(job){clearTimeout(job.timer);job.controller.abort()}
+  if(job){clearTimeout(job.hint);clearTimeout(job.timer);job.controller.abort()}
  }
  function watchStartup(finalAttempt=false){
   clearStartup()
   const job=startup={controller:new AbortController(),serial}
   const live=()=>startup===job&&serial===job.serial&&current()&&!audio.paused&&!audio.ended
-  function failStart(){
+  job.hint=setTimeout(()=>{if(live())reportLoad(finalAttempt?'Файл получен, ждём запуска в браузере':audio.readyState===0?'Браузер ещё не получил данные о треке':'Ждём данные для воспроизведения')},3000)
+  function failStart(reason,detail){
    if(!live())return
+   reportLoad(!navigator.onLine?'Браузер сообщает об отсутствии сети':reason||(finalAttempt?'Файл получен, но воспроизведение не началось':'Повторный запрос не завершился за 18 с'),detail)
    lastPosition=audio.currentTime||lastPosition
    clearStartup();cancelResume();serial++;needsReload=true
    audio.pause();audio.removeAttribute('src');audio.load();releaseBlob()
@@ -415,20 +460,21 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    if(!live())return
    if(finalAttempt||!navigator.onLine){failStart();return}
    notice='Повторная загрузка…';paint()
+   reportLoad('За 8 с воспроизведение не началось. Запрашиваем файл целиком.', '',true)
    job.timer=setTimeout(failStart,18000)
    try{
     // Bypass a wedged partial response. Keep the stream if it recovers first.
     const r=await fetch(url(current())+'&retry='+Date.now(),{credentials:'omit',redirect:'error',cache:'no-store',signal:job.controller.signal})
     if(r.status!==200||!r.headers.get('content-type')?.startsWith('audio/')||Number(r.headers.get('content-length'))>20000000){
-     await r.body?.cancel();throw Error('audio unavailable')
+     failStart(r.status!==200?httpIssue(r.status):Number(r.headers.get('content-length'))>20000000?'Аудиофайл больше 20 МБ':'Сервер вернул не аудио','HTTP '+r.status);return
     }
     const blob=await r.blob()
     if(!live())return
-    if(!blob.size||blob.size>20000000)throw Error('empty audio')
+    if(!blob.size||blob.size>20000000){failStart(blob.size?'Аудиофайл больше 20 МБ':'Получен пустой файл','HTTP '+r.status);return}
     const at=audio.currentTime||lastPosition
     releaseBlob();activeBlob=URL.createObjectURL(blob)
     reloadAt(at,true)
-   }catch{if(live())failStart()}
+   }catch(err){if(live())failStart('Не удалось получить аудио при повторной загрузке',err.name)}
   },finalAttempt?6000:8000)
  }
  function play(finalAttempt=false){
@@ -438,6 +484,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    if(n!==serial||audio.error)return
    if(err.name==='AbortError'&&!audio.paused)return
    clearStartup()
+   reportLoad(err.name==='NotAllowedError'?'Браузер заблокировал запуск звука':'Браузер прервал запуск',err.name)
    notice=err.name==='NotAllowedError'?'Нажми ▶ для продолжения':'Нажми ▶ для повтора'
    paint()
   })
@@ -523,8 +570,11 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  }
  window.addEventListener('pagehide',()=>keepPosition(true))
  document.addEventListener('visibilitychange',()=>{if(document.hidden)keepPosition(true)})
- function start(i,at=0){
+ function start(i,at=0,skipped=false){
   if(!queue[i])return
+  if(!skipped)hideReport()
+  else if(!report.hidden){report.querySelector('strong').textContent='Трек пропущен. '+report.querySelector('strong').textContent;reportTimer=setTimeout(hideReport,20000)}
+  reportStart=performance.now()
   clearStartup();needsReload=false;retried=false;lastPosition=at
   cancelResume();loadTitles();playedOnce=false;baseline=0;pos=i;serial++;notice='Загрузка…'
   document.querySelectorAll('video,audio').forEach(x=>{if(!x.paused)x.pause()})
@@ -548,7 +598,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  }
  function stop(preserve=false){
   if(preserve){keepPosition(true);queueSession=''}else forgetQueue()
-  clearStartup();needsReload=false;cancelResume();serial++;cancelAhead();audio.pause();audio.removeAttribute('src');audio.load();releaseBlob();queue=[];original=[];pos=-1;notice='';mixed=false;paint()
+  hideReport();clearStartup();needsReload=false;cancelResume();serial++;cancelAhead();audio.pause();audio.removeAttribute('src');audio.load();releaseBlob();queue=[];original=[];pos=-1;notice='';mixed=false;paint()
   if(navigator.mediaSession){navigator.mediaSession.metadata=null;for(const n of ['play','pause','nexttrack','previoustrack','seekto'])try{navigator.mediaSession.setActionHandler(n,null)}catch{}}
  }
  audio.onended=()=>{clearStartup();if(mode===2)start(pos);else if(nextIndex()>=0)start(nextIndex());else{forgetQueue();notice='Очередь закончилась';paint()}}
@@ -556,6 +606,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   if(!current()||!audio.hasAttribute('src'))return
   clearStartup()
   const at=audio.currentTime||lastPosition
+  reportLoad(navigator.onLine?mediaIssue():'Браузер сообщает об отсутствии сети','MediaError '+(audio.error?.code||'?')+(activeBlob?' · из памяти':' · поток'),true)
   if(activeBlob){releaseBlob();reloadAt(at);return}
   if(!navigator.onLine){notice='Нет сети. Нажми ▶ после подключения';paint();return}
   if(!retried){
@@ -563,8 +614,9 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    const n=serial
    notice='Проверяем доступность…';paint()
    fetch(url(current()),{method:'HEAD',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(6000)})
-    .then(r=>r.status).catch(()=>0).then(code=>{
+    .then(r=>[r.status,'']).catch(err=>[0,err.name]).then(([code,error])=>{
      if(n!==serial||!current()||!audio.error)return
+     reportLoad(!code?'Проверка сервера не удалась':code>=400?httpIssue(code):mediaIssue()+' при доступном файле',code?'Проверка HEAD · HTTP '+code:error)
      if([404,410,422].includes(code)){unavailable();return}
      if(!code||code===429||code>=500){notice='Сервис временно недоступен. Нажми ▶ для повтора';paint();return}
      reloadAt(at)
@@ -574,15 +626,21 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   unavailable()
  }
  function unavailable(){
-  if(++failed<Math.min(5,queue.length)&&nextIndex()>=0){status('Недоступный трек пропущен');start(nextIndex())}
+  if(++failed<Math.min(5,queue.length)&&nextIndex()>=0){status('Недоступный трек пропущен');start(nextIndex(),0,true)}
   else{notice='Не удалось загрузить. Нажми ▶ ещё раз';paint()}
  }
  audio.onplaying=()=>{
+  if(!report.hidden&&reportId===key(current())){
+   report.querySelector('strong').textContent='Воспроизведение началось. Подробности задержки можно скопировать.'
+   reportText='Воспроизведение началось после задержки.\n'+reportText
+   reportId=''
+   reportTimer=setTimeout(hideReport,12000)
+  }
   clearStartup();needsReload=false;failed=0;notice='';paint();media()
   warmNext()
  }
- audio.onpause=()=>{if(audio.paused){if(startup&&!audio.error){clearStartup();notice=''}cancelResume();keepPosition(true)}if(current())paint()}
- audio.onwaiting=()=>{if(!startup&&current()&&!audio.paused&&!audio.ended&&!audio.error){notice='Загрузка…';paint();watchStartup()}}
+ audio.onpause=()=>{if(audio.paused){if(startup&&!audio.error){clearStartup();hideReport();notice=''}cancelResume();keepPosition(true)}if(current())paint()}
+ audio.onwaiting=()=>{if(!startup&&current()&&!audio.paused&&!audio.ended&&!audio.error){reportStart=performance.now();notice='Загрузка…';paint();watchStartup()}}
  audio.ontimeupdate=()=>{if(current()&&!audio.error&&audio.readyState>=1){lastPosition=audio.currentTime;keepPosition()}clock();record()};audio.ondurationchange=clock
  // Only signal once per audible playback, including muted videos that get unmuted later.
  let focusChannel
@@ -1910,6 +1968,8 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   const b=ev.target.closest('[data-c]')||ev.target.closest('.row .cover');if(!b)return
   const a=b.dataset.c||'single',i=Number(b.closest('.row')?.dataset.i),e=shown[i]
   if(timer&&view==='catalog'&&['save','all'].includes(a)){clearTimeout(timer);timer=0;fill()}
+  if(a==='report-copy')return void copyText(reportText,true)
+  if(a==='report-hide')return hideReport()
   if(a==='copySong')return void copySong(e||current())
   if(a==='showLiked'){savedOnly=true;artistPage=0;artistQuery='';open('artists');return}
   if(handleLibrary(a,b))return
