@@ -297,6 +297,7 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
         type: opening.type === "ED" ? "ED" : "OP",
         year: opening.year === null || opening.year === undefined || opening.year === "" ? null : Number(opening.year),
         season: String(opening.season || "").trim(),
+        ...(typeof opening.releaseDate === "string" ? {releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(opening.releaseDate) ? opening.releaseDate : ""} : {}),
         studios: cleanArray(opening.studios),
         directors: cleanArray(opening.directors),
         performers: cleanArray(opening.performers),
