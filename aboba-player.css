@@ -243,3 +243,12 @@ dialog.abp-dialog {
     visibility:visible; transition-delay:0s;
   }
 }
+
+.ab-player .abp-tools .abp-favorite {width:34px;padding:0}
+.ab-player .abp-tools .abp-favorite svg {display:block;width:17px;height:17px}
+.ab-player .abp-tools .abp-favorite[aria-pressed="true"] {color:#ff93b9}
+.ab-player .abp-tools .abp-favorite[aria-pressed="true"] svg {fill:currentColor}
+@container ab-player (max-width:365px) {
+  .ab-player:not(.abp-idle):has(.abp-favorite:not([hidden])) .abp-storage {visibility:hidden}
+  .ab-player .abp-tools:has(.abp-favorite:not([hidden])) {gap:3px;max-width:calc(100% - 12px);flex-wrap:wrap;justify-content:end}
+}
