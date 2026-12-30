@@ -762,13 +762,19 @@
 
   function modalRoot(kind) {
     document.querySelector('.oc-top100-modal')?.remove();
-    const modal = document.createElement('div');
+    const modal = document.createElement(kind === 'video' ? 'dialog' : 'div');
     modal.className = 'oc-top100-modal';
     modal.dataset.kind = kind;
     modal.innerHTML = `<div class="oc-top100-dialog"><button type="button" class="oc-top100-modal-close" aria-label="Закрыть">×</button><div class="oc-top100-modal-body"></div></div>`;
     document.body.append(modal);
+    if (kind === 'video') {
+      modal.setAttribute('aria-label','Просмотр видео');
+      modal.querySelector('button').innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+      modal.addEventListener('close', () => modal.remove(), {once:true});
+      modal.showModal();
+    }
     modal.addEventListener('click', event => {
-      if (event.target === modal || event.target.closest('.oc-top100-modal-close')) modal.remove();
+      if (event.target === modal || event.target.closest('.oc-top100-modal-close')) kind === 'video' ? modal.close() : modal.remove();
     });
     return modal;
   }
@@ -873,16 +879,26 @@
         : direct ? `<video class="oc-top100-video-player" controls autoplay playsinline preload="metadata" src="${esc(href)}"></video>`
         : embed ? `<iframe class="oc-top100-video-player" src="${esc(embed)}" title="Видео" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>`
         : '<p>Встроенный просмотр недоступен для этой ссылки.</p>';
-      body.innerHTML = `<h2>${esc(entry?.title || id)}</h2>${media}${href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">Открыть видео в новой вкладке ↗</a>` : '<p>Ссылка на видео пока не добавлена.</p>'}`;
+      const title = clean(entry?.title) || 'Видео';
+      const kind = entry?.type === 'ED' ? 'Эндинг' : entry?.type === 'OP' ? 'Опенинг' : 'Видео';
+      const artists = Array.isArray(entry?.performers) ? entry.performers.filter(Boolean).join(', ') : '';
+      const description = [entry?.songTitle, artists].filter(Boolean).join(' — ');
+      const external = href ? `<a class="oc-preview-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer" aria-label="Открыть видео в новой вкладке" title="Открыть видео в новой вкладке"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M14 4h6v6m0-6L10 14m0-9H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4"/></svg><span>В новой вкладке</span></a>` : '';
+      modal.setAttribute('aria-label', title);
+      body.innerHTML = `<div class="oc-preview-head">
+        <div class="oc-preview-text"><h2 title="${esc(title)}">${esc(title)}</h2>
+          <div class="oc-preview-meta"><span class="oc-preview-kind" data-ed="${entry?.type === 'ED'}">${kind}</span>${entry?.year ? `<span>${esc(entry.year)}</span>` : ''}${description ? `<span class="oc-preview-credit" title="${esc(description)}">${esc(description)}</span>` : ''}</div>
+        </div>${external}</div>
+        ${href ? media : '<p>Ссылка на видео пока не добавлена.</p>'}`;
+      const mount = body.querySelector('[data-aboba-mount]');
+      if (mount) { mount.dataset.trackId = String(id); mount.dataset.shotTitle = title; }
       if (builtIn) window.AbobaPlayer.mount(body.querySelector('[data-aboba-mount]'), href, entry.type, 'oc-top100-video-player', entry.fallbackImage || entry.image);
-      modal.querySelector('.oc-top100-modal-close')?.focus();
+      if (!builtIn) modal.querySelector('.oc-top100-modal-close')?.focus();
     } catch (error) {
       if (modal.isConnected) body.innerHTML = `<p>${esc(error?.message || 'Не удалось загрузить видео.')}</p>`;
     }
   }
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') document.querySelector('.oc-top100-modal[data-kind="video"]')?.remove();
-  });
+
 
   const rowUser = row => clean(row.nickname || row.displayName || row.name || row.id);
   const rowOrder = (row, type) => uniqueIds(row?.[type] || row?.[`manual${type}`]);
