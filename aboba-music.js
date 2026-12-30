@@ -7,6 +7,9 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard}){
  document.querySelector('#oc-main-panel').before(host)
  const root=host.attachShadow({mode:'open'})
  const icon={
+ sound:'M3 9h4l5-4v14l-5-4H3ZM16 9a5 5 0 0 1 0 6M19 5a10 10 0 0 1 0 14',mute:'M3 9h4l5-4v14l-5-4H3ZM16 9l6 6M22 9l-6 6',
+ heart:'M12 21 3.6 12.6C-2 6.7 6.5-.3 12 6.2 17.5-.3 26 6.7 20.4 12.6Z',
+ people:'M15 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 21v-2a6 6 0 0 1 6-5h4a6 6 0 0 1 6 5v2M18 5a4 4 0 0 1 0 7M20 15q3 1 3 6',
  play:'M6 4l13 8-13 8Z',pause:'M8 5v14M16 5v14',prev:'M5 5v14M19 5L8 12l11 7Z',next:'M19 5v14M5 5l11 7-11 7Z',
  list:'M4 5h16M4 12h16M4 19h9M17 16l4 3-4 3Z',close:'M6 6l12 12M6 18L18 6',
  note:'M9 17V5l11-2v12M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0M20 15a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0',
@@ -23,7 +26,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard}){
  toolbar.before(entry)
  const nav=document.createElement('a')
  nav.className='am-nav'
- const studioURL=active=>{const u=new URL(location.href);if(active)u.searchParams.set('music','1');else u.searchParams.delete('music');return u.pathname+u.search+u.hash}
+ const studioURL=active=>{const u=new URL(location.href);u.searchParams.delete('artist');if(active)u.searchParams.set('music','1');else u.searchParams.delete('music');return u.pathname+u.search+u.hash}
  const onMusic=()=>new URLSearchParams(location.search).get('music')==='1'
  nav.href=studioURL(true)
  nav.innerHTML=svg('note')+'Музыка'
@@ -128,17 +131,46 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard}){
  }
  @media(min-width:721px){.controls{display:none}}
  @media(max-width:410px){.tabs button svg{display:none}.tools button svg{width:14px}.tools button,.tools .primary,.tools .kind{padding:6px 8px}.album{width:72px}.tabs button{font-size:11px}.hero h3{font-size:23px}}
+ .tabs button{padding:10px 9px}
+ .tabs svg{flex:none}
+ .heart[aria-pressed=true],.row .heart[aria-pressed=true]{color:#70edb0}
+ .heart[aria-pressed=true] svg{fill:currentColor}
+ .artists{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:12px;padding:8px 10px 15px}
+ .artist-card{position:relative;min-width:0;background:#1a211e;border-radius:15px;overflow:hidden}
+ .artist-card>button:first-child{width:100%;display:block;text-align:left;padding:13px 13px 16px}
+ .artist-card .cover{width:100%;height:auto;aspect-ratio:1;border-radius:50%;margin:0 auto 13px;object-fit:cover}
+ .artist-card .disc{display:grid;place-items:center;position:relative;isolation:isolate;background:repeating-radial-gradient(circle,#fff1 0 1px,transparent 1px 5px),conic-gradient(from 25deg,#151919,#303336,#111514,#33393a,#141619);box-shadow:0 6px 12px #0005}
+ .disc::before{content:'';position:absolute;inset:19%;border-radius:50%;background:linear-gradient(140deg,hsl(var(--tone) 65% 70%),hsl(calc(var(--tone) + 32) 50% 32%));z-index:-1}
+ .disc span{font-size:clamp(20px,2.4vw,36px);font-weight:850;letter-spacing:-.06em;color:#fff;text-shadow:0 1px 6px #0003}
+ .artist-card>button:first-child:hover .disc{transform:rotate(-5deg)}
+ .artist-card .heart{position:absolute;top:8px;right:8px;background:#0b1412eb;border-radius:50%}
+ .artist-card .heart:hover{background:#21533f}
+ .track{overflow:hidden}
+ .row .title,.row .by{min-height:0;min-width:0;display:block;padding:0;max-width:100%;text-align:left;color:inherit}
+ .row .title:hover,.row .by:hover{text-decoration:underline;background:none;color:var(--green)}
+ .row .credits{margin-top:3px;color:var(--muted);font-size:12px;line-height:1.55;white-space:normal;overflow-wrap:anywhere}
+ .row .by{display:inline;padding:0;border-radius:0;font:inherit;white-space:normal}
+ .insights{padding:0 24px}.insights:empty{display:none}
+ .numbers,.privacy,.leaders{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:#b9c9bf;margin:10px 0}
+ .numbers span{background:#1d3028;border-radius:10px;padding:10px 14px;flex:auto}
+ .numbers b{color:#8bf7bf;font-size:18px;margin-left:6px}
+ .privacy span{flex:1;min-width:158px}.privacy button,.leaders button{color:var(--green);background:#25342e;padding:6px 10px;min-height:32px}
+ .masters{display:flex;gap:8px;flex-wrap:wrap;margin:8px 20px}
+ .masters:empty{display:none}.masters button{background:#21392f;color:#adf2cf;padding:8px 12px;border-radius:20px}
+ .row .unavailable{font-size:11px;color:#adbbbc;max-width:84px}
+ @media(max-width:960px){.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex:1;gap:3px}.tabs button{padding:6px;justify-content:center;min-height:32px}.studio aside{align-self:start}}
+ @media(max-width:720px){.insights{padding:0 11px}.tabs button{font-size:12px;min-width:0;gap:4px;padding:5px 2px}.artists{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;padding:5px}.artist-card>button:first-child{padding:10px}.artist-card .heart{min-width:30px;min-height:30px;padding:4px}.numbers span{padding:5px 8px}.numbers b{font-size:15px}.row .credits{font-size:11px}.row .unavailable{max-width:48px}.row .heart{padding:3px;min-width:25px}.masters{margin:8px 10px}.tabs svg{display:none}.row .title{padding:0}}
  </style>
  <audio crossorigin="anonymous" preload="auto"></audio>
  <div class="studio" hidden>
  <aside><h2>${svg('note')}Музыка</h2>
- <nav class="tabs">${btn('catalog','note','Обзор',true)}${btn('queue','list','Очередь',true)}${btn('saved','add','Плейлисты',true)}</nav>
+ <nav class="tabs">${btn('catalog','note','Обзор',true)}${btn('artists','people','Исполнители',true)}${btn('mixes','shuffle','Миксы',true)}${btn('favorites','heart','Избранное',true)}${btn('queue','list','Очередь',true)}${btn('saved','add','Плейлисты',true)}</nav>
  <div class="aside-label">Моя библиотека${btn('new','add','Создать плейлист')}</div><div class="library"></div>
  </aside>
  <main>
  <div class="hero"><div class="album" aria-hidden="true"></div><section><div class="eyebrow">Абоба • Музыка</div><h3></h3><div class="total"></div></section></div>
  <div class="tools"></div><div class="controls"></div><div class="hint"></div><div class="status" role="status"></div>
- <div class="head"><span class="number">#</span><span class="name">Трек и исполнитель</span><span>Действия</span></div>
+ <div class="insights"></div><div class="masters"></div><div class="head"><span class="number">#</span><span class="name">Трек и исполнитель</span><span>Действия</span></div>
  <div class="items"></div><div class="footer"></div></main></div>
  <div class="space" hidden style="height:112px"></div>
  <section class="dock" aria-label="Плеер" hidden></section>`
@@ -185,7 +217,8 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard}){
   clock()
  }
  function mark(){
-  for(const node of items.children)if(node.hasAttribute('data-i'))node.classList.toggle('active',!!current()&&key(shown[+node.dataset.i])===key(current()))
+  if(view==='artists')return
+  for(const node of items.children)if(node.hasAttribute('data-i')&&shown[+node.dataset.i])node.classList.toggle('active',!!current()&&key(shown[+node.dataset.i])===key(current()))
  }
  function toggle(){if(audio.paused){if(audio.error){failed=0;start(pos)}else play()}else audio.pause()}
  function play(){
@@ -202,7 +235,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard}){
  }
  function start(i){
   if(!queue[i])return
-  pos=i;serial++;notice='Загрузка…'
+  playedOnce=false;baseline=0;pos=i;serial++;notice='Загрузка…'
   document.querySelectorAll('video,audio').forEach(x=>{if(!x.paused)x.pause()})
   audio.src=url(current());play();media();paint()
   if(!panel.hidden&&view==='queue'&&page!==Math.floor(pos/PAGE)){page=Math.floor(pos/PAGE);fill()}
@@ -232,7 +265,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard}){
   }
  }
  audio.onpause=()=>{if(current())paint()}
- audio.ontimeupdate=audio.ondurationchange=clock
+ audio.ontimeupdate=()=>{clock();record()};audio.ondurationchange=clock
  document.addEventListener('play',e=>{if(e.target instanceof HTMLMediaElement&&e.target!==audio)audio.pause()},true)
  try{const v=localStorage.getItem('ab-music-level');if(v!==null)audio.volume=+v}catch{}
  function volume(v){
@@ -276,14 +309,223 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard}){
   }
   setTimeout(batch,20)
  }
+ // Favorites and optional listening history stay in this browser.
+ const artistId=name=>String(name||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase()
+ const artistsOf=e=>[...new Set((e?.performers||[]).map(artistId).filter(Boolean))]
+ const identity=()=>{const u=bridge.snapshot().currentUser;return u?.authenticated&&u.uid?'user:'+u.uid:'guest'}
+ let owner=identity(),localOK=true,playedOnce=false,baseline=0,artist='',artistQuery='',artistList=[],savedOnly=false,artistPage=0
+ let loaded,byArtist,byId,artistOrder,mixKind='daily',mix=[],artistSort='count',artistType='',mixInfo=''
+ const storageKey=()=> 'aboba:music:library:v1:'+owner
+ function readLibrary(){
+  let d
+  try{d=JSON.parse(localStorage.getItem(storageKey())||'{}')}catch{localOK=false}
+  const ids=x=>new Set(Array.isArray(x)?x.filter(v=>typeof v==='string'):[])
+  return {artists:ids(d?.artists),tracks:ids(d?.tracks),enabled:d?.enabled===true,events:Array.isArray(d?.events)?d.events.filter(v=>typeof v?.id==='string'&&Number.isFinite(v.at)).slice(-500):[]}
+ }
+ let lib=readLibrary()
+ function persist(){
+  try{localStorage.setItem(storageKey(),JSON.stringify({...lib,artists:[...lib.artists],tracks:[...lib.tracks]}));localOK=true}
+  catch{localOK=false;status('Браузер заблокировал сохранение. Изменения действуют до перезагрузки.')}
+ }
+ function buildArtists(){
+  const list=catalog()
+  if(loaded===list&&byId?.size===list.length)return
+  loaded=list;byArtist=new Map();byId=new Map()
+  for(const e of list){
+   byId.set(key(e),e)
+   for(const name of e.performers||[]){
+    const id=artistId(name)
+    if(!id)continue
+    let a=byArtist.get(id)
+    if(!a){a={id,name:String(name).trim(),songs:[],query:compact(normalize(name))};byArtist.set(id,a)}
+    if(a.songs.at(-1)!==e)a.songs.push(e)
+   }
+  }
+  artistOrder=[...byArtist.values()].sort((a,b)=>b.songs.length-a.songs.length||a.name.localeCompare(b.name,'ru'))
+ }
+ function secondsPlayed(){
+  let t=0
+  for(let i=0;i<audio.played.length;i++)t+=audio.played.end(i)-audio.played.start(i)
+  return t
+ }
+ function record(){
+  if(!lib.enabled||playedOnce||!current()||!Number.isFinite(audio.duration)||audio.duration<=0||audio.error)return
+  if(secondsPlayed()-baseline<Math.min(30,audio.duration/2))return
+  playedOnce=true
+  lib.events.push({id:key(current()),at:Date.now()})
+  lib.events=lib.events.slice(-500);persist()
+  if(view==='mixes'&&!panel.hidden)stats()
+ }
+ function analyze(){
+  const popular=new Map(),plays=new Map()
+  for(const {id} of lib.events){
+   const e=byId.get(id)
+   if(!e)continue
+   plays.set(id,1+(plays.get(id)||0))
+   for(const a of artistsOf(e))popular.set(a,1+(popular.get(a)||0))
+  }
+  return {popular,plays}
+ }
+ function stats(){
+  const {popular,plays}=analyze()
+  const top=[...popular].sort((a,b)=>b[1]-a[1]).slice(0,3)
+  qs('.insights').innerHTML='<div class="numbers"><span>Прослушиваний <b>'+lib.events.length+'</b></span><span>Треков <b>'+plays.size+'</b></span><span>Исполнителей <b>'+popular.size+'</b></span></div>'+
+   (top.length?'<div class="leaders">Чаще слушаешь '+top.map(([id,n])=>'<button data-c="artist" data-artist="'+h(id)+'">'+h(byArtist.get(id)?.name)+' · '+n+'</button>').join('')+'</div>':'')+
+   '<div class="privacy"><span>История '+(lib.enabled?'включена':'выключена')+'. Только в этом браузере, последние 500 прослушиваний. Засчитываем 30 секунд или половину короткого трека.</span><button data-c="tracking">'+(lib.enabled?'Выключить':'Включить историю')+'</button>'+(lib.events.length?'<button data-c="clear">Очистить</button>':'')+'</div>'
+ }
+ function makeMix(){
+  buildArtists()
+  const {plays}=analyze(),weights=new Map(),groups=new Set(),candidates=[]
+  const group=e=>e.sameSongGroupId||file(e)||key(e)
+  const add=(a,n)=>weights.set(a,(weights.get(a)||0)+n)
+  for(const a of lib.artists)add(a,5)
+  for(const id of lib.tracks){
+   const e=byId.get(id);if(!e)continue
+   groups.add(group(e));for(const a of artistsOf(e))add(a,3)
+  }
+  for(const {id,at} of lib.events){
+   const e=byId.get(id);if(!e)continue
+   groups.add(group(e));const w=1/(1+Math.max(0,Date.now()-at)/2592000000)
+   for(const a of artistsOf(e))add(a,w)
+  }
+  const personalized=weights.size||lib.tracks.size||plays.size
+  const related=new Map()
+  for(const [a,w] of weights){
+   for(const track of byArtist.get(a)?.songs||[]){
+    if(track.performers?.length<2)continue
+    for(const partner of artistsOf(track))if(!weights.has(partner))related.set(partner,Math.min(3,(related.get(partner)||0)+w/track.performers.length))
+   }
+  }
+  for(const e of loaded){
+   if(!file(e))continue
+   const id=key(e),n=plays.get(id)||0,fav=lib.tracks.has(id),known=groups.has(group(e))
+   if(mixKind==='repeat'&&!n)continue
+   if(mixKind==='discover'&&known)continue
+   const names=artistsOf(e)
+   let weight=0
+   for(const a of names)weight=Math.max(weight,weights.get(a)||related.get(a)||0)
+   const score=mixKind==='repeat'?n+Math.random()*.15:Math.pow(Math.random(),1/(.08+Math.min(weight,10)+(fav?5:0)+Math.min(n,4)))
+   candidates.push({e,score,primary:names[0],group:group(e),match:!!(fav||weight||n)})
+  }
+  candidates.sort((a,b)=>b.score-a.score)
+  const used=new Set(),counts=new Map()
+  mix=[]
+  for(const limit of [2,3,30]){
+   for(const row of candidates){
+    if(mix.length>=30)break
+    if(limit===2&&(mixKind==='repeat'||!row.match||mix.length>=21))continue
+    if(used.has(row.group)||mixKind!=='repeat'&&(counts.get(row.primary)||0)>=limit)continue
+    mix.push(row.e);used.add(row.group);counts.set(row.primary,(counts.get(row.primary)||0)+1)
+   }
+  }
+  mixInfo=mixKind==='repeat'?'Треки по числу прослушиваний в этом браузере.':!personalized?'Пока это случайная подборка. Добавь любимых артистов или треки, либо включи историю.':mixKind==='discover'?'Новые песни с учётом любимых исполнителей. Исключены избранные и уже прослушанные треки.':'Любимые треки, знакомые исполнители и немного нового. Недавние прослушивания влияют сильнее.'
+ }
+ function heart(action,id,on,label=''){
+  const title=on?'Убрать из избранного':'В избранное'
+  return '<button class="heart" data-c="'+action+'" data-id="'+h(id)+'" title="'+title+'" aria-label="'+title+'" aria-pressed="'+on+'">'+svg('heart')+(label?(on?'В избранном':'В избранное'):'')+'</button>'
+ }
+ function toggleFavorite(group,id){
+  const set=lib[group]
+  if(set.has(id))set.delete(id);else set.add(id)
+  persist()
+  if(!panel.hidden){
+   if(view==='favorites'||view==='artists'&&savedOnly)fill()
+   for(const b of root.querySelectorAll('.heart')){
+    if(b.dataset.id!==id||(b.dataset.c==='follow')!==(group==='artists'))continue
+    b.outerHTML=heart(b.dataset.c,id,set.has(id),b.closest('.tools'))
+   }
+   status(localOK?(set.has(id)?'В избранном на этом устройстве':'Удалено из избранного'):'Не удалось сохранить в браузере')
+  }
+ }
+ function artistLinks(e){
+  const links=(e.performers||[]).map(n=>'<button class="by" data-c="artist" data-artist="'+h(artistId(n))+'">'+h(n)+'</button>').join(', ')
+  return '<div class="copy track"><button class="title" data-c="single"><strong>'+h(title(e))+'</strong></button><div class="credits">'+(e.sameSongTitle?h(e.title)+' · ':'')+(links||h(e.type))+'</div></div>'
+ }
+ function vinyl(a){
+  let tone=0
+  for(const c of a.id)tone=(tone*31+c.codePointAt(0))%360
+  const words=a.name.split(/\s+/)
+  const letters=words.length>1?[Array.from(words[0])[0],Array.from(words.at(-1))[0]]:Array.from(a.name).slice(0,2)
+  return '<span class="cover disc" aria-hidden="true" style="--tone:'+tone+'"><span>'+h(letters.join('').toUpperCase())+'</span></span>'
+ }
+ function artistCards(list){
+  return list.map(a=>'<div class="artist-card"><button data-c="artist" data-artist="'+h(a.id)+'">'+vinyl(a)+'<strong>'+h(a.name)+'</strong><small>Треков: '+a.songs.length+'</small></button>'+heart('follow',a.id,lib.artists.has(a.id))+'</div>').join('')
+ }
+ function specialTools(){
+  const select=(a,label,selected)=>'<button data-c="'+a+'" aria-pressed="'+selected+'">'+label+'</button>'
+  const actions='<button class="primary" data-c="all">'+svg('play')+'Слушать</button><button data-c="save">В плейлист</button>'
+  const filter='<input class="field" type="search" placeholder="Поиск исполнителя" aria-label="Поиск исполнителя" value="'+h(artistQuery)+'">'
+  const tools=qs('.tools'),hint=qs('.hint')
+  if(view==='artists'){
+   tools.innerHTML=filter+select('following','В избранном',savedOnly)+select('alphabet','А — Я',artistSort==='name')
+   hint.textContent='Совместные треки есть у каждого исполнителя.'
+   qs('.field').oninput=e=>{artistQuery=e.target.value;page=0;clearTimeout(timer);timer=setTimeout(()=>{timer=0;fill()},100)}
+  }else if(view==='artist'){
+   tools.innerHTML='<button data-c="artists">← Исполнители</button>'+actions+heart('follow',artist,lib.artists.has(artist),true)+['','OP','ED'].map(t=>'<button data-c="type" data-value="'+t+'" aria-pressed="'+(artistType===t)+'">'+(t||'Все')+'</button>').join('')
+   hint.textContent=''
+  }else if(view==='favorites'){
+   tools.innerHTML=actions
+   hint.textContent='Избранное хранится в этом браузере отдельно для каждого профиля.'
+  }else if(view==='mixes'){
+   tools.innerHTML=select('daily','Для тебя',mixKind==='daily')+select('discover','Открытия',mixKind==='discover')+select('repeatMix','На повторе',mixKind==='repeat')+btn('refresh','shuffle','Обновить',true)+actions
+   hint.textContent=mixInfo
+   stats()
+  }
+ }
+ function artistDirectory(){
+  const q=compact(normalize(artistQuery))
+  artistList=artistOrder.filter(a=>(!savedOnly||lib.artists.has(a.id))&&(!q||a.query.includes(q)))
+  if(artistSort==='name')artistList.sort((a,b)=>a.name.localeCompare(b.name,'ru'))
+  page=Math.max(0,Math.min(page,Math.ceil(artistList.length/PAGE)-1))
+  artistPage=page
+  qs('h3').textContent='Исполнители'
+  qs('.total').textContent='Исполнителей: '+artistList.length.toLocaleString('ru-RU')
+  album(artistList.slice(0,4).map(a=>a.songs[0]))
+  items.innerHTML=artistList.length?'<div class="artists">'+artistCards(artistList.slice(page*PAGE,page*PAGE+PAGE))+'</div>':'<div class="empty">'+(!loaded.length?'Загружаем каталог…':savedOnly?'Добавь исполнителя в избранное с помощью сердца':'Нет совпадений')+'</div>'
+  pagination(artistList.length)
+ }
+ function showArtist(id){
+  artist=id;artistType=''
+  open('artist')
+ }
+ function handleLibrary(a,b){
+  switch(a){
+   case 'artist':showArtist(b.dataset.artist);break
+   case 'artists':case 'favorites':case 'mixes':open(a);break
+   case 'follow':toggleFavorite('artists',b.dataset.id);break
+   case 'like':toggleFavorite('tracks',b.dataset.id);break
+   case 'type':artistType=b.dataset.value;page=0;draw();break
+   case 'following':savedOnly=!savedOnly;page=0;draw();break
+   case 'alphabet':artistSort=artistSort==='name'?'count':'name';page=0;draw();break
+   case 'daily':case 'discover':case 'repeatMix':case 'refresh':
+    if(a!=='refresh')mixKind=a==='repeatMix'?'repeat':a
+    page=0;makeMix();draw();break
+   case 'tracking':
+    lib.enabled=!lib.enabled;baseline=secondsPlayed();persist();stats()
+    status(localOK?(lib.enabled?'История включена на этом устройстве':'Новые прослушивания не сохраняются'):'Не удалось сохранить настройку');break
+   case 'clear':
+    if(confirm('Удалить историю прослушиваний в этом браузере? Избранное останется.')){
+     lib.events=[];baseline=secondsPlayed();persist();makeMix();draw()
+     if(localOK)status('История очищена')
+    }break
+   default:return false
+  }
+  return true
+ }
  function draw(){
-  clearTimeout(timer)
-  root.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.c===view)))
+  clearTimeout(timer);timer=0
+  qs('.insights').replaceChildren()
+  qs('.masters').replaceChildren()
+  qs('.head').hidden=view==='artists'
+  root.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.c===(view==='artist'?'artists':view))))
   const all=rows()
   if(!selected())selection=all[0]?.id||''
   const choices=all.map(p=>'<option value="'+h(p.id)+'" '+(p.id===selection?'selected':'')+'>'+h(p.title)+' · '+p.trackIds.length+'</option>').join('')
   const saved=view==='saved',browse=view==='catalog',q=view==='queue'
   qs('.library').innerHTML=all.map((p,i)=>'<button data-c="pick" data-key="'+i+'" aria-pressed="'+(saved&&p.id===selection)+'"><b>'+svg('note')+'</b><span>'+h(p.title)+'<small>'+p.trackIds.length+' треков</small></span></button>').join('')||'<button data-c="new">'+svg('add')+'Новый плейлист</button>'
+  if(['artist','artists','favorites','mixes'].includes(view)){
+   buildArtists();specialTools();fill();return
+  }
   const controls=qs('.tools')
   controls.innerHTML=(saved&&choices?'<select aria-label="Плейлист">'+choices+'</select>':'')+
     (browse?'<input type="search" class="field" placeholder="Трек, аниме или исполнитель" aria-label="Поиск музыки" value="'+h(search)+'">':'')+
@@ -303,7 +545,16 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard}){
  }
  function fill(){
   const q=view==='queue',saved=view==='saved'
-  if(q)shown=queue
+  if(view==='artists'){shown=[];artistDirectory();return}
+  if(view==='artist'){
+   shown=(byArtist.get(artist)?.songs||[]).filter(e=>!artistType||e.type===artistType)
+   qs('.hint').textContent=shown.some(e=>!file(e))?'При воспроизведении треки без аудио пропускаются.':''
+  }else if(view==='favorites'){
+   shown=[...lib.tracks].reverse().map(id=>byId.get(id)).filter(Boolean)
+   const savedArtists=[...lib.artists].reverse().map(id=>byArtist.get(id)).filter(Boolean)
+   qs('.masters').innerHTML=savedArtists.slice(0,12).map(a=>'<button data-c="artist" data-artist="'+h(a.id)+'">'+h(a.name)+'</button>').join('')+(savedArtists.length>12?'<button data-c="showLiked">Все исполнители</button>':'')
+  }else if(view==='mixes')shown=mix
+  else if(q)shown=queue
   else if(saved)shown=playable((selected()?.trackIds||[]).map(id=>lookup(String(id))))
   else{
    const words=normalize(search).split(' ').filter(Boolean)
@@ -316,23 +567,30 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard}){
   }
   page=Math.max(0,Math.min(page,Math.ceil(shown.length/PAGE)-1))
   const visible=shown.slice(page*PAGE,page*PAGE+PAGE)
-  qs('h3').textContent=q?'Очередь':saved?(selected()?.title||'Плейлисты'):filterMode?'Из каталога':kind==='OP'?'Опенинги':kind==='ED'?'Эндинги':'Опенинги и эндинги'
+  qs('h3').textContent=view==='artist'?(byArtist.get(artist)?.name||'Исполнитель'):view==='favorites'?'Избранное':view==='mixes'?({daily:'Для тебя',discover:'Открытия',repeat:'На повторе'})[mixKind]:q?'Очередь':saved?(selected()?.title||'Плейлисты'):filterMode?'Из каталога':kind==='OP'?'Опенинги':kind==='ED'?'Эндинги':'Опенинги и эндинги'
   qs('.total').textContent='Треков: '+shown.length.toLocaleString('ru-RU')
+  album(shown)
+  items.innerHTML=visible.map((e,k)=>{
+   const i=page*PAGE+k
+   return '<div class="row" data-i="'+i+'"><span class="number">'+(i+1)+'</span>'+pic(e)+artistLinks(e)+'<span class="tag">'+h(e.type)+'</span>'+heart('like',key(e),lib.tracks.has(key(e)))+
+   (!file(e)?'<span class="unavailable">Без аудио</span>':
+   (q?btn('up','up','Выше')+btn('down','down','Ниже'):btn('enqueue','add','В очередь'))+
+   (saved||q?btn('remove','close','Убрать'):btn('one','list','В плейлист')))+'</div>'
+  }).join('')||'<div class="empty">'+(view==='favorites'?'Нажми на сердечко рядом с треком, чтобы добавить его сюда.':view==='mixes'?'Здесь появятся треки после прослушивания.':view==='artist'?'Нет треков этого типа.':q?'Выбери треки в обзоре':saved?(rows().length?'Нет доступных треков':'Создай плейлист или выбери трек в обзоре'):!sourceList?.length?'Загружаем каталог…':'Ничего не нашли. Попробуй другое название или измени фильтры.')+'</div>'
+  mark()
+  pagination(shown.length)
+ }
+ function album(shown){
   const covers=shown.slice(0,4)
   const id=covers.map(key).join(',')
   if(id!==albumKey||!qs('.album').children.length){
    albumKey=id
    qs('.album').innerHTML=Array.from({length:4},(_,i)=>covers[i]?pic(covers[i]):'<span class="cover">'+svg('note')+'</span>').join('')
   }
-  items.innerHTML=visible.map((e,k)=>{
-   const i=page*PAGE+k
-   return '<div class="row" data-i="'+i+'"><span class="number">'+(i+1)+'</span>'+pic(e)+'<button class="copy" data-c="single">'+info(e)+'</button><span class="tag">'+h(e.type)+'</span>'+
-   (q?btn('up','up','Выше')+btn('down','down','Ниже'):btn('enqueue','add','В очередь'))+
-   (saved||q?btn('remove','close','Убрать'):btn('one','list','В плейлист'))+'</div>'
-  }).join('')||'<div class="empty">'+(q?'Выбери треки в обзоре':saved?(rows().length?'Нет доступных треков':'Создай плейлист или выбери трек в обзоре'):!sourceList?.length?'Загружаем каталог…':'Ничего не нашли. Попробуй другое название или измени фильтры.')+'</div>'
-  mark()
-  qs('.footer').innerHTML='<small>'+(shown.length>PAGE?'Страница '+(page+1)+' из '+Math.ceil(shown.length/PAGE):'')+'</small>'+(shown.length>PAGE?'<div>'+btn('back','prev','Назад')+btn('forward','next','Далее')+'</div>':'')
-  if(qs('[data-c=back]')){qs('[data-c=back]').disabled=!page;qs('[data-c=forward]').disabled=(page+1)*PAGE>=shown.length}
+ }
+ function pagination(count){
+  qs('.footer').innerHTML='<small>'+(count>PAGE?'Страница '+(page+1)+' из '+Math.ceil(count/PAGE):'')+'</small>'+(count>PAGE?'<div>'+btn('back','prev','Назад')+btn('forward','next','Далее')+'</div>':'')
+  if(qs('[data-c=back]')){qs('[data-c=back]').disabled=!page;qs('[data-c=forward]').disabled=(page+1)*PAGE>=count}
  }
  function open(name,add=null,fromHistory=false){
   if(panel.hidden){
@@ -342,7 +600,14 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard}){
    nav.setAttribute('aria-current','page')
    panel.hidden=false
   }
-  pending=add;view=name;page=name==='queue'?Math.max(0,Math.floor(pos/PAGE)):0
+  if(!fromHistory){
+   const u=new URL(location.href)
+   if(name==='artist'&&u.searchParams.get('artist')!==artist){
+    u.searchParams.set('artist',artist)
+    history.pushState({...history.state,music:true},'',u)
+   }else if(name!=='artist'&&u.searchParams.has('artist'))history.replaceState(history.state,'',studioURL(true))
+  }
+  pending=add;view=name;if(view==='mixes')makeMix();page=name==='artists'?artistPage:name==='queue'?Math.max(0,Math.floor(pos/PAGE)):0
   if(name!=='catalog')search=''
   status('');draw();paint();window.scrollTo(0,0)
  }
@@ -362,7 +627,14 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard}){
  const top=document.querySelector('#opedchart-root')
  if(top)new MutationObserver(place).observe(top,{childList:true})
  nav.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey)return;e.preventDefault();open('catalog')}
- window.addEventListener('popstate',()=>onMusic()?open('catalog',null,true):close())
+ function restoreMusic(){
+  if(!onMusic()){close();return}
+  const last=view
+  artist=artistId(new URLSearchParams(location.search).get('artist'))
+  artistType=''
+  open(artist?'artist':last==='artist'?'artists':'catalog',null,true)
+ }
+ window.addEventListener('popstate',restoreMusic)
  document.addEventListener('click',e=>{
   if(!e.isTrusted||panel.hidden||e.target.closest('.am-nav')||e.ctrlKey||e.metaKey)return
   const tab=e.target.closest('.oc-tab-btn,.oc-topbar-brand,.oc-topbar-events')
@@ -436,6 +708,8 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard}){
   const b=ev.target.closest('[data-c]')||ev.target.closest('.row .cover');if(!b)return
   const a=b.dataset.c||'single',i=Number(b.closest('.row')?.dataset.i),e=shown[i]
   if(timer&&view==='catalog'&&['save','all'].includes(a)){clearTimeout(timer);timer=0;fill()}
+  if(a==='showLiked'){savedOnly=true;artistPage=0;artistQuery='';open('artists');return}
+  if(handleLibrary(a,b))return
   if(a==='pick'){selection=rows()[+b.dataset.key]?.id;open('saved',pending);return}
   if(a==='kind'){kind=b.dataset.kind;page=0;draw();return}
   if(a==='scope'){filterMode=!filterMode;page=0;draw();return}
@@ -444,8 +718,9 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard}){
   if(['append','new','rename','delete'].includes(a)||a==='remove'&&view==='saved')return void edit(a,e)
   if(['up','down','remove'].includes(a))return change(i,a)
   switch(a){
-   case 'single':if(view==='queue'){failed=0;start(i)}else begin(shown,i);break
-   case 'all':if(shown.length){begin(shown)}else status('Нет доступных треков');break
+   case 'single':if(!file(e)){status('Аудио для этого трека пока недоступно');break}
+    if(view==='queue'){failed=0;start(i)}else{const tracks=playable(shown);begin(tracks,tracks.indexOf(e))}break
+   case 'all':if(shown.length){begin(playable(shown))}else status('Нет доступных треков');break
    case 'one':open('saved',[e]);break
    case 'saveone':open('saved',[current()]);break
    case 'save':if(!shown.length)status('Сначала выбери треки');else if(shown.length>200)status('В подборку помещается 200 треков. Сузь выборку.');else open('saved',shown.slice());break
@@ -478,7 +753,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard}){
   if(a==='open')open(current()?'queue':'catalog')
   if(a==='filter'){const list=playable(filtered());if(list.length)begin(list);else{filterMode=true;open('catalog')}}
  }
- if(onMusic())open('catalog',null,true)
+ if(onMusic())restoreMusic()
  const card=document.querySelector('#oc-opening-modal')
  function decorate(){
   const node=card.querySelector('.oc-opening-title-block')
@@ -503,9 +778,15 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard}){
   const uid=bridge.snapshot().currentUser?.uid
   if(account&&account!==uid){stop();close();selection='';pending=null}
   account=uid
+  const nextOwner=identity()
+  if(owner!==nextOwner){owner=nextOwner;lib=readLibrary();baseline=secondsPlayed();mix=[];if(!panel.hidden){if(view==='mixes')makeMix();draw()}}
   if(!panel.hidden&&!saving){
    if(view==='catalog'&&sourceList!==available()){prepare();fill()}
    if(view==='saved')draw()
+   if(['artist','artists','favorites','mixes'].includes(view)&&loaded!==catalog()){
+    if(view==='mixes')makeMix()
+    buildArtists();fill()
+   }
   }
  })
 }
