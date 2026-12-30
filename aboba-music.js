@@ -854,6 +854,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   syncFavorites()
  }
  function refreshFavorites(){
+  notifyVideoFavorites()
   if(current())paint()
   if(panel.hidden)return
   if(view==='mixes'){makeMix();draw()}
@@ -1186,6 +1187,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   const set=lib[group]
   if(set.has(id))set.delete(id);else set.add(id)
   persist();changedFavorite(group,id,set.has(id))
+  if(group==='tracks')notifyVideoFavorites()
   if(!panel.hidden){
    if(group==='tracks'){
     if(view==='saved')draw()
@@ -1384,6 +1386,13 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   qs('.library').innerHTML=item({id:favoriteId,title:'Избранные песни'},-1,'<b class="liked-cover">'+svg('heart')+'</b>',lib.tracks.size)+
    (all.map((p,i)=>item(p,i,'<b>'+thumb(p)+'</b>',p.trackIds.length)).join('')||'<button data-c="new">'+svg('add')+'Новый плейлист</button>')
  }
+ function notifyVideoFavorites(){window.dispatchEvent(new Event('aboba:favorites-updated'))}
+ window.addEventListener('aboba:video-favorite',ev=>{
+  const e=lookup(String(ev.detail?.id||''))
+  if(!file(e)||owner!==identity())return
+  if(ev.detail.toggle===true)toggleFavorite('tracks',key(e))
+  ev.detail.liked=lib.tracks.has(key(e))
+ })
  window.addEventListener('aboba:add-track',ev=>{
   const e=lookup(String(ev.detail?.id||''))
   if(e&&file(e))pickLists([e])
@@ -1989,6 +1998,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   account=uid
   const nextOwner=identity()
   if(owner!==nextOwner){owner=nextOwner;lib=readLibrary();initFavorites();syncFavorites();filters=defaults();baseline=secondsPlayed();mix=[];if(current())paint();if(!panel.hidden){if(view==='mixes')makeMix();draw()}}
+  if(document.querySelector('.abp-favorite'))notifyVideoFavorites()
   if(picker.open&&!saving&&activePick?.uid===uid)renderChoices()
   if(!panel.hidden&&!saving){
    if(view==='catalog'&&sourceList!==available()){prepare();fill()}
