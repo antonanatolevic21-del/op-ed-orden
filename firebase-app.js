@@ -309,6 +309,7 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
         uncertainDirector: Boolean(opening.uncertainDirector),
         uncertainImage: Boolean(opening.uncertainImage),
         sameSongGroupId: String(opening.sameSongGroupId || opening.songGroupId || "").trim(),
+        ...(typeof opening.songTitleAuto === "boolean" ? {songTitleAuto: opening.songTitleAuto} : {}),
         ...(typeof opening.songTitle === "string" ? {songTitle: opening.songTitle.trim()} : {}),
         sameSongTitle: String(opening.sameSongTitle || opening.songGroupTitle || "").trim(),
         link: String(opening.link || "").trim(),
@@ -1012,31 +1013,74 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
       })).filter(row => row.title);
     }
 
-    async function saveUserCollections(nickname, collections) {
-      const displayName = String(nickname || "").trim();
-      const safeName = normalizeNickname(displayName);
-      const uid = requirePersonalUid();
-      if (!safeName) throw new Error("Никнейм обязателен");
-      const profileRef = doc(db, "userProfiles", safeName);
-      const cached = cachedAccountProfile(uid);
-      if (cached?.id !== safeName) {
-        const profile = await getDoc(profileRef).catch(() => getDocFromCache(profileRef));
-        if (!profile.exists()) throw new Error("Профиль не найден");
-        if (String(profile.data()?.authUid || "") !== uid && !adminUids.includes(uid)) throw new Error("Нельзя менять подборки другого пользователя");
+    function mergeMusicCollections(base, wanted, live) {
+      const byId = rows => new Map(rows.map(row => [row.id, row]));
+      const prior = byId(base), next = byId(wanted), result = byId(live);
+      const fields = ['title', 'cover', 'description'];
+      const different = (a,b) => fields.some(k => (a[k] || '') !== (b[k] || '')) ||
+        JSON.stringify(a.trackIds) !== JSON.stringify(b.trackIds);
+      const conflict = () => { throw Error('Плейлист изменился на другом устройстве. Обнови страницу и повтори действие.'); };
+      for (const [id, old] of prior) {
+        const edit = next.get(id), remote = result.get(id);
+        if (!edit) {
+          if (remote && different(remote, old)) conflict();
+          result.delete(id);
+          continue;
+        }
+        if (!different(old, edit)) continue;
+        if (!remote) conflict();
+        const merged = {...remote};
+        for (const k of fields) {
+          if ((old[k] || '') === (edit[k] || '')) continue;
+          if ((remote[k] || '') !== (old[k] || '') && (remote[k] || '') !== (edit[k] || '')) conflict();
+          if (edit[k]) merged[k] = edit[k]; else delete merged[k];
+        }
+        const removed = new Set(old.trackIds.filter(t => !edit.trackIds.includes(t)));
+        const added = edit.trackIds.filter(t => !old.trackIds.includes(t));
+        const retained = edit.trackIds.filter(t => old.trackIds.includes(t));
+        const reordered = JSON.stringify(retained) !== JSON.stringify(old.trackIds.filter(t => !removed.has(t)));
+        if (reordered && JSON.stringify(remote.trackIds) !== JSON.stringify(old.trackIds)) conflict();
+        merged.trackIds = reordered ? edit.trackIds : [...new Set([...remote.trackIds.filter(t => !removed.has(t)), ...added])];
+        if (merged.trackIds.length > 200) throw Error('В плейлисте недостаточно места.');
+        result.set(id, merged);
       }
-      if (currentUserUid() !== uid) throw new Error('Аккаунт изменился.');
-      const rows = cleanUserCollections(collections);
-      await setDoc(profileRef, {
-        collections: rows,
-        collectionsUpdatedAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-      }, { merge: true });
-      return rows;
+      for (const [id, row] of next) if (!prior.has(id)) {
+        if (result.has(id) && different(result.get(id), row)) conflict();
+        result.set(id, row);
+      }
+      if (result.size > 40) throw Error('В профиле уже 40 подборок.');
+      const order = rows => rows.map(r => r.id).filter(k => next.has(k) && prior.has(k));
+      if (JSON.stringify(order(base)) !== JSON.stringify(order(wanted))) {
+        if (JSON.stringify(order(live)) !== JSON.stringify(order(base))) conflict();
+        const rank = new Map(wanted.map((r,i) => [r.id,i]));
+        return [...result.values()].sort((a,b) => (rank.get(a.id) ?? 99) - (rank.get(b.id) ?? 99));
+      }
+      return [...result.values()];
+    }
+    async function saveUserCollections(nickname, collections, baseline) {
+      const safeName = normalizeNickname(String(nickname || '').trim());
+      const uid = requirePersonalUid();
+      if (!safeName) throw Error('Никнейм обязателен');
+      const profileRef = doc(db, 'userProfiles', safeName);
+      const desired = cleanUserCollections(collections);
+      const base = Array.isArray(baseline) ? cleanUserCollections(baseline) : null;
+      if (desired.length !== collections.length || collections.some(r => r.trackIds?.length > 200)) throw Error('Проверь лимиты плейлистов.');
+      return runTransaction(db, async tx => {
+        const snapshot = await tx.get(profileRef);
+        if (!snapshot.exists()) throw Error('Профиль не найден');
+        const profile = snapshot.data();
+        if (currentUserUid() !== uid || (profile.authUid !== uid && !adminUids.includes(uid))) throw Error('Аккаунт изменился.');
+        const live = cleanUserCollections(profile.collections);
+        if (!base && live.length) throw Error('Обнови страницу перед сохранением плейлиста.');
+        const rows = mergeMusicCollections(base || [], desired, live);
+        tx.update(profileRef, {collections:rows, collectionsUpdatedAt:serverTimestamp(), updatedAt:serverTimestamp()});
+        return rows;
+      });
     }
 
     const JOURNAL_FIELDS = [
       "title", "type", "year", "season", "studios", "directors", "performers",
-      "franchises", "alternativeTitles", "animeRefs", "quizDifficulty", "songTitle", "sameSongGroupId", "sameSongTitle",
+      "franchises", "alternativeTitles", "animeRefs", "quizDifficulty", "releaseDate", "songTitle", "songTitleAuto", "sameSongGroupId", "sameSongTitle",
       "image", "fallbackImage", "coverPositionY", "link", "notes", "isChinese", "isMovie", "isShortened",
       "uncertainPerformer", "uncertainDirector", "uncertainImage"
     ];
