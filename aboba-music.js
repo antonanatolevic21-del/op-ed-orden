@@ -325,7 +325,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    document.body.append(tmp);tmp.select()
    try{if(!document.execCommand('copy'))throw Error()}catch{toast('Не удалось скопировать. Проверь доступ к буферу обмена.');return}finally{tmp.remove()}
   }
-  if(diagnostic){report.querySelector('[data-c=report-copy]').textContent='Скопировано';return}
+  if(diagnostic){const button=report.querySelector('[data-c=report-copy]');button.textContent='Скопировано';setTimeout(()=>button.textContent='Скопировать',1500);return}
   toast('Скопировано: '+text)
  }
  const title=e=>song(e)||e?.sameSongTitle||e?.title||'Без названия'
@@ -376,7 +376,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   if(remember)lastIssue=reason+' '+detail
   report.querySelector('strong').textContent=reason
   report.querySelector('small').textContent=snapshot
-  report.querySelector('[data-c=report-copy]').textContent='Скопировать'
+  if(report.hidden)report.querySelector('[data-c=report-copy]').textContent='Скопировать'
   report.hidden=false
  }
  function mediaIssue(){
@@ -440,15 +440,56 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  function clearStartup(){
   const job=startup
   startup=null
-  if(job){clearTimeout(job.hint);clearTimeout(job.timer);job.controller.abort()}
+  if(job){clearInterval(job.pulse);clearTimeout(job.probeTimer);clearTimeout(job.hint);clearTimeout(job.timer);job.controller.abort()}
  }
+ async function readAudioResponse(r,job,live){
+  const total=Number(r.headers.get('content-length'))||0
+  const kb=n=>Math.ceil(n/1024)+' КБ'
+  const reader=r.body?.getReader()
+  if(!reader)return r.blob()
+  const parts=[]
+  let received=0,lastPaint=-1000
+  function update(){
+   job.detail='HTTP '+r.status+' · '+kb(received)+(total?' из '+kb(total):'')
+   if(performance.now()-lastPaint<800||!live()||report.hidden)return
+   lastPaint=performance.now()
+   reportLoad(received?'Получаем аудио':'Сервер ответил, ждём первые байты',job.detail)
+  }
+  update()
+  try{
+   while(live()){
+    const {value,done}=await reader.read()
+    if(done)break
+    received+=value.byteLength
+    if(received>20000000)throw new RangeError('size')
+    parts.push(value)
+    update()
+   }
+   return new Blob(parts,{type:r.headers.get('content-type')})
+  }finally{reader.releaseLock()}
+ }
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)startup?.check()})
+ window.addEventListener('pageshow',()=>startup?.check())
  function watchStartup(finalAttempt=false){
   clearStartup()
-  const job=startup={controller:new AbortController(),serial}
+  const job=startup={controller:new AbortController(),serial,deadline:Date.now()+(finalAttempt?6500:26500)}
   const live=()=>startup===job&&serial===job.serial&&current()&&!audio.paused&&!audio.ended
-  job.hint=setTimeout(()=>{if(live())reportLoad(finalAttempt?'Файл получен, ждём запуска в браузере':audio.readyState===0?'Браузер ещё не получил данные о треке':'Ждём данные для воспроизведения')},3000)
-  function failStart(reason,detail){
-   if(!live())return
+  job.check=()=>{
+   if(startup!==job||serial!==job.serial||!current())return
+   if(Date.now()>=job.deadline){
+    failStart('Время ожидания истекло',job.detail,true)
+    return
+   }
+   if(!job.retrying||report.hidden)return
+   const secs=Math.max(0,Math.ceil((job.deadline-Date.now())/1000))
+   const text=job.detail+(job.probe?' · '+job.probe:'')
+   reportLoad('Повторная загрузка · осталось '+secs+' с',text)
+  }
+  job.pulse=setInterval(job.check,1000)
+  job.hint=setTimeout(()=>{if(live()&&!job.retrying)reportLoad(finalAttempt?'Файл получен, ждём запуска в браузере':audio.readyState===0?'Браузер ещё не получил данные о треке':'Ждём данные для воспроизведения')},3000)
+  function failStart(reason,detail,expired=false){
+   if(!expired&&!live())return
+   if(job.probe)detail=[detail,job.probe].filter(Boolean).join(' · ')
    reportLoad(!navigator.onLine?'Браузер сообщает об отсутствии сети':reason||(finalAttempt?'Файл получен, но воспроизведение не началось':'Повторный запрос не завершился за 18 с'),detail)
    lastPosition=audio.currentTime||lastPosition
    clearStartup();cancelResume();serial++;needsReload=true
@@ -456,26 +497,43 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    notice=navigator.onLine?'Не загрузилось. Нажми ▶ для повтора':'Нет сети. Нажми ▶ после подключения'
    paint()
   }
-  job.timer=setTimeout(async()=>{
+  async function retry(){
    if(!live())return
    if(finalAttempt||!navigator.onLine){failStart();return}
+   job.retrying=true
+   job.deadline=Math.min(job.deadline,Date.now()+18000)
    notice='Повторная загрузка…';paint()
-   reportLoad('За 8 с воспроизведение не началось. Запрашиваем файл целиком.', '',true)
-   job.timer=setTimeout(failStart,18000)
+   job.detail='Повторный запрос · ждём ответ сервера'
+   reportLoad('Запрашиваем файл целиком',job.detail,true)
+   job.timer=setTimeout(job.check,18000)
+   // Test response headers independently only when the full request is also silent.
+   job.probeTimer=setTimeout(()=>{
+    if(!live()||job.headers)return
+    job.probe='проверка HEAD…'
+    fetch(url(current())+'&check='+Date.now(),{method:'HEAD',credentials:'omit',cache:'no-store',redirect:'error',signal:job.controller.signal})
+     .then(r=>{job.probe='HEAD '+r.status}).catch(e=>{job.probe='HEAD '+e.name})
+   },4000)
    try{
     // Bypass a wedged partial response. Keep the stream if it recovers first.
     const r=await fetch(url(current())+'&retry='+Date.now(),{credentials:'omit',redirect:'error',cache:'no-store',signal:job.controller.signal})
+    job.headers=true
     if(r.status!==200||!r.headers.get('content-type')?.startsWith('audio/')||Number(r.headers.get('content-length'))>20000000){
      failStart(r.status!==200?httpIssue(r.status):Number(r.headers.get('content-length'))>20000000?'Аудиофайл больше 20 МБ':'Сервер вернул не аудио','HTTP '+r.status);return
     }
-    const blob=await r.blob()
+    const blob=await readAudioResponse(r,job,live)
     if(!live())return
     if(!blob.size||blob.size>20000000){failStart(blob.size?'Аудиофайл больше 20 МБ':'Получен пустой файл','HTTP '+r.status);return}
     const at=audio.currentTime||lastPosition
+    job.detail='HTTP '+r.status+' · '+Math.ceil(blob.size/1024)+' КБ'
+    if(!report.hidden)reportLoad('Файл получен. Запускаем воспроизведение',job.detail,true)
     releaseBlob();activeBlob=URL.createObjectURL(blob)
     reloadAt(at,true)
-   }catch(err){if(live())failStart('Не удалось получить аудио при повторной загрузке',err.name)}
-  },finalAttempt?6000:8000)
+   }catch(err){if(live())failStart(err instanceof RangeError?'Аудиофайл больше 20 МБ':'Не удалось получить аудио при повторной загрузке',job.detail+' · '+err.name)}
+  }
+  job.timer=setTimeout(()=>{
+   if(finalAttempt||!audio.readyState&&!navigator.connection?.saveData)retry()
+   else job.timer=setTimeout(retry,5000)
+  },finalAttempt?6000:3000)
  }
  function play(finalAttempt=false){
   const n=serial
