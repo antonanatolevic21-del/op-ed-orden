@@ -501,9 +501,11 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         publishAppData('manual-ranks-saved');
         return next;
       },
-      async saveCollections(collections) {
+      async saveCollections(collections, baseline = dailyProfileFor(myName)?.collections || []) {
         if (!window.OPED_DB?.saveUserCollections) throw new Error('Хранилище подборок ещё не подключено.');
-        const rows = await window.OPED_DB.saveUserCollections(myName, collections);
+        const name = myName, uid = currentPersonalUid();
+        const rows = await window.OPED_DB.saveUserCollections(name, collections, structuredClone(baseline));
+        if (myName !== name || uid !== currentPersonalUid()) throw Error('Аккаунт изменился.');
         const profileIndex = firebaseUserProfiles.findIndex(row => normalizedAccountName(row.nicknameKey || row.nickname || row.id) === normalizedAccountName(myName));
         if (profileIndex >= 0) firebaseUserProfiles[profileIndex] = { ...firebaseUserProfiles[profileIndex], collections: rows };
         publishAppData('collections-saved');
@@ -1396,6 +1398,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         uncertainDirector: Boolean(row.uncertainDirector),
         uncertainImage: Boolean(row.uncertainImage),
         sameSongGroupId: String(row.sameSongGroupId || row.songGroupId || '').trim(),
+        songTitleAuto: row.songTitleAuto === true,
         songTitle: String(row.songTitle || '').trim(),
         sameSongTitle: String(row.sameSongTitle || row.songGroupTitle || '').trim(),
         link: row.link || '',
@@ -6242,7 +6245,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
           <div class="oc-editgrid3">
             <div class="oc-edit-field-with-status"><input class="oc-e-image" type="text" value="${escapeHtml(entry.image || '')}" placeholder="Основная картинка / постер (URL)" /><label class="oc-uncertain-edit-toggle" title="Неуверенное основное изображение"><input class="oc-e-uncertain-image" type="checkbox" tabindex="-1" ${entry.uncertainImage ? 'checked' : ''} />❓</label></div>
             <input class="oc-e-fallback-image" type="text" value="${escapeHtml(entry.fallbackImage || '')}" placeholder="Запасная картинка (URL или images/файл.webp)" />
-            <input class="oc-e-song-title" type="text" aria-label="Название песни" placeholder="Название песни" value="${escapeHtml(entry.songTitle || titleMap[songFile(entry.link)]?.[0] || '')}" data-auto="${escapeHtml(entry.link || '')}" />
+            <input class="oc-e-song-title" type="text" aria-label="Название песни" placeholder="Название песни" value="${escapeHtml(entry.songTitle || titleMap[songFile(entry.link)]?.[0] || '')}" data-auto="${escapeHtml(!entry.songTitle || entry.songTitleAuto ? entry.link || '' : '')}" />
             <input class="oc-e-link" type="text" value="${escapeHtml(entry.link || '')}" placeholder="Ссылка (anisongdb.com и т.п.)" />
             <input class="oc-e-notes" type="text" value="${escapeHtml(entry.notes || '')}" placeholder="Заметка (необязательно)" />
           </div>
@@ -6356,6 +6359,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         fallbackImage: value('.oc-e-fallback-image'),
         coverPositionY: normalizeCoverPosition(value('.oc-e-cover-y')),
         songTitle: await suggestSong(card),
+            songTitleAuto: Boolean(card.querySelector('.oc-e-song-title')?.dataset.auto),
         link: value('.oc-e-link'),
         notes: value('.oc-e-notes'),
         alternativeTitles: alternativeTitlesForSave(title, value('.oc-e-alt-titles')),
@@ -8680,6 +8684,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
             fallbackImage: card.querySelector('.oc-e-fallback-image').value.trim(),
             coverPositionY: normalizeCoverPosition(card.querySelector('.oc-e-cover-y')?.value),
             songTitle: await suggestSong(card),
+            songTitleAuto: Boolean(card.querySelector('.oc-e-song-title')?.dataset.auto),
             link: card.querySelector('.oc-e-link').value.trim(),
             notes: card.querySelector('.oc-e-notes').value.trim(),
             alternativeTitles: alternativeTitlesForSave(title, card.querySelector('.oc-e-alt-titles') ? card.querySelector('.oc-e-alt-titles').value : ''),
@@ -9541,7 +9546,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
           return;
         }
         const createdRef = await window.OPED_DB.addOpening({
-          songTitle: $('#oc-add-song-title').value.trim(), title,
+          songTitle: $('#oc-add-song-title').value.trim(), songTitleAuto: Boolean($('#oc-add-song-title').dataset.auto), title,
           quizDifficulty,
           animeRefs,
           type,
@@ -9596,6 +9601,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         resetAddControl('oc-add-fallback-image', '');
         resetAddControl('oc-add-link', '');
         resetAddControl('oc-add-song-title', '');
+        $('#oc-add-song-title').placeholder='Название песни';
         delete $('#oc-add-song-title').dataset.auto;
         resetAddControl('oc-add-chinese', '', false);
         resetAddControl('oc-add-movie', '', false);
@@ -10075,7 +10081,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       if (event?.detail?.authenticated && !authenticatedUid) void restorePersonalSession(false);
     });
 
-    if (!CATALOG_ADMIN_WORKSPACE) import('./aboba-music.js?v=account17').then(({ mountMusic }) => mountMusic({
+    if (!CATALOG_ADMIN_WORKSPACE) import('./aboba-music.js?v=library18').then(({ mountMusic }) => mountMusic({
       filtered: () => applySort(applyFilters(entries)),
       catalog: () => entries, loadSongTitles,
       artistAlbums: () => {
