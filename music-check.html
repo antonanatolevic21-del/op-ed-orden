@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>Абоба · Проверка связи</title>
+<style>
+body{background:#101512;color:#f5fbf7;font:16px/1.5 system-ui;margin:9vh auto;max-width:640px;padding:0 20px}h1{font-size:26px;margin:0}p{color:#abc3b6}li{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #ffffff24;padding:14px 0}output{text-align:right;color:#86eeb5}ul{padding:0}button{background:#64eeb0;color:#101512;border:0;border-radius:20px;padding:10px 20px;font:bold 14px system-ui;cursor:pointer}button:disabled{opacity:.5}
+</style>
+<h1>Музыка · Проверка связи</h1>
+<p>Проверяем доступность сервисов без входа в аккаунт и воспроизведения музыки. Результаты остаются в этой вкладке.</p>
+<ul aria-live="polite"></ul><button>Проверить ещё раз</button>
+<script>
+const main='https://ordennom.ru',alt='https://aboba-fallback-7ab5e9.keeperkeeper2003-01e.workers.dev'
+const list=document.querySelector('ul'),button=document.querySelector('button')
+async function probe([label,url,expected,method='HEAD']){
+ const row=document.createElement('li'),status=document.createElement('output')
+ status.textContent='Ожидание…';row.append(label,status);list.append(row)
+ const start=performance.now(),ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),10000)
+ try{
+  const response=await fetch(url,{method,signal:ctrl.signal,credentials:'omit',cache:'no-store',redirect:'error'})
+  if(method==='GET')await response.body?.cancel()
+  status.textContent=(expected===response.status?'Доступен':'HTTP '+response.status)+' · '+Math.round(performance.now()-start)+' мс'
+ }catch(e){status.textContent=ctrl.signal.aborted?'Нет ответа за 10 с':'Ошибка связи · '+e.name}
+ finally{clearTimeout(timeout)}
+}
+async function check(){
+ list.replaceChildren();button.disabled=true
+ const file='/aboba-audio?source=aboba-diagnostic-no-file.webm&format=webm'
+ const video='/aboba-video?source=aboba-diagnostic-no-file.webm'
+ await Promise.all([['Сайт Абобы','./index.html',200],['Аудиосервис · HEAD',main+file,404],['Аудиосервис · GET',main+file,404,'GET'],['Видеосервис',main+video,204,'GET'],['Резервный видеосервис',alt+video,204,'GET']].map(probe))
+ button.disabled=false
+}
+button.onclick=check;check()
+</script></html>
