@@ -1,5 +1,5 @@
 // One persistent HTMLAudioElement. Only the site's verified uploads are served.
-export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
+export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,artistAlbums,releaseAlbums,normalizeImage}){
  scores??={avg:e=>{const values=Object.values(e.scores||{}).filter(Number.isFinite);return values.length?values.reduce((a,b)=>a+b,0)/values.length:null},mine:e=>window.OC_APP_BRIDGE.userScore(e.id),compare:(x,op,y)=>Number.isFinite(x)&&({'>':x>y,'<':x<y,'>=':x>=y,'<=':x<=y,'=':Math.abs(x-y)<.05})[op],allowed:(e,c,m,t)=>!(c&&e.isChinese||m&&e.isMovie||t&&e.isShortened)}
  const bridge=window.OC_APP_BRIDGE, toolbar=document.querySelector('.oc-catalog-toolbar')
  if(!toolbar||document.querySelector('#ab-music'))return
@@ -716,6 +716,30 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   const links=(e.performers||[]).map(n=>'<button class="by" data-c="artist" data-artist="'+h(artistId(n))+'">'+h(n)+'</button>').join(', ')
   return '<div class="copy track"><button class="title" data-c="single"><strong>'+h(title(e))+'</strong></button><div class="credits">'+(view==='mixes'&&lib.includeNew&&newIds.has(key(e))?'<span class="fresh-label">Новое</span>':'')+(e.sameSongTitle?h(e.title)+' · ':'')+(links||h(e.type))+'</div></div>'
  }
+ const portraits=new Map(),brokenPortraits=new Set()
+ let portraitSource
+ function loadPortraits(){
+  const cards=artistAlbums?.()
+  if(!cards||cards===portraitSource)return
+  portraitSource=cards;portraits.clear()
+  for(const card of cards){
+   if(card.type!=='performers'||!card.image||!card.value)continue
+   const url=art({image:normalizeImage(card.image)})
+   if(url&&!brokenPortraits.has(url))portraits.set(artistId(card.value),url)
+  }
+ }
+ window.addEventListener('oped:entity-cards-updated',()=>{
+  if(!panel.hidden&&(view==='artist'||view==='artists')){
+   loadPortraits()
+   if(view==='artists')artistDirectory()
+   else album(shown)
+  }
+ })
+ function portrait(id,hero=false){
+  const src=portraits.get(id)
+  if(!src)return ''
+  return '<img class="'+(hero?'custom-art':'cover')+'" data-portrait="'+h(id)+'" alt="" referrerpolicy="no-referrer" decoding="async" loading="lazy" src="'+h(src)+'">'
+ }
  function vinyl(a){
   let tone=0
   for(const c of a.id)tone=(tone*31+c.codePointAt(0))%360
@@ -724,7 +748,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   return '<span class="cover disc" aria-hidden="true" style="--tone:'+tone+'"><span>'+h(letters.join('').toUpperCase())+'</span></span>'
  }
  function artistCards(list){
-  return list.map(a=>'<div class="artist-card"><button data-c="artist" data-artist="'+h(a.id)+'">'+vinyl(a)+'<strong>'+h(a.name)+'</strong><small>Треков: '+a.songs.length+'</small></button>'+heart('follow',a.id,lib.artists.has(a.id))+'</div>').join('')
+  return list.map(a=>'<div class="artist-card"><button data-c="artist" data-artist="'+h(a.id)+'">'+(portrait(a.id)||vinyl(a))+'<strong>'+h(a.name)+'</strong><small>Треков: '+a.songs.length+'</small></button>'+heart('follow',a.id,lib.artists.has(a.id))+'</div>').join('')
  }
  function specialTools(){
   const select=(a,label,selected)=>'<button data-c="'+a+'" aria-pressed="'+selected+'">'+label+'</button>'
@@ -1100,7 +1124,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   libraryButtons(all,saved)
   showShelf(all,saved)
   if(['artist','artists','favorites','mixes'].includes(view)){
-   filtersBox.hidden=true;buildArtists();specialTools();fill();return
+   filtersBox.hidden=true;buildArtists();if(view==='artist'||view==='artists')loadPortraits();specialTools();fill();return
   }
   const controls=qs('.tools')
   controls.innerHTML=
@@ -1161,6 +1185,11 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   pagination(shown.length)
  }
  function album(shown){
+  if(view==='artist'&&portraits.has(artist)){
+   const id='portrait:'+artist+':'+portraits.get(artist)
+   if(albumKey!==id)qs('.album').innerHTML=portrait(artist,true)
+   albumKey=id;return
+  }
   const custom=view==='saved'?safeCover(selected()):''
   if(custom){
    if(albumKey!==custom)qs('.album').innerHTML='<img class="custom-art" alt="Обложка плейлиста" src="'+custom+'">'
@@ -1198,6 +1227,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
  }
  function close(restore=true){
   if(panel.hidden)return
+  if(portraitSource)releaseAlbums?.()
   clearTimeout(timer);panel.hidden=true;nav.removeAttribute('aria-current')
   document.body.classList.remove('am-active')
   if(onMusic())history.replaceState(history.state,'',studioURL(false))
@@ -1229,6 +1259,14 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   }else close(false)
  },true)
  root.addEventListener('error',e=>{
+  if(e.target.matches?.('img[data-portrait]')){
+   const id=e.target.dataset.portrait
+   brokenPortraits.add(e.target.src)
+   if(portraits.get(id)===e.target.src)portraits.delete(id)
+   if(e.target.classList.contains('custom-art'))album(shown)
+   else if(byArtist?.has(id))e.target.outerHTML=vinyl(byArtist.get(id))
+   return
+  }
   if(e.target.matches?.('img.cover')){const fallback=document.createElement('span');fallback.className='cover';fallback.innerHTML=svg('note');e.target.replaceWith(fallback)}
  },true)
  function enqueue(e){
