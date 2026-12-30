@@ -1396,6 +1396,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         uncertainDirector: Boolean(row.uncertainDirector),
         uncertainImage: Boolean(row.uncertainImage),
         sameSongGroupId: String(row.sameSongGroupId || row.songGroupId || '').trim(),
+        songTitle: String(row.songTitle || '').trim(),
         sameSongTitle: String(row.sameSongTitle || row.songGroupTitle || '').trim(),
         link: row.link || '',
         notes: row.notes || '',
@@ -6128,7 +6129,90 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       }
     }
 
+
+    let titleRequest, titleMap = {};
+    function songFile(link) {
+      return /^https:\/\/na[ew]dist\.animemusicquiz\.com\/([\w.-]+\.webm)(?:[?#]|$)/i.exec(String(link || '').trim())?.[1] || '';
+    }
+    function loadSongTitles() {
+      if (!titleRequest) titleRequest = fetch(new URL('./song-titles.json?v=1', import.meta.url))
+        .then(r => { if (!r.ok) throw Error('Song titles unavailable'); return r.json(); })
+        .then(data => titleMap = data)
+        .catch(err => { titleRequest = null; throw err; });
+      return titleRequest;
+    }
+    const songSeasons = new Map();
+    async function findSongTitle(file, year, season) {
+      if (!file) return '';
+      const known = (await loadSongTitles().catch(() => ({})))[file];
+      if (known) return known[0];
+      if (!/^\d{4}$/.test(year) || !['winter','spring','summer','fall'].includes(season)) return '';
+      const period = season[0].toUpperCase() + season.slice(1) + ' ' + year;
+      if (!songSeasons.has(period)) {
+        const request = fetch('https://anisongdb.com/api/season_request', {
+          method:'POST', credentials:'omit', referrerPolicy:'no-referrer',
+          headers:{'Content-Type':'application/json'}, signal:AbortSignal.timeout(6000),
+          body:JSON.stringify({season:period, filters:{broadcasts:['normal','dub','rebroadcast']}})
+        }).then(async r => {
+          if (!r.ok) throw Error('Season unavailable');
+          const names = new Map();
+          for (const row of await r.json()) for (const key of [row.HQ,row.MQ]) {
+            if (!key || !row.songName) continue;
+            const name = row.songName.trim();
+            names.set(key, names.has(key) && names.get(key) !== name ? '' : name);
+          }
+          return names;
+        }).catch(err => { songSeasons.delete(period); throw err; });
+        if (songSeasons.size >= 8) songSeasons.delete(songSeasons.keys().next().value);
+        songSeasons.set(period, request);
+      }
+      return (await songSeasons.get(period)).get(file) || '';
+    }
+    const songTimers = new WeakMap();
+    async function suggestSong(scope) {
+      const field = name => scope.querySelector((scope === document ? '#oc-add-' : '.oc-e-') + name);
+      const input = field('song-title');
+      if (!input) return '';
+      clearTimeout(songTimers.get(input));
+      const link = field('link').value.trim(), file = songFile(link);
+      const year = field('year').value, season = field('season').value;
+      if (input.dataset.auto && input.dataset.auto !== link) {
+        input.value = '';
+        delete input.dataset.auto;
+      }
+      if (input.value.trim()) return input.value.trim();
+      input.placeholder = file ? 'Ищу название песни…' : 'Название песни';
+      const name = await findSongTitle(file,year,season).catch(() => '');
+      if (field('link').value.trim() !== link || field('year').value !== year || field('season').value !== season) return '';
+      if (!input.value.trim() && name) {
+        input.value = name;
+        input.dataset.auto = link;
+      }
+      input.placeholder = file && !name ? 'Название песни — введи вручную' : 'Название песни';
+      return input.value.trim();
+    }
+    document.addEventListener('input', event => {
+      const target = event.target;
+      if (target.matches('#oc-add-song-title,.oc-e-song-title')) { delete target.dataset.auto; return; }
+      if (!target.matches('#oc-add-link,#oc-add-season,#oc-add-year,.oc-e-link,.oc-e-season,.oc-e-year')) return;
+      const scope = target.closest('.oc-editcard') || document;
+      const input = scope.querySelector(scope === document ? '#oc-add-song-title' : '.oc-e-song-title');
+      if (!input) return;
+      if (input.dataset.auto && target.matches('#oc-add-link,.oc-e-link')) {
+        input.value = ''; delete input.dataset.auto;
+      }
+      clearTimeout(songTimers.get(input));
+      songTimers.set(input,setTimeout(() => suggestSong(scope),350));
+    });
+    document.addEventListener('focusin',event => {
+      if (event.target.matches('.oc-e-song-title,.oc-e-link')) suggestSong(event.target.closest('.oc-editcard'));
+    });
+
     function renderEditCard(entry) {
+      if (!entry.songTitle && songFile(entry.link)) loadSongTitles().then(data => {
+        const input = document.querySelector('.oc-editcard[data-id="' + CSS.escape(String(entry.id)) + '"] .oc-e-song-title');
+        if (input && !input.value && input.dataset.auto === entry.link) input.value = data[songFile(entry.link)]?.[0] || '';
+      }).catch(() => {});
       const seasonOptions = ['', 'winter', 'spring', 'summer', 'fall'].map(s => {
         const label = s === '' ? 'Сезон —' : SEASON_LABEL[s];
         const sel = entry.season === s ? 'selected' : '';
@@ -6158,6 +6242,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
           <div class="oc-editgrid3">
             <div class="oc-edit-field-with-status"><input class="oc-e-image" type="text" value="${escapeHtml(entry.image || '')}" placeholder="Основная картинка / постер (URL)" /><label class="oc-uncertain-edit-toggle" title="Неуверенное основное изображение"><input class="oc-e-uncertain-image" type="checkbox" tabindex="-1" ${entry.uncertainImage ? 'checked' : ''} />❓</label></div>
             <input class="oc-e-fallback-image" type="text" value="${escapeHtml(entry.fallbackImage || '')}" placeholder="Запасная картинка (URL или images/файл.webp)" />
+            <input class="oc-e-song-title" type="text" aria-label="Название песни" placeholder="Название песни" value="${escapeHtml(entry.songTitle || titleMap[songFile(entry.link)]?.[0] || '')}" data-auto="${escapeHtml(entry.link || '')}" />
             <input class="oc-e-link" type="text" value="${escapeHtml(entry.link || '')}" placeholder="Ссылка (anisongdb.com и т.п.)" />
             <input class="oc-e-notes" type="text" value="${escapeHtml(entry.notes || '')}" placeholder="Заметка (необязательно)" />
           </div>
@@ -6270,6 +6355,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         image: value('.oc-e-image'),
         fallbackImage: value('.oc-e-fallback-image'),
         coverPositionY: normalizeCoverPosition(value('.oc-e-cover-y')),
+        songTitle: await suggestSong(card),
         link: value('.oc-e-link'),
         notes: value('.oc-e-notes'),
         alternativeTitles: alternativeTitlesForSave(title, value('.oc-e-alt-titles')),
@@ -8593,6 +8679,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
             image: nextImage,
             fallbackImage: card.querySelector('.oc-e-fallback-image').value.trim(),
             coverPositionY: normalizeCoverPosition(card.querySelector('.oc-e-cover-y')?.value),
+            songTitle: await suggestSong(card),
             link: card.querySelector('.oc-e-link').value.trim(),
             notes: card.querySelector('.oc-e-notes').value.trim(),
             alternativeTitles: alternativeTitlesForSave(title, card.querySelector('.oc-e-alt-titles') ? card.querySelector('.oc-e-alt-titles').value : ''),
@@ -9446,15 +9533,15 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       if (button.disabled) return;
       button.disabled = true;
       try {
-        const animeRefs = await matchAnime();
+        const [animeRefs] = await Promise.all([matchAnime(), suggestSong(document)]);
         const quizDifficulty = Number($('#oc-add-difficulty').value);
-        if (title !== $('#oc-add-title').value.trim() || yearRaw !== $('#oc-add-year').value.trim()
+        if (link !== $('#oc-add-link').value.trim() || season !== $('#oc-add-season').value || title !== $('#oc-add-title').value.trim() || yearRaw !== $('#oc-add-year').value.trim()
             || JSON.stringify(alternativeTitles) !== JSON.stringify(alternativeTitlesForSave(title, $('#oc-add-alt-titles').value))) {
           setStatus('Данные изменились во время поиска. Проверь их и нажми «Добавить» ещё раз.', true);
           return;
         }
         const createdRef = await window.OPED_DB.addOpening({
-          title,
+          songTitle: $('#oc-add-song-title').value.trim(), title,
           quizDifficulty,
           animeRefs,
           type,
@@ -9508,6 +9595,8 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         resetAddControl('oc-add-image', '');
         resetAddControl('oc-add-fallback-image', '');
         resetAddControl('oc-add-link', '');
+        resetAddControl('oc-add-song-title', '');
+        delete $('#oc-add-song-title').dataset.auto;
         resetAddControl('oc-add-chinese', '', false);
         resetAddControl('oc-add-movie', '', false);
         resetAddControl('oc-add-shortened', '', false);
@@ -9986,9 +10075,9 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       if (event?.detail?.authenticated && !authenticatedUid) void restorePersonalSession(false);
     });
 
-    if (!CATALOG_ADMIN_WORKSPACE) import('./aboba-music.js?v=art11').then(({ mountMusic }) => mountMusic({
+    if (!CATALOG_ADMIN_WORKSPACE) import('./aboba-music.js?v=names12').then(({ mountMusic }) => mountMusic({
       filtered: () => applySort(applyFilters(entries)),
-      catalog: () => entries,
+      catalog: () => entries, loadSongTitles,
       artistAlbums: () => {
         if (firebaseDbInstance && !remoteDataState.entityCards.started) ensureEntityCardsWatcher();
         return firebaseEntityCards;
