@@ -1,5 +1,5 @@
 // One persistent HTMLAudioElement. Only the site's verified uploads are served.
-export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,artistAlbums,releaseAlbums,normalizeImage}){
+export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,loadSongTitles,artistAlbums,releaseAlbums,normalizeImage}){
  scores??={avg:e=>{const values=Object.values(e.scores||{}).filter(Number.isFinite);return values.length?values.reduce((a,b)=>a+b,0)/values.length:null},mine:e=>window.OC_APP_BRIDGE.userScore(e.id),compare:(x,op,y)=>Number.isFinite(x)&&({'>':x>y,'<':x<y,'>=':x>=y,'<=':x<=y,'=':Math.abs(x-y)<.05})[op],allowed:(e,c,m,t)=>!(c&&e.isChinese||m&&e.isMovie||t&&e.isShortened)}
  const bridge=window.OC_APP_BRIDGE, toolbar=document.querySelector('.oc-catalog-toolbar')
  if(!toolbar||document.querySelector('#ab-music'))return
@@ -8,6 +8,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,ar
  document.querySelector('#oc-main-panel').before(host)
  const root=host.attachShadow({mode:'open'})
  const icon={
+ copySong:'M9 9h12v12H9z M15 6V3H3v12h3',
  thumb:'M7 10v11H3V10zM7 10l5-7q1-2 2 0c1 2 0 4 0 6h5q3 0 2 3l-2 7q-.5 2-3 2H7',
  sound:'M3 9h4l5-4v14l-5-4H3ZM16 9a5 5 0 0 1 0 6M19 5a10 10 0 0 1 0 14',mute:'M3 9h4l5-4v14l-5-4H3ZM16 9l6 6M22 9l-6 6',
  heart:'M12 21 3.6 12.6C-2 6.7 6.5-.3 12 6.2 17.5-.3 26 6.7 20.4 12.6Z',
@@ -148,6 +149,11 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,ar
  .artist-card .heart{position:absolute;top:8px;right:8px;background:#0b1412eb;border-radius:50%}
  .artist-card .heart:hover{background:#21533f}
  .track{overflow:hidden}
+ .song-line{display:flex;align-items:center;gap:4px;min-width:0}
+ .dock .song-line{flex:1;max-width:350px}
+ .song-line button.copy-song,.dock .song-line button.copy-song{min-width:25px;min-height:25px;padding:4px;flex:none;color:#a6bcb2}
+ .song-line button.copy-song:hover{color:var(--green);background:#ffffff14}
+ .song-line .copy-song svg{height:15px;width:15px}
  .row .title,.row .by{min-height:0;min-width:0;display:block;padding:0;max-width:100%;text-align:left;color:inherit}
  .row .title:hover,.row .by:hover{text-decoration:underline;background:none;color:var(--green)}
  .fresh-label{display:inline-block;background:#204638;color:#8effc5;border-radius:4px;padding:0 5px;margin-right:5px;font-weight:700;font-size:11px}
@@ -278,8 +284,39 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,ar
  const aac=!audio.canPlayType('audio/webm; codecs="opus"')||/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
  const file=e=>/^https:\/\/na[ew]dist\.animemusicquiz\.com\/([\w.-]+\.webm)(?:[?#]|$)/i.exec(e?.link||'')?.[1]
  const url=e=>'https://ordennom.ru/aboba-audio?source='+encodeURIComponent(file(e))+'&format='+(aac?'aac':'webm')
- const title=e=>e?.sameSongTitle||e?.title||'Без названия'
- const sub=e=>[e?.type,e?.sameSongTitle?e.title:'',e?.performers?.join(', ')].filter(Boolean).join(' · ')
+ // AniSongDB metadata is keyed only by exact catalog filenames.
+ let titles={},titlesLoading=false
+ const song=e=>e?.songTitle||titles[file(e)]?.[0]||''
+ const credit=e=>titles[file(e)]?.[1]||e?.performers?.join(', ')||''
+ const queryText=e=>[song(e)||e?.sameSongTitle,credit(e)].filter(Boolean).join(' — ')
+ function loadTitles(){
+  if(titlesLoading)return
+  titlesLoading=true
+  const source=loadSongTitles?loadSongTitles():fetch(new URL('./song-titles.json?v=1',import.meta.url)).then(r=>r.json())
+  source.then(data=>{
+   titles=data;searchCache=new WeakMap();index=[]
+   if(!panel.hidden)fill()
+   if(current()){paint();media()}
+   if(card)decorate()
+  }).catch(()=>{titlesLoading=false})
+ }
+ function copySongButton(e){
+  if(!song(e)&&!e?.sameSongTitle)return ''
+  return '<button class="copy-song" data-c="copySong" aria-label="Копировать название и исполнителя" title="Копировать: '+h(queryText(e))+'">'+svg('copySong')+'</button>'
+ }
+ async function copySong(e){
+  const text=queryText(e)
+  try{await navigator.clipboard.writeText(text)}
+  catch{
+   const tmp=document.createElement('textarea')
+   tmp.value=text;tmp.style.cssText='position:fixed;top:0;opacity:0'
+   document.body.append(tmp);tmp.select()
+   try{if(!document.execCommand('copy'))throw Error()}catch{toast('Не удалось скопировать. Проверь доступ к буферу обмена.');return}finally{tmp.remove()}
+  }
+  toast('Скопировано: '+text)
+ }
+ const title=e=>song(e)||e?.sameSongTitle||e?.title||'Без названия'
+ const sub=e=>song(e)?credit(e):[e?.type,e?.sameSongTitle?e.title:'',e?.performers?.join(', ')].filter(Boolean).join(' · ')
  const art=e=>{try{const u=new URL(e.image||e.fallbackImage||'',location.href);return (e.image||e.fallbackImage)&&u.protocol==='https:'?u.href:''}catch{return ''}}
  const pic=e=>art(e)?'<img loading="lazy" referrerpolicy="no-referrer" class="cover" decoding="async" alt="" src="'+h(art(e))+'">':'<span class="cover">'+svg('note')+'</span>'
  const info=(e,s=sub(e))=>'<strong>'+h(title(e))+'</strong><small>'+h(s)+'</small>'
@@ -308,7 +345,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,ar
   const e=current()
   document.body.classList.toggle('am-playing',!!e)
   dock.hidden=qs('.space').hidden=qs('.controls').hidden=!e
-  const summary=e?pic(e)+'<button class="copy" data-c="show">'+info(e,notice||sub(e))+'</button>':''
+  const summary=e?pic(e)+'<div class="song-line"><button class="copy" data-c="show">'+info(e,notice||sub(e))+'</button>'+copySongButton(e)+'</div>':''
   const mix=btn('shuffle','shuffle','Перемешать')
   const repeat=btn('repeat','repeat',['Без повтора','Повтор очереди','Повтор трека'][mode])
   dock.innerHTML=e?summary+mix+transport()+repeat+'<div class="seek"><span></span><input aria-label="Позиция" type="range" step=".1"><span></span></div><div class="volume">'+btn('mute',audio.muted||!audio.volume?'mute':'sound','Звук')+'<input aria-label="Громкость" type="range" min="0" max="1" step=".01" value="'+(audio.muted?0:audio.volume)+'"></div>'+btn('saveone','add','В плейлист')+btn('show','list','Очередь')+btn('stop','close','Закрыть плеер'):''
@@ -322,7 +359,33 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,ar
   if(view==='artists')return
   for(const node of items.children)if(node.hasAttribute('data-i')&&shown[+node.dataset.i])node.classList.toggle('active',!!current()&&key(shown[+node.dataset.i])===key(current()))
  }
- function toggle(){if(audio.paused){if(audio.error){failed=0;start(pos)}else play()}else audio.pause()}
+ let resumeTimer=0
+ function cancelResume(){clearTimeout(resumeTimer);resumeTimer=0}
+ function reloadAt(position){
+  if(!current())return
+  cancelResume();serial++;failed=0
+  audio.src=activeBlob||url(current())
+  // Setting the default playback position before metadata arrives preserves the user gesture.
+  if(position>0)audio.currentTime=position
+  play()
+ }
+ function resume(){
+  if(!current()||!audio.paused)return
+  cancelResume()
+  const at=audio.currentTime,n=serial
+  if(audio.error){reloadAt(at);return}
+  play()
+  if(audio.ended||at<=0)return
+  const stuck=()=>n===serial&&!audio.paused&&!audio.ended&&Math.abs(audio.currentTime-at)<.04
+  resumeTimer=setTimeout(()=>{
+   if(!stuck())return
+   let seekable=false
+   for(let i=0;i<audio.seekable.length;i++)if(audio.seekable.start(i)<=at&&at<=audio.seekable.end(i))seekable=true
+   if(seekable)audio.currentTime=at
+   resumeTimer=setTimeout(()=>{if(stuck())reloadAt(at)},1700)
+  },950)
+ }
+ function toggle(){if(audio.paused)resume();else audio.pause()}
  function play(){
   const n=serial
   audio.play().catch(err=>{if(n===serial&&err.name==='NotAllowedError'){notice='Нажми ▶ для продолжения';paint()}})
@@ -331,7 +394,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,ar
   if(!navigator.mediaSession||!current())return
   const m=navigator.mediaSession,e=current()
   try{m.metadata=new MediaMetadata({title:title(e),artist:sub(e),album:'Абоба',artwork:art(e)?[{src:art(e)}]:[]})}catch{}
-  for(const [name,fn] of Object.entries({play,pause:()=>audio.pause(),previoustrack:prev,nexttrack:next,seekto:d=>{if(isFinite(d.seekTime))audio.currentTime=d.seekTime}})){
+  for(const [name,fn] of Object.entries({play:resume,pause:()=>audio.pause(),previoustrack:prev,nexttrack:next,seekto:d=>{if(isFinite(d.seekTime))audio.currentTime=d.seekTime}})){
    try{m.setActionHandler(name,fn)}catch{}
   }
  }
@@ -365,7 +428,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,ar
  }
  function start(i){
   if(!queue[i])return
-  playedOnce=false;baseline=0;pos=i;serial++;notice='Загрузка…'
+  cancelResume();loadTitles();playedOnce=false;baseline=0;pos=i;serial++;notice='Загрузка…'
   document.querySelectorAll('video,audio').forEach(x=>{if(!x.paused)x.pause()})
   const source=url(current())
   const ready=ahead?.src===source?ahead.blob:null
@@ -384,7 +447,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,ar
   queue=list.slice();original=queue.slice();mixed=false;failed=0;start(i)
  }
  function stop(){
-  serial++;cancelAhead();audio.pause();audio.removeAttribute('src');audio.load();releaseBlob();queue=[];original=[];pos=-1;notice='';mixed=false;paint()
+  cancelResume();serial++;cancelAhead();audio.pause();audio.removeAttribute('src');audio.load();releaseBlob();queue=[];original=[];pos=-1;notice='';mixed=false;paint()
   if(navigator.mediaSession){navigator.mediaSession.metadata=null;for(const n of ['play','pause','nexttrack','previoustrack','seekto'])try{navigator.mediaSession.setActionHandler(n,null)}catch{}}
  }
  audio.onended=()=>{if(mode===2)start(pos);else if(nextIndex()>=0)start(nextIndex());else{notice='Очередь закончилась';paint()}}
@@ -398,7 +461,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,ar
   failed=0;notice='';paint();media()
   warmNext()
  }
- audio.onpause=()=>{if(current())paint()}
+ audio.onpause=()=>{if(audio.paused)cancelResume();if(current())paint()}
  audio.ontimeupdate=()=>{clock();record()};audio.ondurationchange=clock
  document.addEventListener('play',e=>{if(e.target instanceof HTMLMediaElement&&e.target!==audio)audio.pause()},true)
  try{const v=localStorage.getItem('ab-music-level');if(v!==null)audio.volume=+v}catch{}
@@ -418,11 +481,11 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,ar
  let kind='',timer,chartScroll=0,sourceList=null,index=[],base=[],version=0,albumKey='',filterMode=false
  const PAGE=20, normalize=value=>String(value ?? '').normalize('NFKC').toLowerCase().replace(/ё/g,'е').replace(/[\p{P}\p{S}\s]+/gu,' ').trim()
  const compact=v=>v.replaceAll(' ','')
- const searchCache=new WeakMap()
+ let searchCache=new WeakMap()
  function indexed(e){
   let text=searchCache.get(e)
   if(text===undefined){
-   const parts=[e.title,e.sameSongTitle,...(e.alternativeTitles||[]),...(e.performers||[]),e.type,e.year].filter(Boolean).map(normalize)
+   const parts=[song(e),credit(e),e.title,e.sameSongTitle,...(e.alternativeTitles||[]),...(e.performers||[]),e.type,e.year].filter(Boolean).map(normalize)
    text=parts.join(' ')+' '+parts.map(compact).join(' ')
    searchCache.set(e,text)
   }
@@ -714,7 +777,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,ar
  }
  function artistLinks(e){
   const links=(e.performers||[]).map(n=>'<button class="by" data-c="artist" data-artist="'+h(artistId(n))+'">'+h(n)+'</button>').join(', ')
-  return '<div class="copy track"><button class="title" data-c="single"><strong>'+h(title(e))+'</strong></button><div class="credits">'+(view==='mixes'&&lib.includeNew&&newIds.has(key(e))?'<span class="fresh-label">Новое</span>':'')+(e.sameSongTitle?h(e.title)+' · ':'')+(links||h(e.type))+'</div></div>'
+  return '<div class="copy track"><div class="song-line"><button class="title" data-c="single" title="'+h(title(e))+'"><strong>'+h(title(e))+'</strong></button>'+copySongButton(e)+'</div><div class="credits">'+(view==='mixes'&&lib.includeNew&&newIds.has(key(e))?'<span class="fresh-label">Новое</span>':'')+(song(e)||e.sameSongTitle?h(e.title)+' · ':'')+(links||h(credit(e)||e.type))+'</div></div>'
  }
  const portraits=new Map(),brokenPortraits=new Set()
  let portraitSource
@@ -1207,6 +1270,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,ar
   if(qs('[data-c=back]')){qs('[data-c=back]').disabled=!page;qs('[data-c=forward]').disabled=(page+1)*PAGE>=count}
  }
  function open(name,fromHistory=false){
+  loadTitles()
   if(panel.hidden){
    chartScroll=window.scrollY
    if(!fromHistory&&!onMusic())history.pushState({...history.state,music:true},'',studioURL(true))
@@ -1376,6 +1440,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,ar
   const b=ev.target.closest('[data-c]')||ev.target.closest('.row .cover');if(!b)return
   const a=b.dataset.c||'single',i=Number(b.closest('.row')?.dataset.i),e=shown[i]
   if(timer&&view==='catalog'&&['save','all'].includes(a)){clearTimeout(timer);timer=0;fill()}
+  if(a==='copySong')return void copySong(e||current())
   if(a==='showLiked'){savedOnly=true;artistPage=0;artistQuery='';open('artists');return}
   if(handleLibrary(a,b))return
   if(a==='leftShelf'||a==='rightShelf'){strip.scrollBy({left:(a==='leftShelf'?-1:1)*strip.clientWidth*.85,behavior:'smooth'});return}
@@ -1427,9 +1492,18 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,ar
  const card=document.querySelector('#oc-opening-modal')
  function decorate(){
   const node=card.querySelector('.oc-opening-title-block')
-  if(!node||node.querySelector('.ab-music-actions'))return
+  if(!node)return
   const e=lookup(card.querySelector('[data-entry-id]')?.dataset.entryId)
-  if(!file(e))return
+  if(!e)return
+  if(!titlesLoading&&file(e))loadTitles()
+  if((song(e)||e.sameSongTitle)&&!node.querySelector('.ab-song-line')){
+   const line=document.createElement('div')
+   line.className='ab-music-actions ab-song-line'
+   line.innerHTML='<span>'+h(queryText(e))+'</span>'+btn('copySong','copySong','Копировать',true)
+   line.querySelector('button').onclick=ev=>{ev.stopPropagation();copySong(e)}
+   node.append(line)
+  }
+  if(!file(e)||node.querySelector('.ab-music-actions:not(.ab-song-line)'))return
   const box=document.createElement('div')
   box.className='ab-music-actions'
   box.innerHTML=btn('listen','note','Слушать',true)+btn('add','add','В очередь',true)+btn('save','list','В плейлист',true)
