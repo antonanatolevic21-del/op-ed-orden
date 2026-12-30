@@ -690,7 +690,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   let text=searchCache.get(e)
   if(text===undefined){
    const parts=[song(e),credit(e),e.title,e.sameSongTitle,...(e.alternativeTitles||[]),...(e.performers||[]),e.type,e.year].filter(Boolean).map(normalize)
-   for(const name of [song(e),...(e.performers||[])]){
+   for(const name of [song(e),credit(e),...(e.performers||[])]){
     const alias=reading(name)
     if(alias)parts.push(alias)
    }
@@ -711,9 +711,45 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    return c===lower?to[i]:to[i].toUpperCase()
   })
  }
- function includesWords(text,words){
-  for(const w of words)if(!text.includes(w))return false
-  return true
+ const numbering=new WeakMap()
+ function trackNumber(e){
+  if(numbering.has(e))return numbering.get(e)
+  const match=String(e.title||'').match(/(?:^|[\s:–—-])(?:опенинг|эндинг|opening|ending|оп|эд|op|ed)\s*№?\s*(\d+)(?!\d)(?!\s*(?:[-–]?\s*(?:го|й)\s+)?(?:эпизод|сери))/i)
+  const n=match?String(Number(match[1])):''
+  numbering.set(e,n)
+  return n
+ }
+ const kindWords=new Map([['op','OP'],['оп','OP'],['опенинг','OP'],['opening','OP'],['ed','ED'],['эд','ED'],['эндинг','ED'],['ending','ED']])
+ function matchingTracks(q,mixed=false){
+  const words=q.replace(/(?:^| )(опенинг|эндинг|оп|эд|op|ed|opening|ending)(\d+)(?= |$)/g,' $1 $2')
+   .replace(/(?:^| )(\d+)(опенинг|эндинг|оп|эд|op|ed|opening|ending)(?= |$)/g,' $1 $2').trim().split(' ')
+  const numbered=words.some(w=>/^\d{1,3}$/.test(w))
+  const kind=numbered&&words.find(w=>kindWords.has(w))
+  const type=kindWords.get(kind)
+  const num=numbered?words.findLastIndex(w=>/^\d{1,3}$/.test(w)):-1
+  const digits=num<0?'':String(Number(words[num]))
+  const terms=[]
+  for(const [i,w] of words.entries()){
+   if(i===num||w===kind)continue
+   const other=mixed&&w.length>=2?normalize(/[а-я]/.test(w)?remapKeys(w,ruKeys,enKeys):remapKeys(w,enKeys,ruKeys)):''
+   terms.push({w,other,number:/^\d+$/.test(w)?new RegExp('(?:^|[^0-9])'+w+'(?![0-9])'):null})
+  }
+  const exact=digits&&!type?new RegExp('(?:^|[^0-9])'+words[num]+'(?![0-9])'):null
+  const hits=[],otherNumbers=[]
+  for(let i=0;i<base.length;i++){
+   const e=base[i],text=index[i]
+   if(type&&type!==e.type)continue
+   let ok=true
+   for(const {w,other,number} of terms){
+    if(number?number.test(text):text.includes(w)||other&&text.includes(other))continue
+    ok=false;break
+   }
+   if(!ok)continue
+   if(!digits||trackNumber(e)===digits)hits.push(e)
+   else if(exact&&exact.test(text))otherNumbers.push(e)
+  }
+  // Prefer opening/ending numbers. Keep numeric titles such as "86" searchable.
+  return hits.length?hits:otherNumbers
  }
  let searchHit=null
  function correctedQuery(value,artistsOnly){
@@ -734,9 +770,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
     return artistOrder.some(a=>a.query.includes(part))
    }
    if(phrase)return index.some(text=>text.includes(q))
-   const words=q.split(' ')
-   const hits=[]
-   for(let i=0;i<index.length;i++)if(includesWords(index[i],words))hits.push(base[i])
+   const hits=matchingTracks(q)
    if(hits.length)searchHit={q,items:hits}
    return !!hits.length
   }
@@ -749,7 +783,13 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    if(splitWord&&has(value))return value
    found=options.filter(q=>has(q))
   }
-  if(found.length!==1)return value
+  if(found.length!==1){
+   if(!artistsOnly&&norm.includes(' ')&&norm.length<=180){
+    const hits=matchingTracks(norm,true)
+    if(hits.length)searchHit={q:norm,items:hits}
+   }
+   return value
+  }
   const start=field.selectionStart,end=field.selectionEnd,direction=field.selectionDirection
   field.value=found[0]
   field.setSelectionRange(start,end,direction)
@@ -1678,7 +1718,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   }
   const controls=qs('.tools')
   controls.innerHTML=
-    (browse?'<input type="search" class="field" placeholder="Трек, аниме или исполнитель" aria-label="Поиск музыки" value="'+h(search)+'">':'')+
+    (browse?'<input type="search" class="field" placeholder="Трек, аниме, исполнитель, № OP/ED" aria-label="Поиск музыки" value="'+h(search)+'">':'')+
     (q?'':'<button class="primary" data-c="all">'+svg('play')+'Слушать</button>')+
     (browse?['','OP','ED'].map((k,i)=>'<button class="kind" data-c="kind" data-kind="'+k+'" aria-pressed="'+(kind===k)+'">'+['Все','OP','ED'][i]+'</button>').join('')+'<button data-c="filters">Фильтры</button>':'')+
     (saved?(selection!==favoriteId?'<button data-c="rename">Название и обложка</button><button data-c="delete">Удалить</button>':''):'<button data-c="save">В плейлист</button>')
@@ -1714,13 +1754,9 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
    search=correctedQuery(search,false)
    const words=normalize(search).split(' ').filter(Boolean)
    const tests=criteria()
-   const found=searchHit&&searchHit.q===words.join(' ')?searchHit.items:null
-   shown=!kind&&!tests.length&&(found||!words.length)?(found||base):(found||base).filter((e,i)=>{
-    if(tests.length&&!tests.every(test=>test(e)))return false
-    if(kind&&kind!==e.type)return false
-    if(found||!words.length)return true
-    return includesWords(index[i],words)
-   })
+   const query=words.join(' ')
+   const found=!query?base:searchHit?.q===query?searchHit.items:matchingTracks(query)
+   shown=!kind&&!tests.length?found:found.filter(e=>(!kind||kind===e.type)&&tests.every(test=>test(e)))
    const term=words.join('')
    if(term.length>=3&&!filters.sort&&shown.length>1){
     shown=exactFirst(shown,e=>exactName(song(e),term)||(e.performers||[]).some(name=>exactName(name,term))||compact(normalize(e.title))===term)
