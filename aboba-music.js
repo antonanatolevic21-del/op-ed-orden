@@ -229,6 +229,24 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
  .picker:has(.inline-art:not([hidden])){max-height:91dvh}
  .picker .results:empty{display:none}
  @media(max-width:390px){.artform{gap:9px;padding:8px}.artform .preview{width:68px;height:68px}.artform .choose{font-size:12px}}
+ .shelf{padding:10px 24px 0}
+ .shelf-header,.shift,.tiles{display:flex;align-items:center;gap:8px}
+ .shelf-header{margin-bottom:10px;font-size:16px}
+ .shelf-header strong{flex:1}
+ .shelf-header button{background:#ffffff0b;border-radius:22px;font-size:13px;padding:7px 13px}
+ .shelf-header button:disabled{opacity:.35;cursor:default}
+ .shift{gap:4px}.shift button{padding:6px;min-width:32px;min-height:32px}
+ .tiles{position:relative;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-color:#456957 transparent;scrollbar-width:thin;padding-bottom:5px;align-items:stretch}
+ .tile{position:relative;display:block;width:clamp(128px,11vw,162px);padding:9px;text-align:left;border-radius:13px;border:1px solid transparent;background:#1a211e}
+ .tile[aria-pressed=true]{border-color:#68edac;background:#203b30;color:#95ffcb}
+ .tile[aria-pressed=true]::after{content:'✓';position:absolute;top:15px;right:15px;width:23px;height:23px;border-radius:50%;background:#69edab;color:#092119;display:grid;place-items:center;font-weight:800;box-shadow:0 2px 6px #0005}
+ .tile:focus-visible{outline-offset:-3px}
+ .tile-img{display:grid;width:100%;aspect-ratio:1;border-radius:8px;overflow:hidden;grid-template-columns:1fr;grid-template-rows:1fr;margin-bottom:9px;background:linear-gradient(140deg,#4c8270,#203e39 70%,#1d3331)}
+ .tile-img.mosaic{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
+ .tile-img .cover,.tile-img .plist-thumb{width:100%;height:100%;min-height:0;min-width:0;border-radius:0;object-fit:cover}
+ .tile-img.blank{place-items:center;color:#bcfddd}.blank svg{width:34%;height:34%}
+ .tile strong{font-size:14px}.tile small{margin-top:2px}
+ @media(max-width:720px){.shelf{padding:7px 10px 0}.shelf-header{font-size:14px;gap:5px}.shelf-header button{padding:5px 8px;min-height:30px;font-size:12px}.shift button{padding:4px;min-width:27px}.tile{width:115px;padding:7px}.tile strong{font-size:13px}.tile-img{margin-bottom:6px}}
  </style>
  <audio crossorigin="anonymous" preload="auto"></audio>
  <div class="studio" hidden>
@@ -238,6 +256,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
  </aside>
  <main>
  <div class="hero"><div class="album" aria-hidden="true"></div><section><div class="eyebrow">Абоба • Музыка</div><h3></h3><div class="total"></div></section></div>
+ <section class="shelf" hidden><div class="shelf-header"><strong>Мои плейлисты</strong><span class="shift" hidden>${btn('leftShelf','prev','Предыдущие плейлисты')}${btn('rightShelf','next','Следующие плейлисты')}</span>${btn('new','add','Новый',true)}</div><div class="tiles" role="group" aria-label="Выбор плейлиста"></div></section>
  <div class="tools"></div><section class="filters" hidden></section><div class="controls"></div><div class="hint"></div><div class="status" role="status"></div>
  <div class="insights"></div><div class="masters"></div><div class="head"><span class="number">#</span><span class="name">Трек и исполнитель</span><span>Действия</span></div>
  <div class="items"></div><div class="footer"></div></main></div>
@@ -896,6 +915,47 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   if(x.type==='search'||x.type==='number')timer=setTimeout(()=>{timer=0;fill()},140)
   else{timer=0;fill()}
  }
+ const shelf=qs('.shelf'),strip=qs('.tiles')
+ function shelfArrows(){
+  const max=strip.scrollWidth-strip.clientWidth
+  qs('.shift').hidden=max<2
+  qs('[data-c=leftShelf]').disabled=strip.scrollLeft<2
+  qs('[data-c=rightShelf]').disabled=strip.scrollLeft>=max-2
+ }
+ strip.addEventListener('scroll',shelfArrows,{passive:true})
+ new ResizeObserver(shelfArrows).observe(strip)
+ function collectionArt(p){
+  if(safeCover(p))return '<span class="tile-img">'+thumb(p)+'</span>'
+  const covers=[]
+  for(const id of p.trackIds){
+   const e=lookup(String(id))
+   if(e&&art(e))covers.push(e)
+   if(covers.length===4)break
+  }
+  if(!covers.length)return '<span class="tile-img blank">'+svg('note')+'</span>'
+  const collage=covers.length===4
+  return '<span class="tile-img'+(collage?' mosaic':'')+'">'+(collage?covers:covers.slice(0,1)).map(pic).join('')+'</span>'
+ }
+ function showShelf(all,saved){
+  shelf.hidden=!saved
+  if(!saved){strip.replaceChildren();return}
+  const before=strip.scrollLeft
+  const focused=strip.contains(root.activeElement)
+  strip.innerHTML=all.map((p,i)=>{
+   const n=p.trackIds.length
+   const word=n%100>=11&&n%100<=14?'треков':n%10===1?'трек':[2,3,4].includes(n%10)?'трека':'треков'
+   return '<button class="tile" data-c="pick" data-key="'+i+'" title="'+h(p.title)+'" aria-pressed="'+(selection===p.id)+'">'+collectionArt(p)+'<strong>'+h(p.title)+'</strong><small>'+n+' '+word+'</small></button>'
+  }).join('')
+  strip.hidden=!all.length
+  strip.scrollLeft=before
+  const active=strip.querySelector('[aria-pressed=true]')
+  if(active){
+   if(active.offsetLeft<before)strip.scrollLeft=active.offsetLeft
+   else if(active.offsetLeft+active.offsetWidth>before+strip.clientWidth)strip.scrollLeft=active.offsetLeft+active.offsetWidth-strip.clientWidth
+   if(focused)active.focus({preventScroll:true})
+  }
+  shelfArrows()
+ }
  function draw(){
   clearTimeout(timer);timer=0
   qs('.insights').replaceChildren()
@@ -904,18 +964,18 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   root.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.c===(view==='artist'?'artists':view))))
   const all=rows()
   if(!selected())selection=all[0]?.id||''
-  const choices=all.map(p=>'<option value="'+h(p.id)+'" '+(p.id===selection?'selected':'')+'>'+h(p.title)+' · '+p.trackIds.length+'</option>').join('')
   const saved=view==='saved',browse=view==='catalog',q=view==='queue'
   libraryButtons(all,saved)
+  showShelf(all,saved)
   if(['artist','artists','favorites','mixes'].includes(view)){
    filtersBox.hidden=true;buildArtists();specialTools();fill();return
   }
   const controls=qs('.tools')
-  controls.innerHTML=(saved&&choices?'<select aria-label="Плейлист">'+choices+'</select>':'')+
+  controls.innerHTML=
     (browse?'<input type="search" class="field" placeholder="Трек, аниме или исполнитель" aria-label="Поиск музыки" value="'+h(search)+'">':'')+
-    (q?'':'<button class="primary" data-c="all">'+svg('play')+'Слушать</button>')+
+    (q||saved&&!all.length?'':'<button class="primary" data-c="all">'+svg('play')+'Слушать</button>')+
     (browse?['','OP','ED'].map((k,i)=>'<button class="kind" data-c="kind" data-kind="'+k+'" aria-pressed="'+(kind===k)+'">'+['Все','OP','ED'][i]+'</button>').join('')+'<button data-c="filters">Фильтры</button>':'')+
-    (saved?'<button data-c="new">Новый</button>'+(choices?'<button data-c="rename">Название и обложка</button><button data-c="delete">Удалить</button>':''):'<button data-c="save">В плейлист</button>')
+    (saved?(all.length?'<button data-c="rename">Название и обложка</button><button data-c="delete">Удалить</button>':''):'<button data-c="save">В плейлист</button>')
   qs('.hint').textContent=browse?(filterMode?'Применены фильтры из каталога.':''):q?'Изменения очереди не меняют сохранённый плейлист.':'Плейлисты видны в подборках профиля. До 200 треков в каждом.'
   drawFilters()
   if(browse){
@@ -925,7 +985,6 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
     timer=setTimeout(()=>{timer=0;fill()},120)
    }
   }
-  if(qs('select'))qs('select').onchange=e=>{selection=e.target.value;page=0;draw()}
   fill()
  }
  function fill(){
@@ -1149,7 +1208,8 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   if(timer&&view==='catalog'&&['save','all'].includes(a)){clearTimeout(timer);timer=0;fill()}
   if(a==='showLiked'){savedOnly=true;artistPage=0;artistQuery='';open('artists');return}
   if(handleLibrary(a,b))return
-  if(a==='pick'){selection=rows()[+b.dataset.key]?.id;open('saved');return}
+  if(a==='leftShelf'||a==='rightShelf'){strip.scrollBy({left:(a==='leftShelf'?-1:1)*strip.clientWidth*.85,behavior:'smooth'});return}
+  if(a==='pick'){selection=rows()[+b.dataset.key]?.id;if(b.classList.contains('tile')){page=0;status('');draw()}else open('saved');return}
   if(a==='kind'){kind=b.dataset.kind;page=0;draw();return}
   if(a==='filters'){filtersOpen=!filtersOpen;drawFilters();return}
   if(a==='resetFilters'){filters=defaults();filterMode=false;kind='';search='';page=0;status('');draw();return}
