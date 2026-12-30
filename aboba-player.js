@@ -463,6 +463,21 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
   listen(button('cancel'), 'click', () => { report('Загрузка отменена'); interrupt('Загрузка отменена'); });
   listen(button('retry'), 'click', () => start());
   listen(button('direct'), 'click', () => { report('Оригинал выбран вручную'); stop(); setPhase('direct'); source(null, true); });
+  const trackId=target.abContext?.id || target.dataset.trackId
+  if(trackId && target.abContext?.scope!=='blind' && document.querySelector('#ab-music')){
+    const add=document.createElement('button')
+    add.type='button'
+    add.title='Добавить в плейлист'
+    add.setAttribute('aria-label',add.title)
+    add.textContent='＋'
+    add.className='abp-add-playlist'
+    add.style.cssText='font-size:19px;line-height:1;padding:4px 8px'
+    listen(add,'click',event=>{
+      event.stopPropagation()
+      window.dispatchEvent(new CustomEvent('aboba:add-track',{detail:{id:trackId}}))
+    })
+    frame.querySelector('.abp-tools').prepend(add)
+  }
   target.replaceWith(frame);
   // Cards and queues replace their contents, while the events dialog is hidden.
   // Observe only the ancestor chain, never every mutation in the catalog.
