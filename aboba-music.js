@@ -235,7 +235,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
  const playable=a=>a.filter(e=>file(e))
  const rows=()=>bridge.profileData()?.collections||[]
  const time=t=>isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'0:00'
- let queue=[],original=[],pos=-1,mode=0,mixed=false,view='catalog',selection='',page=0,search='',shown=[],failed=0,notice='',saving=false,preloaded='',serial=0
+ let queue=[],original=[],pos=-1,mode=0,mixed=false,view='catalog',selection='',page=0,search='',shown=[],failed=0,notice='',saving=false,ahead=null,activeBlob='',serial=0
  const current=()=>queue[pos]
  const selected=()=>rows().find(p=>p.id===selection)
  const status=t=>qs('.status').textContent=t
@@ -281,11 +281,46 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
    try{m.setActionHandler(name,fn)}catch{}
   }
  }
+ function cancelAhead(){
+  const previous=ahead
+  ahead=null
+  previous?.controller.abort()
+ }
+ function releaseBlob(){
+  if(activeBlob)URL.revokeObjectURL(activeBlob)
+  activeBlob=''
+ }
+ function warmNext(){
+  const next=queue[nextIndex()]
+  const src=next&&mode!==2&&!navigator.connection?.saveData&&next!==current()?url(next):''
+  if(ahead?.src===src)return
+  cancelAhead()
+  if(!src||audio.paused||audio.readyState<2)return
+  const job={src,controller:new AbortController(),blob:null}
+  ahead=job
+  const timeout=setTimeout(()=>job.controller.abort(),60000)
+  fetch(src,{credentials:'omit',signal:job.controller.signal,redirect:'error',priority:'low'})
+   .then(async r=>{
+    if(r.status!==200||!r.headers.get('content-type')?.startsWith('audio/')||Number(r.headers.get('content-length'))>20000000){
+     await r.body?.cancel();throw Error('audio unavailable')
+    }
+    const blob=await r.blob()
+    if(!blob.size||blob.size>20000000)throw Error('size')
+    if(ahead===job)job.blob=blob
+   }).catch(()=>{if(ahead===job)ahead=null}).finally(()=>clearTimeout(timeout))
+ }
  function start(i){
   if(!queue[i])return
   playedOnce=false;baseline=0;pos=i;serial++;notice='Загрузка…'
   document.querySelectorAll('video,audio').forEach(x=>{if(!x.paused)x.pause()})
-  audio.src=url(current());play();media();paint()
+  const source=url(current())
+  const ready=ahead?.src===source?ahead.blob:null
+  cancelAhead()
+  const previous=activeBlob
+  activeBlob=ready?URL.createObjectURL(ready):''
+  audio.src=activeBlob||source
+  if(previous)URL.revokeObjectURL(previous)
+  play();media();paint()
   if(!panel.hidden&&view==='queue'&&page!==Math.floor(pos/PAGE)){page=Math.floor(pos/PAGE);fill()}
  }
  function next(){const i=nextIndex();failed=0;if(i>=0)start(i);else if(queue.length)start(0)}
@@ -295,22 +330,19 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   queue=list.slice();original=queue.slice();mixed=false;failed=0;start(i)
  }
  function stop(){
-  serial++;audio.pause();audio.removeAttribute('src');audio.load();queue=[];original=[];pos=-1;notice='';mixed=false;paint()
+  serial++;cancelAhead();audio.pause();audio.removeAttribute('src');audio.load();releaseBlob();queue=[];original=[];pos=-1;notice='';mixed=false;paint()
   if(navigator.mediaSession){navigator.mediaSession.metadata=null;for(const n of ['play','pause','nexttrack','previoustrack','seekto'])try{navigator.mediaSession.setActionHandler(n,null)}catch{}}
  }
  audio.onended=()=>{if(mode===2)start(pos);else if(nextIndex()>=0)start(nextIndex());else{notice='Очередь закончилась';paint()}}
  audio.onerror=()=>{
   if(!current()||!audio.hasAttribute('src'))return
+  if(activeBlob){releaseBlob();audio.src=url(current());play();return}
   if(++failed<Math.min(5,queue.length)&&nextIndex()>=0){status('Недоступный трек пропущен');start(nextIndex())}
   else{notice='Не удалось загрузить. Нажми ▶ ещё раз';paint()}
  }
  audio.onplaying=()=>{
   failed=0;notice='';paint();media()
-  const e=queue[nextIndex()]
-  if(e&&url(e)!==preloaded&&mode!==2&&!navigator.connection?.saveData){
-   preloaded=url(e)
-   fetch(preloaded,{method:'HEAD',credentials:'omit'}).catch(()=>{})
-  }
+  warmNext()
  }
  audio.onpause=()=>{if(current())paint()}
  audio.ontimeupdate=()=>{clock();record()};audio.ondurationchange=clock
@@ -939,7 +971,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
  function enqueue(e){
   if(!current()){begin([e]);return}
   if(queue.some(x=>key(x)===key(e))){status('Уже в очереди');return}
-  queue.push(e);original.push(e);status('Добавлено в очередь')
+  queue.push(e);original.push(e);warmNext();status('Добавлено в очередь')
  }
  async function edit(action,e){
   if(saving)return
@@ -987,7 +1019,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
    ;[queue[i],queue[j]]=[queue[j],queue[i]];pos=queue.indexOf(keep)
    mixed=false;original=queue.slice()
   }
-  draw();paint()
+  warmNext();draw();paint()
  }
  root.addEventListener('click',ev=>{
   const b=ev.target.closest('[data-c]')||ev.target.closest('.row .cover');if(!b)return
@@ -1020,7 +1052,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
    case 'next':next();break
    case 'toggle':toggle();break
    case 'mute':if(!audio.volume)volume(.5);else audio.muted=!audio.muted;paint();break
-   case 'repeat':mode=(mode+1)%3;paint();break
+   case 'repeat':mode=(mode+1)%3;warmNext();paint();break
    case 'shuffle':{
     const keep=current()
     mixed=!mixed
@@ -1029,7 +1061,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
      for(let j=queue.length-1;j>0;j--){const k=Math.floor(Math.random()*(j+1));[queue[j],queue[k]]=[queue[k],queue[j]]}
      queue.unshift(keep)
     }else queue=original.slice()
-    pos=queue.indexOf(keep);page=Math.floor(pos/PAGE);draw();paint();break
+    pos=queue.indexOf(keep);page=Math.floor(pos/PAGE);warmNext();draw();paint();break
    }
   }
  })
