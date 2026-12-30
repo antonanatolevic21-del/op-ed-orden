@@ -509,16 +509,101 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  let kind='',timer,chartScroll=0,sourceList=null,index=[],base=[],version=0,albumKey='',filterMode=false
  const PAGE=20, normalize=value=>String(value ?? '').normalize('NFKC').toLowerCase().replace(/ё/g,'е').replace(/[\p{P}\p{S}\s]+/gu,' ').trim()
  const compact=v=>v.replaceAll(' ','')
+ // Common stage names and English readings that aren't predictable from romaji.
+ const stageNames=new Map(Object.entries({
+  vaundy:'ваунди ваунды вонди',yoasobi:'йоасоби ёасоби',lisa:'лиса лиза',aimer:'эмер эймер амер аймер',asaka:'асака асако',ado:'адо',
+  kenshiyonezu:'кенси ёнэдзу кенши йонезу кенши ёнезу кенси йонедзу',eve:'ив еве',kinggnu:'кинг ну кинг гну',
+  flow:'флоу',honeyworks:'хани воркс ханиворкс',oneokrock:'ван ок рок ван оу кей рок',mrsGreenApple:'миссис грин эпл',
+  creepyNuts:'крипи натс',officialhigedandism:'офишиал хигэ дандисм хигедан',unisonsquaregarden:'юнисон сквер гарден',
+  tkfromlingtositesigure:'тк линг тосите сигуре',lingtositesigure:'линг тосите сигуре',reona:'реона рэона',
+  fripside:'фрипсайд',mythroid:'миф энд роид миф энд ройд',theoralcigarettes:'орал сигаретс',bumpofchicken:'бамп оф чикен',
+  radwimps:'радвимпс рэдвимпс',asianKungFuGeneration:'эйжан кунг фу дженерейшн',manwithamission:'мэн виз э мишн',
+  zutomayo:'зутомайо дзутомаё',yorushika:'ёрушика йорушика йорусика',yui:'юи юй',claris:'кларис',supercell:'суперселл',
+  angela:'анджела ангела',queenbee:'квин би',kanaboon:'кана бун',sawanohiroyukinzk:'савано хироюки',openyoureyes:'оупен ёр айз оупен йор айз'
+ }).map(([key,v])=>[key.toLowerCase(),v]))
+ const romaji={shi:'ши',chi:'чи',tsu:'цу',sha:'ша',shu:'шу',sho:'шо',cha:'ча',chu:'чу',cho:'чо',sh:'ш',ch:'ч',ts:'ц',ja:'джа',ji:'джи',jo:'джо',ju:'джу',ya:'я',yu:'ю',yo:'ё',ye:'е',ei:'эй',ai:'ай',ou:'о',oo:'о',uu:'у',ph:'ф',th:'т',qu:'кв',a:'а',b:'б',c:'к',d:'д',e:'е',f:'ф',g:'г',h:'х',i:'и',j:'дж',k:'к',l:'л',m:'м',n:'н',o:'о',p:'п',q:'к',r:'р',s:'с',t:'т',u:'у',v:'в',w:'в',x:'кс',y:'и',z:'з'}
+ const syllables=new RegExp(Object.keys(romaji).join('|'),'g')
+ const readings=new Map()
+ function reading(name){
+  if(!name||!/[a-z]/i.test(name))return ''
+  if(readings.has(name))return readings.get(name)
+  const text=normalize(name.normalize('NFD').replace(/\p{M}/gu,''))
+  const basic=text.replace(syllables,k=>romaji[k])
+  const alt=basic.replaceAll('ши','си').replaceAll('чи','ти').replaceAll('дж','дз').replaceAll('ё','йо')
+  const literal=text.replace(/[a-z]/g,k=>romaji[k])
+  const result=[...new Set([basic,alt,literal,stageNames.get(compact(text))].filter(Boolean).map(normalize))].join('|')
+  readings.set(name,result)
+  return result
+ }
  let searchCache=new WeakMap()
+ function exactName(name,q){
+  if(!name)return false
+  if(compact(normalize(name))===q)return true
+  return compact(reading(name)).split('|').includes(q)
+ }
+ function exactFirst(list,test){
+  const first=[],rest=[]
+  for(const item of list)(test(item)?first:rest).push(item)
+  return first.concat(rest)
+ }
  function indexed(e){
   let text=searchCache.get(e)
   if(text===undefined){
    const parts=[song(e),credit(e),e.title,e.sameSongTitle,...(e.alternativeTitles||[]),...(e.performers||[]),e.type,e.year].filter(Boolean).map(normalize)
+   for(const name of [song(e),...(e.performers||[])]){
+    const alias=reading(name)
+    if(alias)parts.push(alias)
+   }
    text=parts.join(' ')+' '+parts.map(compact).join(' ')
    searchCache.set(e,text)
   }
   return text
  }
+ // Correct only the music input. Leave valid queries and ambiguous matches intact.
+ const enKeys="\u0060qwertyuiop[]asdfghjkl;'zxcvbnm,."
+ const ruKeys="ёйцукенгшщзхъфывапролджэячсмитьбю"
+ function remapKeys(value,from,to){
+  return value.replace(/./gu,c=>{
+   const lower=c.toLowerCase(),i=from.indexOf(lower)
+   if(i<0)return c
+   return c===lower?to[i]:to[i].toUpperCase()
+  })
+ }
+ function correctedQuery(value,artistsOnly){
+  const field=qs('.tools input[type=search]')
+  if(!field||field.value!==value||field.dataset.composing||value.length>180||compact(normalize(value)).length<3)return value
+  const matches=query=>{
+   const norm=normalize(query)
+   if(!norm)return false
+   if(artistsOnly){
+    const part=compact(norm)
+    return artistOrder.some(a=>a.query.includes(part))
+   }
+   const words=norm.split(' ')
+   return base.some((e,i)=>{
+    const text=index[i]??(index[i]=indexed(e))
+    return words.every(w=>text.includes(w))
+   })
+  }
+  if(matches(value))return value
+  const options=[]
+  if(/[а-яё]/i.test(value))options.push(remapKeys(value,ruKeys,enKeys))
+  if(/[a-z]/i.test(value))options.push(remapKeys(value,enKeys,ruKeys))
+  const found=options.filter(matches)
+  if(found.length!==1)return value
+  const start=field.selectionStart,end=field.selectionEnd,direction=field.selectionDirection
+  field.value=found[0]
+  field.setSelectionRange(start,end,direction)
+  return found[0]
+ }
+ root.addEventListener('compositionstart',e=>{
+  if(e.target.matches('.tools input[type=search]'))e.target.dataset.composing='1'
+ })
+ root.addEventListener('compositionend',e=>{
+  if(!e.target.matches('.tools input[type=search]'))return
+  delete e.target.dataset.composing
+  e.target.oninput?.(e)
+ })
  const available=()=>filterMode?filtered():catalog()
  function prepare(){
   const list=available()
@@ -562,7 +647,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
     const id=artistId(name)
     if(!id)continue
     let a=byArtist.get(id)
-    if(!a){a={id,name:String(name).trim(),songs:[],query:compact(normalize(name))};byArtist.set(id,a)}
+    if(!a){a={id,name:String(name).trim(),songs:[],query:compact(normalize(name))+" "+compact(reading(name))};byArtist.set(id,a)}
     if(a.songs.at(-1)!==e)a.songs.push(e)
    }
   }
@@ -872,8 +957,10 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   }
  }
  function artistDirectory(){
+  artistQuery=correctedQuery(artistQuery,true)
   const q=compact(normalize(artistQuery))
   artistList=artistOrder.filter(a=>(!savedOnly||lib.artists.has(a.id))&&(!q||a.query.includes(q)))
+  if(q.length>=3&&artistSort!=='name')artistList=exactFirst(artistList,a=>exactName(a.name,q))
   if(artistSort==='name')artistList.sort((a,b)=>a.name.localeCompare(b.name,'ru'))
   page=Math.max(0,Math.min(page,Math.ceil(artistList.length/PAGE)-1))
   artistPage=page
@@ -1256,6 +1343,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   else if(q)shown=queue
   else if(saved)shown=playable((selected()?.trackIds||[]).map(id=>lookup(String(id))))
   else{
+   search=correctedQuery(search,false)
    const words=normalize(search).split(' ').filter(Boolean)
    const tests=criteria()
    shown=!kind&&!words.length&&!tests.length?base:base.filter((e,i)=>{
@@ -1265,6 +1353,10 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
     const text=index[i]??(index[i]=indexed(e))
     return words.every(w=>text.includes(w))
    })
+   const term=words.join('')
+   if(term.length>=3&&!filters.sort&&shown.length>1){
+    shown=exactFirst(shown,e=>exactName(song(e),term)||(e.performers||[]).some(name=>exactName(name,term))||compact(normalize(e.title))===term)
+   }
    shown=sortTracks(shown)
    if(filters.from&&filters.to&&+filters.from>+filters.to)status('Начальный год больше конечного');else if(qs('.status').textContent==='Начальный год больше конечного')status('')
   }
