@@ -309,6 +309,7 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
         uncertainDirector: Boolean(opening.uncertainDirector),
         uncertainImage: Boolean(opening.uncertainImage),
         sameSongGroupId: String(opening.sameSongGroupId || opening.songGroupId || "").trim(),
+        ...(typeof opening.songTitle === "string" ? {songTitle: opening.songTitle.trim()} : {}),
         sameSongTitle: String(opening.sameSongTitle || opening.songGroupTitle || "").trim(),
         link: String(opening.link || "").trim(),
         notes: String(opening.notes || "").trim(),
@@ -1035,7 +1036,7 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
 
     const JOURNAL_FIELDS = [
       "title", "type", "year", "season", "studios", "directors", "performers",
-      "franchises", "alternativeTitles", "animeRefs", "quizDifficulty", "sameSongGroupId", "sameSongTitle",
+      "franchises", "alternativeTitles", "animeRefs", "quizDifficulty", "songTitle", "sameSongGroupId", "sameSongTitle",
       "image", "fallbackImage", "coverPositionY", "link", "notes", "isChinese", "isMovie", "isShortened",
       "uncertainPerformer", "uncertainDirector", "uncertainImage"
     ];
