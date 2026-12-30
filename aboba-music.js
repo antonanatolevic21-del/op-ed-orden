@@ -150,7 +150,10 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  .artist-card .heart:hover{background:#21533f}
  .track{overflow:hidden}
  .song-line{display:flex;align-items:center;gap:4px;min-width:0}
- .dock .song-line{flex:1;max-width:350px}
+ .dock .song-line{flex:1;max-width:380px}
+ .dock .song-line .heart{flex:none;padding:5px;min-width:30px;min-height:30px}
+ .dock .song-line .heart:hover{color:var(--green)}
+ @media(max-width:720px){.dock .song-line{gap:0}}
  .song-line button.copy-song,.dock .song-line button.copy-song{min-width:25px;min-height:25px;padding:4px;flex:none;color:#a6bcb2}
  .song-line button.copy-song:hover{color:var(--green);background:#ffffff14}
  .song-line .copy-song svg{height:15px;width:15px}
@@ -213,7 +216,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  @media(max-width:720px){.filters{margin:0 8px 10px;padding:10px}.fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.fields input,.fields select{font-size:14px;padding:5px}.fields .fgroup{gap:4px;grid-template-columns:45% minmax(0,1fr)}.fields .sort{grid-column:1/-1}.fhead{gap:4px}.fhead button{min-height:32px}.checks{display:grid;grid-template-columns:1fr 1fr}}
  .dock [data-c=saveone]{border:1.5px solid currentColor;border-radius:50%;min-width:26px;width:26px;min-height:26px;height:26px;padding:3px;color:var(--green)}
  @media(max-width:720px){.dock{grid-template-columns:34px minmax(0,1fr) auto auto auto auto}.dock [data-c=saveone]{display:inline-flex;margin:0 3px}}
- @media(max-width:350px){.dock{grid-template-columns:minmax(0,1fr) auto auto auto auto}.dock .cover{display:none}}
+ @media(max-width:379px){.dock{grid-template-columns:minmax(0,1fr) auto auto auto auto}.dock .cover{display:none}}
  .editor form{display:grid;gap:14px}.editor .ed-body{display:flex;align-items:flex-start;gap:12px}
  .editor .ed-fields{min-width:0;flex:1;overflow-wrap:anywhere}
  .editor .p-icon{width:50px;height:50px;border-radius:12px;background:linear-gradient(145deg,#347954,#1c3e33);color:#abfcd5}
@@ -345,7 +348,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   const e=current()
   document.body.classList.toggle('am-playing',!!e)
   dock.hidden=qs('.space').hidden=qs('.controls').hidden=!e
-  const summary=e?pic(e)+'<div class="song-line"><button class="copy" data-c="show">'+info(e,notice||sub(e))+'</button>'+copySongButton(e)+'</div>':''
+  const summary=e?pic(e)+'<div class="song-line"><button class="copy" data-c="show">'+info(e,notice||sub(e))+'</button>'+copySongButton(e)+heart('like',key(e),lib.tracks.has(key(e)))+'</div>':''
   const mix=btn('shuffle','shuffle','Перемешать')
   const repeat=btn('repeat','repeat',['Без повтора','Повтор очереди','Повтор трека'][mode])
   dock.innerHTML=e?summary+mix+transport()+repeat+'<div class="seek"><span></span><input aria-label="Позиция" type="range" step=".1"><span></span></div><div class="volume">'+btn('mute',audio.muted||!audio.volume?'mute':'sound','Звук')+'<input aria-label="Громкость" type="range" min="0" max="1" step=".01" value="'+(audio.muted?0:audio.volume)+'"></div>'+btn('saveone','add','В плейлист')+btn('show','list','Очередь')+btn('stop','close','Закрыть плеер'):''
@@ -793,10 +796,18 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
     else libraryButtons(rows(),false)
    }
    if(view==='favorites'||view==='artists'&&savedOnly||view==='catalog'&&(filters.liked||filters.following))fill()
-   for(const b of root.querySelectorAll('.heart')){
+  }
+  for(const b of root.querySelectorAll('.heart')){
     if(b.dataset.id!==id||(b.dataset.c==='follow')!==(group==='artists'))continue
-    b.outerHTML=heart(b.dataset.c,id,set.has(id),b.closest('.tools'))
-   }
+    const on=set.has(id)
+    b.setAttribute('aria-pressed',String(on))
+    b.title=on?'Убрать из избранного':'В избранное'
+    b.setAttribute('aria-label',b.title)
+    if(b.closest('.tools'))b.outerHTML=heart(b.dataset.c,id,on,true)
+  }
+  if(panel.hidden){
+   toast(localOK?(set.has(id)?'В избранном':'Удалено из избранного'):'Не удалось сохранить в браузере')
+  }else{
    status(localOK?(set.has(id)?'В избранном на этом устройстве':'Удалено из избранного'):'Не удалось сохранить в браузере')
   }
  }
@@ -1550,7 +1561,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   if(picker.open&&activePick?.uid!==uid)picker.close()
   account=uid
   const nextOwner=identity()
-  if(owner!==nextOwner){owner=nextOwner;lib=readLibrary();filters=defaults();baseline=secondsPlayed();mix=[];if(!panel.hidden){if(view==='mixes')makeMix();draw()}}
+  if(owner!==nextOwner){owner=nextOwner;lib=readLibrary();filters=defaults();baseline=secondsPlayed();mix=[];if(current())paint();if(!panel.hidden){if(view==='mixes')makeMix();draw()}}
   if(picker.open&&!saving&&activePick?.uid===uid)renderChoices()
   if(!panel.hidden&&!saving){
    if(view==='catalog'&&sourceList!==available()){prepare();fill()}
