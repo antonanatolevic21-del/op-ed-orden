@@ -173,6 +173,30 @@
 #oc-opening-modal .oc-opening-score-strip .oc-detail-box:first-child .oc-detail-value { color: #ff9fbd; }
 #oc-opening-modal .oc-opening-user-votes h3 { margin: 0 0 5px; color: #b6adc0; font: 650 12px Inter, sans-serif; }
 #oc-opening-modal .oc-opening-user-votes .oc-votes { margin: 0; padding: 2px; max-height: 89px; overflow: auto; overscroll-behavior: contain; }
+@media (forced-colors: none) {
+  #oc-opening-modal .oc-opening-user-votes .oc-votes {
+    scrollbar-width: thin;
+    scrollbar-color: #846b91 transparent;
+  }
+  @supports selector(::-webkit-scrollbar) {
+    #oc-opening-modal .oc-opening-user-votes .oc-votes {
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+    }
+    #oc-opening-modal .oc-opening-user-votes .oc-votes::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+      background: transparent;
+    }
+    #oc-opening-modal .oc-opening-user-votes .oc-votes::-webkit-scrollbar-thumb {
+      background: #846b91;
+      border-radius: 8px;
+    }
+    #oc-opening-modal .oc-opening-user-votes .oc-votes::-webkit-scrollbar-thumb:hover {
+      background: #d78bab;
+    }
+  }
+}
 #oc-opening-modal .oc-opening-user-votes .oc-chip {
   display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-width: 0; min-height: 0; padding: 3px 6px;
   border-color: #44354e; border-radius: 6px; background: #1e1728; color: #f7f1ff; font: 11.5px/1.2 Inter, sans-serif;
