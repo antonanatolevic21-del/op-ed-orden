@@ -244,7 +244,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
  .tile[aria-pressed=true]::after{content:'✓';position:absolute;top:15px;right:15px;width:23px;height:23px;border-radius:50%;background:#69edab;color:#092119;display:grid;place-items:center;font-weight:800;box-shadow:0 2px 6px #0005}
  .tile:focus-visible{outline-offset:-3px}
  .tile-img{display:grid;width:100%;aspect-ratio:1;border-radius:8px;overflow:hidden;grid-template-columns:1fr;grid-template-rows:1fr;margin-bottom:9px;background:linear-gradient(140deg,#4c8270,#203e39 70%,#1d3331)}
- .tile-img.liked-cover{background:linear-gradient(140deg,#5226b4,#7367d7 55%,#a7e9dd);color:white}.liked-cover svg{fill:currentColor}
+ .library b.liked-cover,.tile-img.liked-cover{background:linear-gradient(140deg,#5226b4,#7367d7 55%,#a7e9dd);color:white}.liked-cover svg{fill:currentColor}
  .tile-img.mosaic{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
  .tile-img .cover,.tile-img .plist-thumb{width:100%;height:100%;min-height:0;min-width:0;border-radius:0;object-fit:cover}
  .tile-img.blank{place-items:center;color:#bcfddd}.blank svg{width:34%;height:34%}
@@ -700,7 +700,10 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   if(set.has(id))set.delete(id);else set.add(id)
   persist()
   if(!panel.hidden){
-   if(view==='saved'&&group==='tracks')draw()
+   if(group==='tracks'){
+    if(view==='saved')draw()
+    else libraryButtons(rows(),false)
+   }
    if(view==='favorites'||view==='artists'&&savedOnly||view==='catalog'&&(filters.liked||filters.following))fill()
    for(const b of root.querySelectorAll('.heart')){
     if(b.dataset.id!==id||(b.dataset.c==='follow')!==(group==='artists'))continue
@@ -835,8 +838,14 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   }
   sync()
  }
+ function trackCount(n){
+  const word=n%100>=11&&n%100<=14?'треков':n%10===1?'трек':[2,3,4].includes(n%10)?'трека':'треков'
+  return n+' '+word
+ }
  function libraryButtons(all,saved){
-  qs('.library').innerHTML=all.map((p,i)=>'<button data-c="pick" data-key="'+i+'" aria-pressed="'+(saved&&p.id===selection)+'"><b>'+thumb(p)+'</b><span>'+h(p.title)+'<small>'+p.trackIds.length+' треков</small></span></button>').join('')||'<button data-c="new">'+svg('add')+'Новый плейлист</button>'
+  const item=(p,i,art,count)=>'<button data-c="pick" data-key="'+i+'" aria-pressed="'+(saved&&p.id===selection)+'">'+art+'<span>'+h(p.title)+'<small>'+trackCount(count)+'</small></span></button>'
+  qs('.library').innerHTML=item({id:favoriteId,title:'Избранные песни'},-1,'<b class="liked-cover">'+svg('heart')+'</b>',lib.tracks.size)+
+   (all.map((p,i)=>item(p,i,'<b>'+thumb(p)+'</b>',p.trackIds.length)).join('')||'<button data-c="new">'+svg('add')+'Новый плейлист</button>')
  }
  window.addEventListener('aboba:add-track',ev=>{
   const e=lookup(String(ev.detail?.id||''))
@@ -1067,8 +1076,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores}){
   strip.innerHTML=[favoriteList(),...all].map((p,index)=>{
    const i=index-1
    const n=p.trackIds.length
-   const word=n%100>=11&&n%100<=14?'треков':n%10===1?'трек':[2,3,4].includes(n%10)?'трека':'треков'
-   return '<button class="tile" data-c="pick" data-key="'+i+'" title="'+h(p.title)+'" aria-pressed="'+(selection===p.id)+'">'+collectionArt(p)+'<strong>'+h(p.title)+'</strong><small>'+n+' '+word+'</small></button>'
+   return '<button class="tile" data-c="pick" data-key="'+i+'" title="'+h(p.title)+'" aria-pressed="'+(selection===p.id)+'">'+collectionArt(p)+'<strong>'+h(p.title)+'</strong><small>'+trackCount(n)+'</small></button>'
   }).join('')
   strip.hidden=false
   strip.scrollLeft=before
