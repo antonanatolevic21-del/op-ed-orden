@@ -2258,7 +2258,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
             let timer;
             try {
               await Promise.race([
-                import('./aboba-player.js?v=names9').catch(() => import('./aboba-player.js?v=names9-retry')),
+                import('./aboba-player.js?v=playlist3').catch(() => import('./aboba-player.js?v=playlist3-retry')),
                 new Promise(resolve => { timer = setTimeout(resolve, 3500); })
               ]);
             } catch { /* Keep the native fallback available. */ }
@@ -9980,9 +9980,13 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       if (event?.detail?.authenticated && !authenticatedUid) void restorePersonalSession(false);
     });
 
-    if (!CATALOG_ADMIN_WORKSPACE) import('./aboba-music.js?v=daily2').then(({ mountMusic }) => mountMusic({
+    if (!CATALOG_ADMIN_WORKSPACE) import('./aboba-music.js?v=library3').then(({ mountMusic }) => mountMusic({
       filtered: () => applySort(applyFilters(entries)),
       catalog: () => entries,
+      scores: {
+        avg: e => avgAny(e.scores), compare: matchesScore, allowed: entryPassesHiddenFlags,
+        mine: e => isPersonalScale() ? personalScoreFor(e, myName) : scoreFor(e, myName)
+      },
       lookup: id => entriesById.get(String(id)), closeCard: closeCardModal
     })).catch(error => console.warn('Music unavailable', error));
 
