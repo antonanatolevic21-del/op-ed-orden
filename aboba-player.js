@@ -476,7 +476,23 @@ export function mount(target, url, type, frameClass = '', cover = target?.queryS
       event.stopPropagation()
       window.dispatchEvent(new CustomEvent('aboba:add-track',{detail:{id:trackId}}))
     })
-    frame.querySelector('.abp-tools').prepend(add)
+    const heart=document.createElement('button')
+    heart.type='button'
+    heart.className='abp-favorite'
+    heart.hidden=true
+    heart.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.7 5.7a5.6 5.6 0 0 0-7.9 0l-.8.8-.8-.8a5.6 5.6 0 0 0-7.9 7.9L12 22l8.7-8.4a5.6 5.6 0 0 0 0-7.9Z"/></svg>'
+    const favorite=(toggle=false)=>{
+      const detail={id:String(trackId),toggle}
+      window.dispatchEvent(new CustomEvent('aboba:video-favorite',{detail}))
+      heart.hidden=typeof detail.liked!=='boolean'
+      heart.title=detail.liked?'Убрать из избранного':'Добавить в избранное'
+      heart.setAttribute('aria-label',heart.title)
+      heart.setAttribute('aria-pressed',String(!!detail.liked))
+    }
+    listen(window,'aboba:favorites-updated',()=>favorite())
+    listen(heart,'click',event=>{event.stopPropagation();favorite(true)})
+    favorite()
+    frame.querySelector('.abp-tools').prepend(heart,add)
   }
   target.replaceWith(frame);
   // Cards and queues replace their contents, while the events dialog is hidden.
