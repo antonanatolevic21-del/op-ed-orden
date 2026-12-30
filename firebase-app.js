@@ -1218,7 +1218,24 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
       return mirrorRating(setDoc(doc(db, "ratings", `${safeName}__${safeOpeningId}`), payload, { merge: true }), safeOpeningId, safeName);
     }
 
+    async function syncMusicFavorites(uid, payload, retry = true) {
+      const user = auth.currentUser;
+      if (!user || user.isAnonymous || user.uid !== uid) throw Error('Account changed');
+      const token = await user.getIdToken(!retry);
+      if (currentUserUid() !== uid) throw Error('Account changed');
+      const response = await fetch('https://ordennom.ru/v1/music/favorites', {
+        method: 'POST', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
+        cache: 'no-store', signal: AbortSignal.timeout(15000),
+        headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + token},
+        body: JSON.stringify(payload)
+      });
+      if (response.status === 401 && retry) return syncMusicFavorites(uid, payload, false);
+      if (!response.ok || currentUserUid() !== uid) throw Error('Music sync failed');
+      return response.json();
+    }
+
     window.OPED_DB = {
+      syncMusicFavorites,
       init,
       listCatalogUpdates,
       watchOpenings,
