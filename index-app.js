@@ -3694,7 +3694,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     }
 
     function normalizedSearchValue(value) {
-      return String(value || '').trim().toLocaleLowerCase('ru').replace(/ё/g, 'е').replace(/\s+/g, ' ');
+      return String(value ?? '').normalize('NFKC').toLowerCase().replace(/ё/g,'е').replace(/[\p{P}\p{S}\s]+/gu,' ').trim();
     }
 
     function entrySearchIndex(entry) {
@@ -3702,7 +3702,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       if (index) return index;
 
       const title = normalizedSearchValue(entry.title);
-      const alternatives = (entry.alternativeTitles || []).map(normalizedSearchValue);
+      const alternatives = [entry.sameSongTitle, ...(entry.alternativeTitles || [])].filter(Boolean).map(normalizedSearchValue);
       const metadata = [
         entry.type, entry.year, SEASON_LABEL[entry.season], entry.image,
         entryIsChinese(entry) ? 'китайский' : '', entryIsMovie(entry) ? 'фильм movie' : '', entryIsShortened(entry) ? 'укороченный короткий short shortened 30sec' : '',
@@ -3717,6 +3717,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         title,
         alternatives,
         metadata,
+        compact: [title, ...alternatives].map(t => t.replaceAll(' ', '')),
         titleWords: wordsFor(title),
         alternativeWords: alternatives.flatMap(wordsFor)
       };
@@ -3747,9 +3748,12 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
 
       const index = entrySearchIndex(entry);
       const titlePosition = index.title.indexOf(target);
+      const compact = target.replaceAll(' ', '');
       let relevance;
       if (titlePosition >= 0) {
         relevance = titlePosition;
+      } else if (compact.length >= 3 && index.compact.some(t => t.includes(compact))) {
+        relevance = 50000;
       } else {
         let bestAlternative = Infinity;
         index.alternatives.forEach(value => {
@@ -9976,8 +9980,9 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       if (event?.detail?.authenticated && !authenticatedUid) void restorePersonalSession(false);
     });
 
-    if (!CATALOG_ADMIN_WORKSPACE) import('./aboba-music.js?v=1').then(({ mountMusic }) => mountMusic({
+    if (!CATALOG_ADMIN_WORKSPACE) import('./aboba-music.js?v=studio2').then(({ mountMusic }) => mountMusic({
       filtered: () => applySort(applyFilters(entries)),
+      catalog: () => entries,
       lookup: id => entriesById.get(String(id)), closeCard: closeCardModal
     })).catch(error => console.warn('Music unavailable', error));
 
