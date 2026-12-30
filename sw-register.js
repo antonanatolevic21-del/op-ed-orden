@@ -106,7 +106,7 @@
     addStyle('profile-top-single.css', top100SuiteVersion);
     addStyle('profile-top-layout-fixes.css', top100SuiteVersion);
     addStyle('manual-top-insert-fix.css', manualTopInsertFixVersion);
-    addStyle('top100-suite.css', top100SuiteVersion);
+    addStyle('top100-suite.css', 'preview19');
     addStyle('top100-drag.css', top100DragVersion);
     addStyle('top100-rank-readability.css', top100EditorVersion);
     top100Promise = addScriptsOrdered([
@@ -114,7 +114,7 @@
       ['top100-rank-readability.js', top100ExportVersion],
       ['profile-top-single.js', top100SuiteVersion],
       ['top100-image-backups.js', top100EditorVersion],
-      ['top100-editor-v2.js', top100EditorVersion],
+      ['top100-editor-v2.js', 'preview19'],
       ['manual-top-insert-fast.js', manualTopInsertVersion]
     ]).catch(error => {
       document.documentElement.classList.remove('oc-top100-loading');
