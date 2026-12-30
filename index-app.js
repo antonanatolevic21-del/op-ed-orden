@@ -1384,6 +1384,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         type: row.type === 'ED' ? 'ED' : 'OP',
         year: row.year === null || row.year === undefined || row.year === '' ? null : Number(row.year),
         season: row.season || '',
+        releaseDate: /^\d{4}-\d{2}-\d{2}$/.test(row.releaseDate) ? row.releaseDate : '',
         studios: row.studios || (row.studio ? [row.studio] : []),
         directors: row.directors || [],
         performers: row.performers || [],
@@ -6145,6 +6146,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
             </select>
             <input class="oc-e-year" type="number" min="1960" max="2100" value="${entry.year || ''}" placeholder="Год" />
             <select class="oc-e-season">${seasonOptions}</select>
+            <label>Дата выхода трека (необязательно) <input class="oc-e-release" type="date" value="${escapeHtml(entry.releaseDate || '')}" /></label>
           </div>
           <div class="oc-editgrid2">
             <input class="oc-e-studio" type="text" list="oc-dl-studios" autocomplete="off" value="${escapeHtml((entry.studios || []).join(', '))}" placeholder="Студии (через запятую)" />
@@ -6259,6 +6261,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         type,
         year: value('.oc-e-year') ? Number(value('.oc-e-year')) : null,
         season: value('.oc-e-season'),
+        releaseDate: value('.oc-e-release'),
         studios: parseList(value('.oc-e-studio')),
         directors: parseList(value('.oc-e-director')),
         performers: parseList(value('.oc-e-performer')),
@@ -8581,6 +8584,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
               return yearRaw ? parseInt(yearRaw, 10) : null;
             })(),
             season: card.querySelector('.oc-e-season').value,
+            releaseDate: card.querySelector('.oc-e-release').value,
             studios: parseList(card.querySelector('.oc-e-studio').value),
             directors: parseList(card.querySelector('.oc-e-director').value),
             performers: parseList(card.querySelector('.oc-e-performer').value),
@@ -9456,6 +9460,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
           type,
           year,
           season,
+          releaseDate: $('#oc-add-release')?.value || '',
           studios,
           directors,
           performers,
@@ -9493,6 +9498,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         resetAddControl('oc-add-type', 'OP');
         resetAddControl('oc-add-year', '');
         resetAddControl('oc-add-season', '');
+        resetAddControl('oc-add-release', '');
         resetAddControl('oc-add-studio', '');
         resetAddControl('oc-add-director', '');
         resetAddControl('oc-add-performer', '');
@@ -9980,7 +9986,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       if (event?.detail?.authenticated && !authenticatedUid) void restorePersonalSession(false);
     });
 
-    if (!CATALOG_ADMIN_WORKSPACE) import('./aboba-music.js?v=votes8').then(({ mountMusic }) => mountMusic({
+    if (!CATALOG_ADMIN_WORKSPACE) import('./aboba-music.js?v=fresh9').then(({ mountMusic }) => mountMusic({
       filtered: () => applySort(applyFilters(entries)),
       catalog: () => entries,
       scores: {
