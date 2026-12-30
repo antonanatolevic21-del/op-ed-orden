@@ -463,7 +463,32 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  }
  audio.onpause=()=>{if(audio.paused)cancelResume();if(current())paint()}
  audio.ontimeupdate=()=>{clock();record()};audio.ondurationchange=clock
- document.addEventListener('play',e=>{if(e.target instanceof HTMLMediaElement&&e.target!==audio)audio.pause()},true)
+ // Only signal once per audible playback, including muted videos that get unmuted later.
+ let focusChannel
+ try{focusChannel=new BroadcastChannel('aboba:music:focus:v1')}catch{}
+ function interruptMusic(){
+  if(!audio.paused){cancelResume();audio.pause()}
+ }
+ if(focusChannel)focusChannel.onmessage=event=>{
+  if(event.data==='playing')interruptMusic()
+ }
+ const audiblePlayers=new WeakSet()
+ function syncPlayback(event){
+  const player=event.target
+  if(!(player instanceof HTMLMediaElement))return
+  if(player.paused||player.ended||player.muted||player.volume===0){
+   audiblePlayers.delete(player);return
+  }
+  if(player.readyState<2||audiblePlayers.has(player))return
+  audiblePlayers.add(player)
+  if(player!==audio)interruptMusic()
+  focusChannel?.postMessage('playing')
+ }
+ for(const type of ['playing','volumechange','pause','ended','emptied']){
+  document.addEventListener(type,syncPlayback,true)
+  // The music element lives in a shadow root.
+  audio.addEventListener(type,syncPlayback)
+ }
  try{const v=localStorage.getItem('ab-music-level');if(v!==null)audio.volume=+v}catch{}
  function volume(v){
   audio.volume=Math.min(1,Math.max(0,v));audio.muted=false
