@@ -365,19 +365,21 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  }
  let resumeTimer=0
  function cancelResume(){clearTimeout(resumeTimer);resumeTimer=0}
- function reloadAt(position){
+ function reloadAt(position,finalAttempt=false){
   if(!current())return
   cancelResume();serial++
-  audio.src=activeBlob||url(current())
+  notice='Загрузка…'
+  audio.src=activeBlob||url(current())+(needsReload?'&retry='+Date.now():'')
+  needsReload=false
   // Setting the default playback position before metadata arrives preserves the user gesture.
   if(position>0)audio.currentTime=position
-  play()
+  play(finalAttempt);paint()
  }
  function resume(){
   if(!current()||!audio.paused)return
   cancelResume()
   const at=audio.currentTime,n=serial
-  if(audio.error){retried=false;reloadAt(at||lastPosition);return}
+  if(audio.error||needsReload){retried=false;reloadAt(at||lastPosition);return}
   play()
   if(audio.ended)return
   const stuck=()=>n===serial&&!audio.paused&&!audio.ended&&Math.abs(audio.currentTime-at)<.04
@@ -390,9 +392,55 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   },950)
  }
  function toggle(){if(audio.paused)resume();else audio.pause()}
- function play(){
+ // Some browsers leave play() pending forever on a stalled range request.
+ let startup=null,needsReload=false
+ function clearStartup(){
+  const job=startup
+  startup=null
+  if(job){clearTimeout(job.timer);job.controller.abort()}
+ }
+ function watchStartup(finalAttempt=false){
+  clearStartup()
+  const job=startup={controller:new AbortController(),serial}
+  const live=()=>startup===job&&serial===job.serial&&current()&&!audio.paused&&!audio.ended
+  function failStart(){
+   if(!live())return
+   lastPosition=audio.currentTime||lastPosition
+   clearStartup();cancelResume();serial++;needsReload=true
+   audio.pause();audio.removeAttribute('src');audio.load();releaseBlob()
+   notice=navigator.onLine?'Не загрузилось. Нажми ▶ для повтора':'Нет сети. Нажми ▶ после подключения'
+   paint()
+  }
+  job.timer=setTimeout(async()=>{
+   if(!live())return
+   if(finalAttempt||!navigator.onLine){failStart();return}
+   notice='Повторная загрузка…';paint()
+   job.timer=setTimeout(failStart,18000)
+   try{
+    // Bypass a wedged partial response. Keep the stream if it recovers first.
+    const r=await fetch(url(current())+'&retry='+Date.now(),{credentials:'omit',redirect:'error',cache:'no-store',signal:job.controller.signal})
+    if(r.status!==200||!r.headers.get('content-type')?.startsWith('audio/')||Number(r.headers.get('content-length'))>20000000){
+     await r.body?.cancel();throw Error('audio unavailable')
+    }
+    const blob=await r.blob()
+    if(!live())return
+    if(!blob.size||blob.size>20000000)throw Error('empty audio')
+    const at=audio.currentTime||lastPosition
+    releaseBlob();activeBlob=URL.createObjectURL(blob)
+    reloadAt(at,true)
+   }catch{if(live())failStart()}
+  },finalAttempt?6000:8000)
+ }
+ function play(finalAttempt=false){
   const n=serial
-  audio.play().catch(err=>{if(n===serial&&err.name==='NotAllowedError'){notice='Нажми ▶ для продолжения';paint()}})
+  watchStartup(finalAttempt)
+  audio.play().catch(err=>{
+   if(n!==serial||audio.error)return
+   if(err.name==='AbortError'&&!audio.paused)return
+   clearStartup()
+   notice=err.name==='NotAllowedError'?'Нажми ▶ для продолжения':'Нажми ▶ для повтора'
+   paint()
+  })
  }
  function media(){
   if(!navigator.mediaSession||!current())return
@@ -477,7 +525,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  document.addEventListener('visibilitychange',()=>{if(document.hidden)keepPosition(true)})
  function start(i,at=0){
   if(!queue[i])return
-  retried=false;lastPosition=at
+  clearStartup();needsReload=false;retried=false;lastPosition=at
   cancelResume();loadTitles();playedOnce=false;baseline=0;pos=i;serial++;notice='Загрузка…'
   document.querySelectorAll('video,audio').forEach(x=>{if(!x.paused)x.pause()})
   const source=url(current())
@@ -500,12 +548,13 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  }
  function stop(preserve=false){
   if(preserve){keepPosition(true);queueSession=''}else forgetQueue()
-  cancelResume();serial++;cancelAhead();audio.pause();audio.removeAttribute('src');audio.load();releaseBlob();queue=[];original=[];pos=-1;notice='';mixed=false;paint()
+  clearStartup();needsReload=false;cancelResume();serial++;cancelAhead();audio.pause();audio.removeAttribute('src');audio.load();releaseBlob();queue=[];original=[];pos=-1;notice='';mixed=false;paint()
   if(navigator.mediaSession){navigator.mediaSession.metadata=null;for(const n of ['play','pause','nexttrack','previoustrack','seekto'])try{navigator.mediaSession.setActionHandler(n,null)}catch{}}
  }
- audio.onended=()=>{if(mode===2)start(pos);else if(nextIndex()>=0)start(nextIndex());else{forgetQueue();notice='Очередь закончилась';paint()}}
+ audio.onended=()=>{clearStartup();if(mode===2)start(pos);else if(nextIndex()>=0)start(nextIndex());else{forgetQueue();notice='Очередь закончилась';paint()}}
  audio.onerror=()=>{
   if(!current()||!audio.hasAttribute('src'))return
+  clearStartup()
   const at=audio.currentTime||lastPosition
   if(activeBlob){releaseBlob();reloadAt(at);return}
   if(!navigator.onLine){notice='Нет сети. Нажми ▶ после подключения';paint();return}
@@ -529,10 +578,11 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   else{notice='Не удалось загрузить. Нажми ▶ ещё раз';paint()}
  }
  audio.onplaying=()=>{
-  failed=0;notice='';paint();media()
+  clearStartup();needsReload=false;failed=0;notice='';paint();media()
   warmNext()
  }
- audio.onpause=()=>{if(audio.paused){cancelResume();keepPosition(true)}if(current())paint()}
+ audio.onpause=()=>{if(audio.paused){if(startup&&!audio.error){clearStartup();notice=''}cancelResume();keepPosition(true)}if(current())paint()}
+ audio.onwaiting=()=>{if(!startup&&current()&&!audio.paused&&!audio.ended&&!audio.error){notice='Загрузка…';paint();watchStartup()}}
  audio.ontimeupdate=()=>{if(current()&&!audio.error&&audio.readyState>=1){lastPosition=audio.currentTime;keepPosition()}clock();record()};audio.ondurationchange=clock
  // Only signal once per audible playback, including muted videos that get unmuted later.
  let focusChannel
