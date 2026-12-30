@@ -9976,6 +9976,11 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       if (event?.detail?.authenticated && !authenticatedUid) void restorePersonalSession(false);
     });
 
+    if (!CATALOG_ADMIN_WORKSPACE) import('./aboba-music.js?v=1').then(({ mountMusic }) => mountMusic({
+      filtered: () => applySort(applyFilters(entries)),
+      lookup: id => entriesById.get(String(id)), closeCard: closeCardModal
+    })).catch(error => console.warn('Music unavailable', error));
+
     const initialView = new URLSearchParams(location.search).get('view');
     if (!CATALOG_ADMIN_WORKSPACE && (!initialView || initialView === 'chart')) startPublicCatalog();
 
