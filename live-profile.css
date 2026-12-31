@@ -121,11 +121,88 @@
 #oc-profile-panel .oc-top100-workspace.editing:has([data-editor-layout=list]) .oc-workspace-candidate-list {max-height:unset;flex:1}
 #oc-profile-panel .oc-top100-workspace.editing:has([data-editor-layout=list])>.oc-workspace-candidates {max-height:70vh}
 #oc-profile-panel .oc-top100-workspace.editing>.oc-workspace-candidates .oc-workspace-filters {display:flex;gap:4px;flex-wrap:wrap}
-#oc-profile-panel .oc-profile-list[data-editor-layout] .oc-top100-play::after {font-family:Arial,sans-serif;content:"\25b6\fe0e"!important}
+#oc-profile-panel .oc-profile-list:is([data-editor-layout=grid],[data-editor-layout=baskets]) .oc-top100-play::after {content:""!important;border:5px solid transparent;border-left:8px solid white;margin-left:7px}
 @media(max-width:760px){
  #oc-profile-panel .oc-top100-toolbar :is(.oc-top100-history-actions,.oc-top100-extra) {display:flex;flex-wrap:wrap;width:100%;gap:4px}
  #oc-profile-panel .oc-top100-toolbar :is(.oc-top100-history-actions,.oc-top100-extra) button {width:auto;flex:1 1 auto;padding:5px 7px;min-height:33px;white-space:nowrap}
  #oc-profile-panel .oc-top100-toolbar .oc-top100-save-status {display:flex;gap:5px;flex-wrap:wrap;align-items:center}
  #oc-profile-panel .oc-top100-toolbar .oc-top100-dirty {width:auto}
  #oc-profile-panel.oc-top100-workspace-editing .oc-top100-workspace.editing:has(:is([data-editor-layout=grid],[data-editor-layout=baskets]))>.oc-workspace-candidates {grid-template-columns:1fr}
+}
+
+/* Профиль — общая панель просмотра и редактора топа. */
+#opedchart-root #oc-profile-panel[data-profile-view=top100] {
+ --rank-color:#58e4e0;
+ &:has(.oc-profile-top-type-btn.active[data-type=ED]) {--rank-color:#ff86ac}
+ &.oc-top100-workspace-editing .oc-profile-hero > :is(.oc-profile-banner,.oc-profile-identity),
+ & .oc-manual-actions:not(:has(button:enabled)),
+ & #oc-profile-top-duel:not(:has(details[open])),
+ & #oc-profile-top-candidates:not(:has(details[open])),
+ & .oc-profile-col-title:has(+ [data-editor-layout]),
+ & .oc-top100-toolbar:not(.editing) :is(.oc-top100-history-actions,.oc-top100-save-status,#oc-manual-save-btn,[data-top100-add]),
+ & .oc-top100-toolbar.editing [data-rank-panel=candidates],
+ &:not(:has(#oc-profile-top-duel details)) [data-rank-panel=duel],
+ &:not(:has(#oc-profile-top-candidates:not(.oc-profile-section-hidden) details)) [data-rank-panel=candidates] {display:none!important}
+ & .oc-top100-toolbar {
+  background:#100c16!important;border:0!important;padding:5px 0!important;margin:0 0 7px!important;gap:6px!important;box-shadow:none!important;
+  & .oc-rank-heading {font-size:17px;color:white}
+  & .oc-rank-total {font-size:12px;color:#c5bcd1}
+  & :is(button,input) {min-height:34px!important;height:34px!important;padding:5px 9px!important;font-size:13px!important;border-radius:7px!important}
+  & .oc-profile-top-type-switch {display:flex!important;width:auto!important;min-width:0!important;padding:2px!important}
+  & .oc-profile-top-type-btn {font-size:0!important;min-width:40px!important;width:40px!important;padding:0!important}
+  & .oc-profile-top-type-btn::after {content:attr(data-type);font-size:13px}
+  & .oc-profile-top-type-btn.active {color:var(--rank-color)!important;border-color:var(--rank-color)!important}
+  & .oc-top100-search-wrap {flex:1 1 145px!important;min-width:110px!important}
+  & .oc-top100-jump {flex:0 0 auto!important}
+  & #oc-top100-jump {width:53px!important}
+  & .oc-top100-extra {gap:4px!important}
+  &:not(.editing) #oc-manual-edit-btn, & #oc-manual-save-btn {background:var(--rank-color)!important;color:#0c1320!important;border-color:transparent!important}
+ }
+ & .oc-top100-toolbar {
+  & [data-top100-add], &:not(.editing) .oc-rank-more,
+  &.editing:not(.show-more) :is(.oc-top100-extra,.oc-top100-save-status,[data-top100-reset],[data-top100-clear]) {display:none!important}
+  & .oc-rank-more {width:auto!important;flex:0 0 auto!important;background:#241e30;color:white;border:1px solid #443751}
+  &.editing .oc-top100-extra {order:10}
+  &.editing .oc-top100-save-status {order:11}
+  & #oc-manual-edit-btn.active {background:#251d31!important;color:white!important;border-color:#514062!important}
+  & .oc-top100-jump {grid-template-columns:53px auto}
+  @media(max-width:760px) {
+   &.editing:not(.show-more) .oc-top100-history-actions {width:auto!important}
+   & .oc-top100-toolbar-save {width:auto!important}
+   & .oc-top100-extra {flex-wrap:wrap!important}
+  }
+ }
+ & .oc-editor-modes {margin:0 0 9px}
+ & .oc-editor-modes output {display:none}
+ & .oc-rank-add {margin-left:auto}
+ & .oc-profile-list:is([data-editor-layout=grid],[data-editor-layout=baskets]) .oc-profile-item .oc-profile-name {font-size:13px!important}
+ & .oc-profile-list[data-editor-layout=view] .oc-profile-meta {color:#cbc0d7!important;font-family:inherit!important;letter-spacing:normal!important}
+ @media(max-width:480px) {
+  & .oc-profile-list[data-editor-layout=view] .oc-top100-editor-view-card .oc-top100-play {font-size:0!important;width:30px!important;display:grid;place-items:center}
+  & .oc-top100-editor-view-card .oc-top100-play::before {content:'';display:block;border:6px solid transparent;border-left:9px solid var(--rank-color)}
+ }
+ & .oc-editor-modes button[aria-pressed=true] {background:var(--rank-color);border-color:transparent}
+ & .oc-profile-list:is([data-editor-layout=view],[data-editor-layout=grid],[data-editor-layout=baskets]) {
+  display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:10px!important;padding:0!important;align-content:start!important;
+  @media(max-width:1250px){grid-template-columns:repeat(4,minmax(0,1fr))!important}
+  @media(max-width:980px){grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  @media(max-width:640px){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important}
+  &>.oc-empty {grid-column:1/-1}
+ }
+ & .oc-profile-list[data-editor-layout=view] {
+  height:auto!important;max-height:none!important;overflow:visible!important;
+  & .oc-top100-editor-view-card {
+   display:flex!important;flex-direction:column!important;align-items:stretch!important;position:relative;gap:6px!important;padding:8px!important;margin:0!important;width:100%!important;height:auto!important;min-height:0!important;
+   border-radius:11px!important;border:1px solid color-mix(in srgb,var(--rank-color) 28%,#312339)!important;background:linear-gradient(145deg,#17283a,#30192e)!important;
+   & .oc-image-link,& .oc-profile-thumb {display:block!important;width:100%!important;max-width:none!important;height:auto!important;aspect-ratio:16/9!important;border-radius:7px!important;overflow:hidden}
+   & .oc-track-image {width:100%!important;height:100%!important;object-fit:cover!important}
+   & .oc-profile-rank {position:absolute!important;inset:14px auto auto 14px!important;z-index:3;transform:none!important;padding:4px!important;min-width:27px!important;height:27px!important;color:white!important;background:#0e0a16eb!important;border-radius:6px!important;font-size:14px!important}
+   & .oc-rank-kind {position:absolute;inset:14px 14px auto auto;z-index:2;border-radius:5px;background:#0e0a16eb;color:var(--rank-color);padding:4px 6px;font-size:11px;font-weight:700}
+   & .oc-image-link+div {display:grid!important;grid-template-columns:1fr auto;align-items:center;gap:6px;min-width:0}
+   & .oc-profile-name {grid-column:1/-1;font-size:14px!important;line-height:18px!important;height:36px!important;display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal!important;color:white}
+   & .oc-profile-meta,& .oc-top100-play {font-size:12px!important;margin:0!important;padding:0!important;min-height:20px!important}
+   & .oc-top100-play {position:static!important;background:none!important;border:none!important;color:#f7ecff!important;grid-column:2}
+   & .oc-top100-play:hover {color:var(--rank-color)!important}
+  }
+ }
 }

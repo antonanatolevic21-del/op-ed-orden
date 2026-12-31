@@ -5582,7 +5582,11 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         rankingNav.hidden = !['top100','stats'].includes(tab);
         rankingNav.querySelectorAll('button').forEach(b=>b.classList.toggle('active', b.dataset.rank===tab));
       }
-      document.querySelectorAll('[data-entity-home]').forEach(b=>b.classList.toggle('active','entity-'+b.dataset.entityHome===tab));
+      document.querySelectorAll('[data-entity-home]').forEach(button => {
+        const selected = tab === 'entity-' + button.dataset.entityHome;
+        button.classList.toggle('active', selected);
+        button.setAttribute('aria-pressed', String(selected));
+      });
       filters = tab === 'profile' ? profileFilters : catalogFilters;
       syncFilterControls();
       document.querySelectorAll('.oc-tab-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tab));
@@ -7427,7 +7431,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       if (manualEditBtn) {
         manualEditBtn.disabled = !isOwnManual;
         manualEditBtn.classList.toggle('active', canEdit);
-        manualEditBtn.textContent = canEdit ? 'Завершить редактирование' : 'Редактировать топ-100';
+        manualEditBtn.textContent = canEdit ? 'Просмотр' : 'Редактировать';
       }
       if (manualSaveBtn) {
         manualSaveBtn.disabled = !isOwnManual;
@@ -10171,7 +10175,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       if (event?.detail?.authenticated && !authenticatedUid) void restorePersonalSession(false);
     });
 
-    if (!CATALOG_ADMIN_WORKSPACE) import('./aboba-music.js?v=live31').then(({ mountMusic }) => mountMusic({
+    if (!CATALOG_ADMIN_WORKSPACE) import('./aboba-music.js?v=mix2').then(({ mountMusic }) => mountMusic({
       filtered: () => applySort(applyFilters(entries)),
       catalog: () => entries, loadSongTitles,
       artistAlbums: () => {

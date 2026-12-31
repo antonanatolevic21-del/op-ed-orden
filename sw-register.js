@@ -114,7 +114,7 @@
       ['top100-rank-readability.js', 'wide1'],
       ['profile-top-single.js', top100SuiteVersion],
       ['top100-image-backups.js', top100EditorVersion],
-      ['top100-editor-v2.js', 'cover1'],
+      ['top100-editor-v2.js', 'rank3'],
       ['manual-top-insert-fast.js', 'cover1']
     ]).catch(error => {
       document.documentElement.classList.remove('oc-top100-loading');
@@ -151,7 +151,7 @@
     profilePromise = addScriptsOrdered([
       ['profile-enhancements.js', profileVersion],
       ['profile-taste-comparison.js', tasteComparisonVersion],
-      ['profile-top-duel.js', 'cover1'],
+      ['profile-top-duel.js', 'rank3'],
       ['profile-top-duel-blocks.js', '20260928-duel-observer-fix1']
     ])
       .catch(error => {

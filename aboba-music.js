@@ -85,7 +85,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  select,.field{flex:1;min-width:125px;max-width:100%;height:40px}
  .tools .primary,.transport [data-c=toggle]{background:var(--green);color:#082116;border:none;font-weight:750}
  .tools .primary:hover,.transport [data-c=toggle]:hover{background:#90ffc4;color:#082116}
- .tools .primary{padding:12px 20px}.tools button[aria-pressed=true]{color:#102a20;background:#d7f8e6}
+ .tools .primary{padding:12px 20px}.tools button[aria-pressed=true]{color:#faf7ff;background:#2c2340;border-color:#b899ed}
  .tools .kind{padding:7px 12px}
  .hint,.status{font-size:12px;color:var(--muted);margin:0 24px 6px}
  .status{color:var(--green)}.status:empty,.hint:empty{display:none}
@@ -287,7 +287,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  // Shadow DOM isolates the dock from the catalogue stylesheet.
  const skin=document.createElement('link')
  skin.rel='stylesheet'
- skin.href=new URL('./live-music.css?v=6a',import.meta.url).href
+ skin.href=new URL('./live-music.css?v=mix2',import.meta.url).href
  root.append(skin)
  const audio=qs('audio'),panel=qs('.studio'),dock=qs('.dock'),items=qs('.items')
  const aac=!audio.canPlayType('audio/webm; codecs="opus"')||/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)

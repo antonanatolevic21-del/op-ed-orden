@@ -429,7 +429,17 @@
       </div>${bodyMarkup()}</div></details>`;
     const details = root.querySelector('.oc-profile-duel-details');
     details?.addEventListener('toggle', () => {
-      if (root.querySelector('.oc-profile-duel-details') === details) state.expanded = details.open;
+      if (root.querySelector('.oc-profile-duel-details') !== details) return;
+      const opening = details.open && !state.expanded;
+      state.expanded = details.open;
+      if (!opening || state.duel || state.busy) return;
+      const type = document.querySelector('.oc-profile-top-type-btn.active')?.dataset.type;
+      if ((type === 'OP' || type === 'ED') && type !== state.type) {
+        state.type = type;
+        state.query = '';
+        state.notice = '';
+        render();
+      }
     });
   }
 

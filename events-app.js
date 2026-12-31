@@ -757,10 +757,14 @@
       return doc(db, WHO_AM_I_COLLECTION, id);
     }
     let guessPlaybackTimer = null;
-    let guessYouTubePlayer = null;
-    let guessYouTubeApiPromise = null;
+    let guessPlaybackSession = 0;
     const guessPlayableSourceCache = new Map();
-    const guessValidatedOpeningSources = new Map();
+    const guessVolumeKey = 'ab-guess-level';
+    let guessVolume = loadGuessVolume();
+    // Same codec choice and verified file names as the music player.
+    const guessAudioFormat = !document.createElement('audio').canPlayType('audio/webm; codecs="opus"')
+      || /iP(hone|ad|od)/.test(navigator.userAgent)
+      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'aac' : 'webm';
     let seasonDocs = new Map();
     let eventRatings = [];
     let eventBasket = {};
@@ -2407,7 +2411,7 @@
 
     function bwOpeningMatches(opening, settings, ratingContext) {
       if (settings.typeFilter !== 'both' && opening.type !== settings.typeFilter) return false;
-      if (!getGuessPlaybackSource(opening)) return false;
+      if (!getGameVideoSource(opening)) return false;
       if (!openingInSeasonRange(opening, settings)) return false;
       if (openingHasExcludedEntity(opening, settings.excludedEntities)) return false;
       const content = guessContentFlags(settings.content);
@@ -2612,7 +2616,7 @@
     }
 
     function bwRenderMedia(opening) {
-      const source = getGuessPlaybackSource(opening);
+      const source = getGameVideoSource(opening);
       if (source?.kind === 'direct') return `<div class="ev-bw-media"><video controls preload="metadata" playsinline src="${escapeHtml(source.url)}"></video></div>`;
       if (source?.kind === 'youtube') return `<div class="ev-bw-media"><iframe loading="lazy" src="https://www.youtube.com/embed/${escapeHtml(source.videoId)}?rel=0" title="${escapeHtml(getOpeningTitle(opening))}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>`;
       if (opening.image) return `<div class="ev-bw-media"><img class="oc-track-image"${coverPositionAttribute(opening)} src="${escapeHtml(opening.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" /></div>`;
@@ -4117,7 +4121,7 @@
         });
         const ratingContext = guessFilters.source === 'ratings' ? buildGuessRatingContext() : null;
         return openings.filter(opening =>
-          guessOpeningMatches(opening, ratingContext) && Boolean(getGuessPlaybackSource(opening))
+          guessOpeningMatches(opening, ratingContext) && Boolean(getGameVideoSource(opening))
         );
       } finally {
         Object.keys(guessFilters).forEach(key => { if (!(key in previous)) delete guessFilters[key]; });
@@ -4157,7 +4161,7 @@
     }
 
     function blindTierPreviewMarkup(opening) {
-      const source = getGuessPlaybackSource(opening);
+      const source = getGameVideoSource(opening);
       if (!source) return '<div class="ev-error">Для этого трека нет рабочего видео.</div>';
       if (source.kind === 'direct') {
         return `<div class="ev-game-panel"><video controls preload="metadata" style="width:100%;max-height:65vh;border-radius:10px;background:#000"><source src="${escapeHtml(source.url)}" type="${escapeHtml(source.mime || '')}"></video></div>`;
@@ -5647,79 +5651,59 @@
       }
     }
 
-    function getGuessPlaybackSources(opening) {
+    // Best/worst and blind tier are visual games and still need the video.
+    function getGameVideoSource(opening) {
       const urls = [opening?.link, ...getAltLinks(opening?.id).map(link => link.url)].map(safeUrl).filter(Boolean);
-      const sources = [];
-      const seen = new Set();
-      const add = source => {
-        if (!source || seen.has(source.key)) return;
-        seen.add(source.key);
-        sources.push(source);
-      };
-      urls.forEach(url => {
-        const directType = getDirectVideoType(url);
-        if (directType) add({ kind: 'direct', url, mime: directType, key: `direct:${url}` });
-      });
-      urls.forEach(url => {
+      for (const url of urls) {
+        const mime = getDirectVideoType(url);
+        if (mime) return { kind: 'direct', url, mime };
+      }
+      for (const url of urls) {
         const videoId = getYouTubeVideoId(url);
-        if (videoId) add({ kind: 'youtube', url, videoId, key: `youtube:${videoId}` });
-      });
-      return sources;
+        if (videoId) return { kind: 'youtube', url, videoId };
+      }
+      return null;
     }
 
     function getGuessPlaybackSource(opening) {
-      const openingId = String(opening?.id || '');
-      return guessValidatedOpeningSources.get(openingId) || getGuessPlaybackSources(opening)[0] || null;
+      const file = /^https:\/\/na[ew]dist\.animemusicquiz\.com\/([\w.-]+\.webm)(?:[?#]|$)/i.exec(opening?.link || '')?.[1];
+      if (!file) return null;
+      const url = 'https://ordennom.ru/aboba-audio?source=' + encodeURIComponent(file) + '&format=' + guessAudioFormat;
+      return { url, key: file };
     }
 
-    function ensureYouTubeIframeApi() {
-      if (window.YT?.Player) return Promise.resolve(window.YT);
-      if (guessYouTubeApiPromise) return guessYouTubeApiPromise;
-      guessYouTubeApiPromise = new Promise((resolve, reject) => {
-        const previousReady = window.onYouTubeIframeAPIReady;
-        let settled = false;
-        const finish = () => {
-          if (settled || !window.YT?.Player) return;
-          settled = true;
-          resolve(window.YT);
-        };
-        window.onYouTubeIframeAPIReady = () => {
-          try { if (typeof previousReady === 'function') previousReady(); } catch (_) {}
-          finish();
-        };
-        if (!document.querySelector('script[data-ev-youtube-api]')) {
-          const script = document.createElement('script');
-          script.src = 'https://www.youtube.com/iframe_api';
-          script.async = true;
-          script.dataset.evYoutubeApi = '1';
-          script.onerror = () => {
-            if (settled) return;
-            settled = true;
-            guessYouTubeApiPromise = null;
-            reject(new Error('YouTube IFrame API load failed'));
-          };
-          document.head.appendChild(script);
-        }
-        const timer = setInterval(() => {
-          if (window.YT?.Player) {
-            clearInterval(timer);
-            finish();
-          }
-        }, 100);
-        setTimeout(() => {
-          clearInterval(timer);
-          if (settled) return;
-          settled = true;
-          guessYouTubeApiPromise = null;
-          reject(new Error('YouTube IFrame API timeout'));
-        }, 12000);
+    function loadGuessVolume() {
+      try {
+        const value = localStorage.getItem(guessVolumeKey) ?? localStorage.getItem('ab-music-level');
+        if (value !== null && Number.isFinite(+value) && +value >= 0 && +value <= 1) return +value;
+      } catch (_) {}
+      return 0.5;
+    }
+
+    function bindGuessVolume() {
+      const input = $('#ev-guess-volume');
+      const output = $('#ev-guess-volume-value');
+      const media = $('#ev-guess-media');
+      if (!input || !output || !media) return;
+      const update = () => {
+        media.volume = guessVolume;
+        media.muted = guessVolume === 0;
+        input.value = String(Math.round(guessVolume * 100));
+        output.textContent = input.value + '%';
+        input.setAttribute('aria-valuetext', output.textContent);
+        input.style.setProperty('--level', input.value + '%');
+      };
+      update();
+      input.addEventListener('input', () => {
+        guessVolume = input.valueAsNumber / 100;
+        update();
+        try { localStorage.setItem(guessVolumeKey, String(guessVolume)); } catch (_) {}
       });
-      return guessYouTubeApiPromise;
     }
 
-    function validateDirectGuessSource(source) {
+    function validateGuessAudio(source) {
       return new Promise(resolve => {
-        const media = document.createElement('video');
+        const media = document.createElement('audio');
         let settled = false;
         const finish = (ok, duration = 0) => {
           if (settled) return;
@@ -5735,7 +5719,6 @@
         const timer = setTimeout(() => finish(false, 0), 9000);
         media.preload = 'metadata';
         media.muted = true;
-        media.playsInline = true;
         media.addEventListener('loadedmetadata', ready, { once: true });
         media.addEventListener('durationchange', () => {
           if (Number.isFinite(media.duration) && media.duration > 0.15) ready();
@@ -5746,79 +5729,17 @@
       });
     }
 
-    async function validateYouTubeGuessSource(source) {
-      try {
-        const YT = await ensureYouTubeIframeApi();
-        return await new Promise(resolve => {
-          const wrapper = document.createElement('div');
-          wrapper.className = 'ev-guess-hidden-youtube';
-          const host = document.createElement('div');
-          wrapper.appendChild(host);
-          document.body.appendChild(wrapper);
-          let player = null;
-          let settled = false;
-          let pollTimer = null;
-          const finish = (ok, duration = 0) => {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timeout);
-            if (pollTimer) clearInterval(pollTimer);
-            try { player?.destroy(); } catch (_) {}
-            try { wrapper.remove(); } catch (_) {}
-            resolve({ ok: !!ok, duration: Number(duration) || 0, source });
-          };
-          const checkDuration = () => {
-            let duration = 0;
-            try { duration = Number(player?.getDuration?.() || 0); } catch (_) {}
-            if (Number.isFinite(duration) && duration > 0.15) finish(true, duration);
-          };
-          const timeout = setTimeout(() => finish(false, 0), 10000);
-          try {
-            player = new YT.Player(host, {
-              width: 200,
-              height: 200,
-              videoId: source.videoId,
-              playerVars: { controls: 0, disablekb: 1, playsinline: 1, rel: 0 },
-              events: {
-                onReady: event => {
-                  try { event.target.mute(); event.target.cueVideoById(source.videoId); } catch (_) {}
-                  pollTimer = setInterval(checkDuration, 180);
-                  checkDuration();
-                },
-                onStateChange: checkDuration,
-                onError: () => finish(false, 0)
-              }
-            });
-          } catch (_) {
-            finish(false, 0);
-          }
-        });
-      } catch (_) {
-        return { ok: false, duration: 0, source };
-      }
-    }
-
     async function validateGuessOpeningPlayback(opening) {
-      const openingId = String(opening?.id || '');
-      const sources = getGuessPlaybackSources(opening);
-      if (!sources.length) return { ok: false, duration: 0, source: null };
-      for (const source of sources) {
-        let result;
-        if (guessPlayableSourceCache.has(source.key)) {
-          result = await guessPlayableSourceCache.get(source.key);
-        } else {
-          const promise = source.kind === 'youtube' ? validateYouTubeGuessSource(source) : validateDirectGuessSource(source);
-          guessPlayableSourceCache.set(source.key, promise);
-          result = await promise;
-          guessPlayableSourceCache.set(source.key, Promise.resolve(result));
-        }
-        if (result.ok) {
-          guessValidatedOpeningSources.set(openingId, source);
-          return result;
-        }
+      const source = getGuessPlaybackSource(opening);
+      if (!source) return { ok: false, duration: 0, source: null };
+      if (!guessPlayableSourceCache.has(source.key)) {
+        const pending = validateGuessAudio(source);
+        guessPlayableSourceCache.set(source.key, pending);
+        pending.then(result => {
+          if (!result.ok) guessPlayableSourceCache.delete(source.key);
+        });
       }
-      guessValidatedOpeningSources.delete(openingId);
-      return { ok: false, duration: 0, source: null };
+      return guessPlayableSourceCache.get(source.key);
     }
 
     async function selectValidatedGuessOpenings(candidates, wanted, onProgress) {
@@ -5839,6 +5760,7 @@
     }
 
     function stopGuessPlayback() {
+      guessPlaybackSession += 1;
       if (guessPlaybackTimer) {
         clearTimeout(guessPlaybackTimer);
         guessPlaybackTimer = null;
@@ -5846,9 +5768,6 @@
       const media = guessGameEl?.querySelector('#ev-guess-media');
       if (media) {
         try { media.pause(); } catch (_) {}
-      }
-      if (guessYouTubePlayer) {
-        try { guessYouTubePlayer.pauseVideo(); } catch (_) {}
       }
       if (guessGameState) guessGameState.isPlaying = false;
       guessGameEl?.querySelector('#ev-guess-wave')?.classList.remove('playing');
@@ -5889,24 +5808,32 @@
         const random = guessGameState.weekly ? fraction(guessGameState.weekly.key + guessGameState.ids[index]) : Math.random();
         guessGameState.segmentStarts[index] = random * Math.max(0, allowedEnd - actualLength);
       }
+      guessGameState.segmentStarts[index] = Math.min(guessGameState.segmentStarts[index], allowedEnd - actualLength);
       guessGameState.segmentLengths[index] = actualLength;
       button.dataset.ready = '1';
       const sourceText = sourceLabel ? ` · ${sourceLabel}` : '';
       const fullNote = actualLength >= allowedEnd - 0.05 && safeDuration < clipSeconds
-        ? ` Ролик короче выбранной длины — будет воспроизведён весь доступный фрагмент.`
+        ? ` Трек короче выбранной длины — будет воспроизведён весь доступный фрагмент.`
         : '';
       setGuessMediaStatus(`Фрагмент: ${Math.max(1, Math.round(actualLength))} сек. Точка выбрана внутри первых ${Math.max(1, Math.round(allowedEnd))} сек.${sourceText}${fullNote}`);
       updateGuessPlaybackUi();
     }
 
-    function prepareDirectGuessMedia(source) {
+    function prepareGuessMedia(source) {
+      if (!guessGameState || guessGameState.completed || guessGameState.answered || !source) return;
       const media = guessGameEl?.querySelector('#ev-guess-media');
       const button = guessGameEl?.querySelector('#ev-guess-play');
       if (!media || !button) return;
       const markReady = () => {
-        if (media.isConnected) setGuessSegmentReady(media.duration, 'прямая ссылка');
+        if (media.isConnected) setGuessSegmentReady(media.duration);
       };
       media.addEventListener('loadedmetadata', markReady, { once: true });
+      media.addEventListener('durationchange', () => {
+        if (button.dataset.ready !== '1') markReady();
+      });
+      media.addEventListener('ended', () => {
+        if (media.isConnected) { stopGuessPlayback(); updateGuessPlaybackUi(); }
+      });
       media.addEventListener('canplay', () => {
         if (button.dataset.ready !== '1') markReady();
       }, { once: true });
@@ -5914,72 +5841,11 @@
         if (!media.isConnected) return;
         button.dataset.ready = '0';
         button.disabled = true;
-        if (!replaceFailedQuestion(button)) setGuessMediaStatus('Источник перестал открываться. Этот вопрос не должен был попасть в выборку; пересоздай угадайку, чтобы заменить его.', true);
+        guessPlayableSourceCache.delete(source.key);
+        if (!replaceFailedQuestion(button)) setGuessMediaStatus('Аудио недоступно. Пропусти вопрос или открой подборку позже.', true);
       }, { once: true });
-      if (media.readyState >= 1) markReady();
-      else {
-        setGuessMediaStatus('Загрузка аудиофрагмента…');
-        try { media.load(); } catch (_) {}
-      }
-    }
-
-    async function prepareYouTubeGuessMedia(source) {
-      const host = guessGameEl?.querySelector('#ev-guess-youtube-player');
-      const button = guessGameEl?.querySelector('#ev-guess-play');
-      if (!host || !button) return;
-      setGuessMediaStatus('Подключение YouTube-плеера…');
-      try {
-        const YT = await ensureYouTubeIframeApi();
-        if (!guessGameState || guessGameState.completed || guessGameState.answered || !host.isConnected) return;
-        let readyMarked = false;
-        let pollTimer = null;
-        const markReady = () => {
-          let duration = 0;
-          try { duration = Number(guessYouTubePlayer?.getDuration?.() || 0); } catch (_) {}
-          if (!Number.isFinite(duration) || duration <= 0.15) return;
-          readyMarked = true;
-          if (pollTimer) clearInterval(pollTimer);
-          setGuessSegmentReady(duration, 'YouTube');
-        };
-        guessYouTubePlayer = new YT.Player(host, {
-          width: 200,
-          height: 200,
-          videoId: source.videoId,
-          playerVars: { controls: 0, disablekb: 1, playsinline: 1, rel: 0 },
-          events: {
-            onReady: event => {
-              try { event.target.unMute(); event.target.cueVideoById(source.videoId); } catch (_) {}
-              pollTimer = setInterval(markReady, 180);
-              markReady();
-            },
-            onStateChange: markReady,
-            onError: () => {
-              if (pollTimer) clearInterval(pollTimer);
-              button.dataset.ready = '0';
-              button.disabled = true;
-              if (!replaceFailedQuestion(button)) setGuessMediaStatus('YouTube не разрешил встроенное воспроизведение этого ролика. Пересоздай угадайку — такая песня будет исключена при повторной проверке.', true);
-              guessPlayableSourceCache.set(source.key, Promise.resolve({ ok: false, duration: 0, source }));
-            }
-          }
-        });
-        setTimeout(() => {
-          if (!readyMarked && button.dataset.ready !== '1') {
-            if (pollTimer) clearInterval(pollTimer);
-            button.disabled = true;
-            if (!replaceFailedQuestion(button)) setGuessMediaStatus('YouTube-плеер не успел подготовить ролик. Пересоздай угадайку для повторной проверки источника.', true);
-          }
-        }, 10000);
-      } catch (error) {
-        console.error('youtube guess player failed', error);
-        button.disabled = true;
-        if (!replaceFailedQuestion(button)) setGuessMediaStatus('Не удалось загрузить YouTube-плеер.', true);
-      }
-    }
-
-    function prepareGuessMedia(source) {
-      if (!guessGameState || guessGameState.completed || guessGameState.answered || !source) return;
-      if (source.kind === 'youtube') prepareYouTubeGuessMedia(source);
-      else prepareDirectGuessMedia(source);
+      setGuessMediaStatus('Загрузка аудиофрагмента…');
+      media.src = source.url;
     }
 
     async function toggleGuessPlayback() {
@@ -5988,7 +5854,7 @@
       const source = getGuessPlaybackSource(opening);
       const media = guessGameEl?.querySelector('#ev-guess-media');
       const button = guessGameEl?.querySelector('#ev-guess-play');
-      if (!source || !button) return;
+      if (!source || !button || !media) return;
       if (guessGameState.isPlaying) {
         stopGuessPlayback();
         updateGuessPlaybackUi();
@@ -5999,30 +5865,26 @@
       const index = guessGameState.index;
       const start = Number(guessGameState.segmentStarts[index]) || 0;
       const length = Number(guessGameState.segmentLengths[index]) || guessClamp(guessFilters.clipSeconds, 1, 90, 10);
+      const session = ++guessPlaybackSession;
       try {
         guessGameState.listensLeft -= 1;
         saveWeeklyProgress();
         guessGameState.isPlaying = true;
         updateGuessPlaybackUi();
-        if (source.kind === 'youtube') {
-          if (!guessYouTubePlayer) throw new Error('YouTube player is not ready');
-          guessYouTubePlayer.seekTo(start, true);
-          guessYouTubePlayer.playVideo();
-        } else {
-          if (!media) throw new Error('Direct media element is missing');
-          media.currentTime = start;
-          await media.play();
-        }
+        media.currentTime = start;
+        await media.play();
+        if (session !== guessPlaybackSession || !media.isConnected) return;
         guessPlaybackTimer = setTimeout(() => {
           stopGuessPlayback();
           updateGuessPlaybackUi();
         }, Math.max(300, length * 1000));
       } catch (error) {
-        if (!button.isConnected || !guessGameState) return;
+        if (session !== guessPlaybackSession || !button.isConnected || !guessGameState) return;
         if (error.name !== 'NotAllowedError' && replaceFailedQuestion(button)) return;
         console.error('guess playback failed', error);
         guessGameState.listensLeft += 1;
         guessGameState.isPlaying = false;
+        saveWeeklyProgress();
         setGuessMediaStatus('Браузер не смог запустить этот источник. Прослушивание не списано.', true);
         updateGuessPlaybackUi();
       }
@@ -6069,10 +5931,6 @@
 
     function closeGuessGame() {
       stopGuessPlayback();
-      if (guessYouTubePlayer) {
-        try { guessYouTubePlayer.destroy(); } catch (_) {}
-        guessYouTubePlayer = null;
-      }
       guessGameEl?.classList.add('hidden');
       if (guessGameState?.weekly) {
         saveWeeklyProgress();
@@ -6191,10 +6049,6 @@
     function renderGuessGame() {
       if (!guessGameState || !guessGameEl) return;
       stopGuessPlayback();
-      if (guessYouTubePlayer) {
-        try { guessYouTubePlayer.destroy(); } catch (_) {}
-        guessYouTubePlayer = null;
-      }
       guessGameEl.classList.remove('hidden');
 
       if (guessGameState.completed) {
@@ -6300,8 +6154,13 @@
               <div class="ev-guess-listens">Осталось прослушиваний: <strong id="ev-guess-listens-left">${guessGameState.listensLeft}</strong></div>
             </div>
             <div class="ev-guess-media-status" id="ev-guess-media-status"></div>
-            ${playbackSource?.kind === 'direct' ? `<video id="ev-guess-media" class="ev-guess-hidden-media" preload="metadata" playsinline src="${escapeHtml(playbackSource.url)}"></video>` : ''}
-            ${playbackSource?.kind === 'youtube' ? '<div class="ev-guess-hidden-youtube"><div id="ev-guess-youtube-player"></div></div>' : ''}
+            ${playbackSource && !guessGameState.answered ? `
+              <label class="ev-guess-volume">
+                <span>Громкость</span>
+                <input type="range" min="0" max="100" step="1" id="ev-guess-volume" aria-label="Громкость фрагмента">
+                <output id="ev-guess-volume-value" for="ev-guess-volume"></output>
+              </label>
+              <audio id="ev-guess-media" preload="metadata" hidden></audio>` : ''}
           </section>
 
           <section class="ev-guess-answer-box">
@@ -6364,8 +6223,9 @@
       if (!playbackSource) {
         const button = $('#ev-guess-play');
         if (button) button.disabled = true;
-        setGuessMediaStatus('У песни нет поддерживаемого источника. Она не должна была попасть в выборку.', true);
+        setGuessMediaStatus('Для этого трека нет аудио в музыкальном каталоге.', true);
       } else {
+        bindGuessVolume();
         prepareGuessMedia(playbackSource);
       }
     }
@@ -6560,7 +6420,7 @@
       if (status) status.textContent = guessCollectionStatus;
       const result = await validateGuessOpeningPlayback(opening);
       if (!result.ok) {
-        guessCollectionStatus = 'Эта песня не добавлена: ссылка не воспроизводится или YouTube запрещает встраивание.';
+        guessCollectionStatus = 'Песня не добавлена. Аудио недоступно.';
         render();
         return;
       }
@@ -6794,8 +6654,16 @@
         if (ids.length !== 30) return status('Для этого набора пока недостаточно доступных треков.');
         const reserves = saved ? saved.weekly.reserves : order.slice(30);
         for (let i = saved?.answers.length || 0; i < ids.length; i++) {
-          if (!openingsById.has(ids[i])) ids[i] = reserves.shift();
-          if (!ids[i]) return status('Не удалось восстановить все вопросы.');
+          if (getGuessPlaybackSource(openingsById.get(ids[i]))) continue;
+          const replacement = reserves.findIndex(id => getGuessPlaybackSource(openingsById.get(id)) && !ids.includes(id));
+          if (replacement < 0) return status('Не удалось восстановить все вопросы.');
+          ids[i] = reserves.splice(replacement, 1)[0];
+          if (saved) {
+            delete saved.options[i];
+            delete saved.segmentStarts[i];
+            delete saved.segmentLengths[i];
+            if (i === saved.index) saved.listensLeft = 3;
+          }
         }
         const original = guessGameState?.weekly?.original || { ...guessFilters };
         Object.assign(guessFilters, { type, answerMode: 'four', answerTarget: 'song', playMode: 'standard', clipSeconds: 10, listenCount: 3 });
@@ -6830,7 +6698,7 @@
       const { reserves } = game.weekly;
       while (reserves.length) {
         const next = reserves.shift();
-        if (!openingsById.has(next) || game.ids.includes(next)) continue;
+        if (!getGuessPlaybackSource(openingsById.get(next)) || game.ids.includes(next)) continue;
         game.ids[game.index] = next;
         delete game.options[game.index];
         delete game.segmentStarts[game.index];
@@ -6863,7 +6731,7 @@
             <div>
               <div class="ev-section-label">Конструктор</div>
               <h2>Угадай опенинг</h2>
-              <div class="ev-hint">Настрой песни, длительность фрагмента и число прослушиваний. В выборку попадут только проверенные прямые видеофайлы и доступные YouTube-ролики.</div>
+              <div class="ev-hint">Настрой песни, длительность фрагмента и число прослушиваний. В выборку попадут только доступные треки из раздела «Музыка».</div>
             </div>
           </section>
 
@@ -6919,7 +6787,7 @@
                   <input id="ev-guess-seconds-range" type="range" min="1" max="90" step="1" value="${clipSeconds}" />
                   <input id="ev-guess-seconds-number" type="number" min="1" max="90" step="1" value="${clipSeconds}" />
                 </div>
-                <span class="ev-guess-note">Максимум — 90 секунд. Если доступная часть ролика короче выбранной длины, она воспроизводится целиком.</span>
+                <span class="ev-guess-note">Максимум — 90 секунд. Если доступная часть трека короче выбранной длины, она воспроизводится целиком.</span>
               </label>
 
               <label class="ev-guess-field wide">
@@ -7278,7 +7146,7 @@
         guessResultIds = selected.map(opening => String(opening.id));
         const rejected = Math.max(0, checked - selected.length);
         guessMessage = selected.length < wanted
-          ? `Рабочих источников найдено ${selected.length} из запрошенных ${wanted}. Нерабочие или запрещённые для встраивания ссылки исключены.`
+          ? `Рабочих источников найдено ${selected.length} из запрошенных ${wanted}. Недоступные аудиозаписи исключены.`
           : `Создана выборка из ${selected.length} песен. При проверке исключено нерабочих источников: ${rejected}.`;
         render();
         if (guessResultIds.length) beginGuessGame(guessResultIds);

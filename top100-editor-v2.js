@@ -288,10 +288,10 @@
     try { localStorage.setItem('oc-ranks:' + key, JSON.stringify(value)); } catch {}
   };
   const modes = { list:'Список', grid:'Сетка', baskets:'Корзины' };
-  let mode = readSetting('mode','list');
-  if (!Object.hasOwn(modes, mode)) mode = 'list';
+  let mode = readSetting('mode','grid');
+  if (!Object.hasOwn(modes, mode)) mode = 'grid';
   let count = Math.max(1, Math.min(100, parseInt(readSetting('count',4),10) || 4));
-  let collapsed = false;
+  let collapsed = true;
   const grouped = () => state.editing && mode === 'baskets';
   const ranges = () => Array.from({length:count}, (_,i) => {
     const start = i * Math.floor(100/count) + Math.min(i,100%count);
@@ -345,15 +345,23 @@
       }
     });
   }
+  function openSongSearch() {
+    collapsed = false;
+    syncWorkspace();
+    document.querySelector('[data-workspace-filter="all"]')?.click();
+    document.querySelector('.oc-workspace-search')?.focus();
+  }
+
   function modeControls(workspace) {
     let bar = workspace.parentElement.querySelector(':scope > .oc-editor-modes');
     if (!bar) {
       bar = document.createElement('div'); bar.className='oc-editor-modes';
-      (workspace.parentElement.querySelector(':scope > #oc-profile-top-duel') || workspace).before(bar);
+      workspace.parentElement.querySelector('.oc-top100-toolbar').after(bar);
       bar.innerHTML = Object.entries(modes).map(([m,title])=>`<button type="button" data-rank-mode="${m}">${title}</button>`).join('') +
-        '<label>Групп <input type="number" min="1" max="100" step="1" value="'+count+'"></label><output></output><button type="button" data-toggle-pool></button>';
+        '<button type="button" class="oc-rank-add">+ Добавить</button><label>Групп <input type="number" min="1" max="100" step="1" value="'+count+'"></label><output></output><button type="button" data-toggle-pool></button>';
       bar.onclick=e=>{
         const m=e.target.dataset.rankMode;
+        if(e.target.matches('.oc-rank-add')) openSongSearch();
         if(m){ mode=m;writeSetting('mode',m);renderAll(); }
         if(e.target.hasAttribute('data-toggle-pool')){ collapsed=!collapsed;syncWorkspace(); }
       };
@@ -461,8 +469,14 @@
     const controls = editable
       ? `<div class="oc-move-btns"><button type="button" class="oc-move-btn" data-top100-action="up" data-type="${type}" data-id="${esc(id)}" ${index === 0 ? 'disabled' : ''}>▲</button><button type="button" class="oc-move-btn" data-top100-action="down" data-type="${type}" data-id="${esc(id)}">▼</button></div><div class="oc-manual-row-actions"><button type="button" class="oc-ar-top-btn" data-top100-action="remove" data-type="${type}" data-id="${esc(id)}">Удалить из топа</button></div><button type="button" class="oc-top100-drag-handle" data-type="${type}" data-id="${esc(id)}" aria-label="Перетащить">⋮⋮</button>`
       : '';
-    const play = `<button type="button" class="oc-top100-play" data-top100-video="${esc(id)}" aria-label="Смотреть ${esc(meta.title)}">▶ Смотреть</button>`;
+    const play = `<button type="button" class="oc-top100-play" data-top100-video="${esc(id)}" aria-label="Смотреть ${esc(meta.title)}">Смотреть</button>`;
     card.innerHTML = `${rank}${image}<div><div class="oc-profile-name"><span data-top100-title>${esc(meta.title)}</span></div>${meta.meta ? `<div class="oc-profile-meta">${esc(meta.meta)}</div>` : ''}${play}</div>${controls}`;
+    if (!editable) {
+      const badge = document.createElement('span');
+      badge.className = 'oc-rank-kind';
+      badge.textContent = type;
+      card.append(badge);
+    }
     return card;
   }
 
@@ -631,7 +645,7 @@
   async function saveCurrent(button, options = {}) {
     if (state.saving || !state.loaded || !isOwnProfile()) return;
     state.saving = true;
-    const oldText = button?.textContent || 'Сохранить топ-100';
+    const oldText = button?.textContent || 'Сохранить';
     if (button) { button.disabled = true; button.textContent = 'Сохраняю…'; }
     try {
       const db = window.OPED_DB;
@@ -856,6 +870,8 @@
     const enabled = state.editing && state.loaded && isOwnProfile() && isTopView();
     workspace.classList.toggle('editing', enabled);
     if(enabled)modeControls(workspace);
+    const total = document.querySelector('.oc-rank-total');
+    if (total) total.textContent = currentOrder().length + ' / 100';
     profilePanel()?.classList.toggle('oc-top100-workspace-editing', enabled);
     if (!enabled) { state.candidateRequest += 1; state.candidateLoading = false; return; }
     renderCandidates();
@@ -886,7 +902,35 @@
     if (!columns) return;
     const toolbar = document.createElement('div'); toolbar.className = 'oc-top100-toolbar';
     toolbar.innerHTML = `<div class="oc-top100-toolbar-type"></div><div class="oc-top100-search-wrap"><input id="oc-top100-search" type="search" placeholder="Найти в топе…" autocomplete="off"><div id="oc-top100-search-results" class="oc-top100-search-results" hidden></div></div><div class="oc-top100-jump"><input id="oc-top100-jump" type="number" min="1" max="100" placeholder="№"><button type="button" data-top100-jump>Перейти</button></div><div class="oc-top100-history-actions"><button type="button" data-top100-undo title="Отменить">↶</button><button type="button" data-top100-redo title="Вернуть">↷</button><button type="button" data-top100-reset>Сбросить</button><button type="button" data-top100-clear>Обнулить</button></div><span class="oc-top100-dirty" data-top100-dirty>Сохранено</span><div class="oc-top100-extra"><button type="button" data-top100-history>История</button><button type="button" data-top100-compare>Сравнить</button></div><div class="oc-top100-toolbar-save"></div>`;
-    columns.before(toolbar);
+    const actions = profilePanel().querySelector('.oc-manual-actions');
+    if (actions) actions.after(toolbar);
+    else columns.before(toolbar);
+    const heading = document.createElement('strong');
+    heading.className = 'oc-rank-heading';
+    toolbar.prepend(heading);
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'oc-rank-more';
+    more.textContent = 'Ещё';
+    more.setAttribute('aria-expanded', 'false');
+    more.onclick = () => more.setAttribute('aria-expanded', String(toolbar.classList.toggle('show-more')));
+    toolbar.querySelector('.oc-top100-toolbar-save').before(more);
+    const total = document.createElement('span');
+    total.className = 'oc-rank-total';
+    toolbar.querySelector('.oc-top100-toolbar-type').after(total);
+    for (const [section, label] of [['candidates','Кандидаты'], ['duel','Дуэли']]) {
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.textContent = label;
+      toggle.dataset.rankPanel = section;
+      toggle.setAttribute('aria-controls', 'oc-profile-top-' + section);
+      toggle.onclick = () => {
+        const panel = document.getElementById(toggle.getAttribute('aria-controls'));
+        panel?.querySelector('summary')?.click();
+        if (panel?.querySelector('details[open]')) panel.scrollIntoView({block:'nearest'});
+      };
+      toolbar.querySelector('.oc-top100-extra').append(toggle);
+    }
     const statusGroup = document.createElement('div'); statusGroup.className = 'oc-top100-save-status';
     const dirtyMarker = toolbar.querySelector('[data-top100-dirty]');
     dirtyMarker.before(statusGroup); statusGroup.append(dirtyMarker);
@@ -944,6 +988,7 @@
     ensureToolbar();
     const toolbar = document.querySelector('.oc-top100-toolbar'); if (!toolbar) return;
     state.editing = isEditing() && isOwnProfile();
+    toolbar.querySelector('.oc-rank-heading').textContent = state.editing ? 'Редактор' : 'Топ-100';
     toolbar.classList.toggle('editing', state.editing); toolbar.classList.toggle('dirty', dirty());
     const marker = toolbar.querySelector('[data-top100-dirty]'); if (marker) marker.textContent = dirty() ? 'Черновик сохранён · не опубликовано' : 'Все изменения сохранены';
     const undoButton = toolbar.querySelector('[data-top100-undo]'), redoButton = toolbar.querySelector('[data-top100-redo]'), resetButton = toolbar.querySelector('[data-top100-reset]');
@@ -1189,7 +1234,7 @@
         const button = event.target.closest('[data-local-history-index]');
         if (!button || !canBackUp(key)) return;
         const copy = copies[Number(button.dataset.localHistoryIndex)];
-        if (!copy || !window.confirm('Восстановить локальную копию OP и ED в черновик? Топ на сайте изменится только после нажатия «Сохранить топ-100».')) return;
+        if (!copy || !window.confirm('Восстановить локальную копию OP и ED в черновик? Топ на сайте изменится только после нажатия «Сохранить».')) return;
         button.disabled = true;
         let catalogMissing = false;
         try { await loadCatalog([...uniqueIds(copy.OP), ...uniqueIds(copy.ED)]); }
@@ -1197,7 +1242,7 @@
         if (!modal.isConnected || !canBackUp(key)) return;
         state.editing = true; editButton()?.classList.add('active');
         setDraft(copy); modal.remove();
-        toast(`Копия восстановлена в черновик. Проверь порядок и нажми «Сохранить топ-100».${catalogMissing ? ' Названия некоторых песен загрузятся при подключении к сети.' : ''}`, 'success');
+        toast(`Копия восстановлена в черновик. Проверь порядок и нажми «Сохранить».${catalogMissing ? ' Названия некоторых песен загрузятся при подключении к сети.' : ''}`, 'success');
       });
     } catch (error) {
       body.innerHTML = `<h2>Копии в браузере</h2><div class="oc-top100-error">${esc(error?.message || 'Не удалось прочитать локальные копии.')}</div>`;
@@ -1257,9 +1302,7 @@
     if (Date.now() < state.suppressClickUntil) { event.preventDefault(); event.stopImmediatePropagation(); return; }
     if (event.target.closest?.('[data-top100-add]') && state.editing && isOwnProfile() && isTopView()) {
       event.preventDefault();event.stopImmediatePropagation();
-      collapsed=false;syncWorkspace();
-      document.querySelector('[data-workspace-filter="all"]')?.click();
-      document.querySelector('.oc-workspace-search')?.focus();
+      openSongSearch();
       return;
     }
     const play = event.target.closest?.('[data-top100-video]');

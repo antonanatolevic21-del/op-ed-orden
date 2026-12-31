@@ -5,7 +5,8 @@
 :host .studio :is(main,aside){background:var(--am-bg,#14101c);border:1px solid var(--am-border,#40334e)}
 :host .studio .hero{background:linear-gradient(120deg,#30223f,#1c1d32);padding:16px}
 :host .studio .row{padding-block:5px}
-:host .studio :is(.row.active,button[aria-pressed=true]){background:#2c2340}
+:host .studio .row.active{background:#2c2340}
+:host .studio .tools button[aria-pressed=true]{color:#faf7ff;background:#362a48;border-color:#b899ed}
 :host .studio .tag{background:#302743;color:#e5d7f6}
 :host .dock{
   left:var(--rail,0px);right:auto;width:calc(100% - var(--rail,0px));
