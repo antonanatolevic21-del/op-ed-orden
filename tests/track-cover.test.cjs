@@ -43,3 +43,22 @@ test('Failed, conflicting and unauthorised cover updates leave the document unto
     assert.equal(writes.length+journal.length,0);
   }
 });
+
+test('16:9 canvas keeps the entire cover centred for portrait, square, wide and odd inputs', async()=>{
+  const {coverFrameSize,paintTrackCover}=await import('../track-cover-position.js');
+  for(const [w,h] of [[700,700],[101,303],[2400,600],[1920,1080],[1,1],[1901,1003],[3840,2160]]){
+    const {width,height}=coverFrameSize(w,h);
+    assert.equal(width*9,height*16);
+    assert.ok(width<=1920 && height<=1080);
+    const calls=[];
+    const ctx={fillRect(...args){calls.push([this.fillStyle,...args])},drawImage(_, ...args){calls.push(args)}};
+    paintTrackCover(ctx,{width:w,height:h},0,0,width,height);
+    assert.deepEqual(calls[0],['#000',0,0,width,height]);
+    const [x,y,dw,dh]=calls[1];
+    assert.ok(Math.abs(dw/dh-w/h)<1e-8);
+    assert.ok(x>=-1e-8 && y>=-1e-8);
+    assert.equal(2*x+dw,width);
+    assert.equal(2*y+dh,height);
+    assert.ok(Math.min(x,y)<1e-8);
+  }
+});

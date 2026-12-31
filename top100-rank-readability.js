@@ -170,18 +170,16 @@
 			const imageX = x + 14;
 			const imageY = y + 14;
 			const imageWidth = cell - 28;
-			const imageHeight = 170;
-			context.fillStyle = '#17131e';
+			const imageHeight = imageWidth * 9 / 16;
+			context.fillStyle = '#000';
 			context.fillRect(imageX, imageY, imageWidth, imageHeight);
 			const image = images[index];
 			if (image) {
-				const scale = Math.max(imageWidth / image.width, imageHeight / image.height);
-				const sourceWidth = imageWidth / scale;
-				const sourceHeight = imageHeight / scale;
-				const sourceX = (image.width - sourceWidth) / 2;
+				const scale = Math.min(imageWidth / image.width, imageHeight / image.height);
+				const width = image.width * scale, height = image.height * scale;
 				const position = window.OC_APP_BRIDGE?.coverPosition?.(item.coverPositionY) ?? 50;
-				const sourceY = (image.height - sourceHeight) * position / 100;
-				try { context.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, imageX, imageY, imageWidth, imageHeight); }
+				try { context.drawImage(image, imageX + (imageWidth - width) / 2,
+					imageY + (imageHeight - height) * position / 100, width, height); }
 				catch (_) {}
 			}
 

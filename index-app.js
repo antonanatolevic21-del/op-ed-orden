@@ -5,9 +5,9 @@ import { difficulty, levels, statistics, weekInfo } from './weekly-quiz.js?v=2';
 import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
   import { adminUids } from './firebase-config.js';
   import { renderProfileAppearance, profileImage } from './profile-appearance.js?v=20261226-banner-cover';
-  import { downloadTierImage } from './tier-image-export.js?v=4';
+  import { downloadTierImage } from './tier-image-export.js?v=5';
   import { readGameActivity, resumableGames } from './resume-activity.js?v=2';
-  import { normalizeCoverPosition, coverPositionAttribute } from './track-cover-position.js?v=1';
+  import { normalizeCoverPosition, coverPositionAttribute, coverFrameSize, paintTrackCover } from './track-cover-position.js?v=2';
   import { getSiteFirestore, awaitWriteConfirmation } from './firestore-local-cache.js?v=1';
 
   (function() {
@@ -126,30 +126,6 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
 
     const SEASON_LABEL = { winter: 'Зима', spring: 'Весна', summer: 'Лето', fall: 'Осень' };
     const $ = (sel) => document.querySelector(sel);
-
-    function fitDisplayedTrackImage(image) {
-      if (!(image instanceof HTMLImageElement)) return;
-      const applyFit = () => requestAnimationFrame(() => {
-        const box = image.parentElement?.getBoundingClientRect();
-        if (!image.naturalWidth || !image.naturalHeight || !box?.width || !box?.height) return;
-        const sourceRatio = image.naturalWidth / image.naturalHeight;
-        const targetRatio = box.width / box.height;
-        const isTooNarrow = sourceRatio < targetRatio;
-        const isTooWideAndFlat = sourceRatio > targetRatio * 1.15;
-        image.classList.toggle('oc-track-image-crop', isTooNarrow || isTooWideAndFlat);
-      });
-      if (image.complete) applyFit();
-      else image.addEventListener('load', applyFit, { once: true });
-    }
-
-    document.addEventListener('load', event => {
-      if (event.target?.matches?.('img.oc-track-image')) fitDisplayedTrackImage(event.target);
-    }, true);
-    new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(node => {
-      if (!(node instanceof Element)) return;
-      if (node.matches('img.oc-track-image')) fitDisplayedTrackImage(node);
-      node.querySelectorAll?.('img.oc-track-image').forEach(fitDisplayedTrackImage);
-    }))).observe(document.documentElement, { childList: true, subtree: true });
 
     const listContainer = $('#oc-list-container');
     const statusEl = $('#oc-status');
@@ -6273,17 +6249,17 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
             <input class="oc-e-notes" type="text" value="${escapeHtml(entry.notes || '')}" placeholder="Заметка (необязательно)" />
           </div>
           <details class="oc-track-crop">
-            <summary>Кадрирование обложки · 16:9</summary>
+            <summary>Предпросмотр обложки · 16:9</summary>
             <div class="oc-track-crop-grid" hidden>
               <figure><figcaption>Исходник</figcaption><div class="oc-track-crop-source">
-                <img alt="" data-crop-source /><span class="oc-track-crop-frame" aria-hidden="true"></span>
+                <img alt="" data-crop-source />
               </div></figure>
               <figure><figcaption>На сайте · 16:9</figcaption><div class="oc-track-crop-preview">
                 <img alt="Предпросмотр кадра" data-crop-preview />
               </div></figure>
             </div>
-            <label class="oc-track-crop-controls">Положение по вертикали
-              <input class="oc-e-cover-y" type="range" min="0" max="100" step="1" value="${normalizeCoverPosition(entry.coverPositionY)}" />
+            <label class="oc-track-crop-controls">
+              <input aria-label="Положение по вертикали" class="oc-e-cover-y" type="range" min="0" max="100" step="1" value="${normalizeCoverPosition(entry.coverPositionY)}" />
               <output data-crop-status></output>
             </label>
           </details>
@@ -6322,16 +6298,16 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       }
       const position = normalizeCoverPosition(range.value);
       const ratio = original.complete && original.naturalWidth ? original.naturalWidth / original.naturalHeight : 0;
-      const frameHeight = Math.min(100, (ratio / (16 / 9)) * 100);
+      const unchanged = card.querySelector('.oc-e-image').value.trim() === (entriesById.get(card.dataset.id)?.image || '');
+      range.disabled = !unchanged || ratio <= 16 / 9;
+      range.hidden = range.disabled;
       grid.hidden = !ratio;
       original.parentElement.style.aspectRatio = ratio ? String(ratio) : '';
-      original.parentElement.style.setProperty('--oc-frame-height', `${frameHeight}%`);
-      original.parentElement.style.setProperty('--oc-frame-top', `${(100 - frameHeight) * position / 100}%`);
-      preview.parentElement.style.setProperty('--oc-cover-y', `${position}%`);
+      preview.parentElement.style.setProperty('--oc-cover-y', range.disabled ? '50%' : position + '%');
       output.textContent = !ratio
         ? (firstChoice ? (original.complete ? 'Изображение недоступно' : 'Загружаю изображение…') : 'Укажи ссылку на изображение')
-        : frameHeight >= 99.95 ? 'Вертикальная обрезка не нужна'
-        : position === 50 ? 'По центру' : `${position}% от верхнего края`;
+        : ratio === 16/9 ? 'Исходник уже в формате 16:9'
+        : ratio < 16/9 ? 'Чёрные поля по бокам' : 'Чёрные поля сверху и снизу';
     }
 
     document.addEventListener('toggle', event => {
@@ -8274,7 +8250,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
               <summary>Обложка трека</summary>
               <input type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" hidden>
               <button type="button" class="oc-soft-btn" data-select-cover>Загрузить файл</button>
-              ${entry.image && !managedFallbackImagePath(entry.image) ? '<button type="button" class="oc-soft-btn" data-convert-cover>Сохранить текущую в WebP</button>' : ''}
+              ${entry.image && !managedFallbackImagePath(entry.image).startsWith('images/cover-169-') ? '<button type="button" class="oc-soft-btn" data-convert-cover>Вписать в 16:9 · WebP</button>' : ''}
               <output aria-live="polite">Или вставь картинку сюда через Ctrl+V. Сохранится сразу.</output>
             </details>` : ''}
             <div class="oc-eval-top">
@@ -9347,18 +9323,14 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         }
         finishStage(bitmap.width + '×' + bitmap.height);
 
-        beginStage('уменьшение картинки');
-        const maxSide = 1400;
-        const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-        const width = Math.max(1, Math.round(bitmap.width * scale));
-        const height = Math.max(1, Math.round(bitmap.height * scale));
+        beginStage('подготовка обложки 16:9');
+        const { width, height } = coverFrameSize(bitmap.width, bitmap.height);
         const canvas = document.createElement('canvas');
         canvas.width = width; canvas.height = height;
         const context = canvas.getContext('2d', { alpha: false });
         if (!context) throw new Error('браузер не смог создать Canvas');
-        context.fillStyle = '#111';
-        context.fillRect(0, 0, width, height);
-        context.drawImage(bitmap, 0, 0, width, height);
+        context.imageSmoothingQuality = 'high';
+        paintTrackCover(context, bitmap, 0, 0, width, height);
         bitmap.close();
         bitmap = null;
         finishStage(width + '×' + height);
@@ -9372,7 +9344,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         setStatus('Подготавливаю резервную картинку к загрузке…');
         const contentBase64 = await blobToBase64(webp);
         const path = primary
-          ? 'images/cover-' + type.toLowerCase() + '-' + crypto.randomUUID() + '.webp'
+          ? 'images/cover-169-' + type.toLowerCase() + '-' + crypto.randomUUID() + '.webp'
           : compactImageFileName(title, type, imageUrl);
         finishStage(path);
 
@@ -9402,7 +9374,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
 
 
     async function prepareCover(row) {
-      if (!row.image || managedFallbackImagePath(row.image)) return;
+      if (!row.image || managedFallbackImagePath(row.image).startsWith('images/cover-169-')) return;
       const original = row.image;
       row.image = await createFallbackImageCopy(normalizeUrl(original), row.title, row.type, null, true);
       row.fallbackImage ||= original;

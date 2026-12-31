@@ -111,7 +111,7 @@
     addStyle('top100-rank-readability.css', top100EditorVersion);
     top100Promise = addScriptsOrdered([
       ['catalog-cache.js', '20261226-quota1'],
-      ['top100-rank-readability.js', top100ExportVersion],
+      ['top100-rank-readability.js', 'wide1'],
       ['profile-top-single.js', top100SuiteVersion],
       ['top100-image-backups.js', top100EditorVersion],
       ['top100-editor-v2.js', 'cover1'],

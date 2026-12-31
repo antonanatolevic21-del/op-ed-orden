@@ -1,4 +1,4 @@
-import { normalizeCoverPosition } from './track-cover-position.js?v=1';
+import { normalizeCoverPosition, paintTrackCover } from './track-cover-position.js?v=2';
 
 const tileWidth = 176;
 const tileHeight = 99;
@@ -43,11 +43,7 @@ async function loadTile(sources) {
 }
 
 function drawCover(context, image, x, y, coverPositionY) {
-  const scale = Math.max(tileWidth / image.naturalWidth, tileHeight / image.naturalHeight);
-  const width = tileWidth / scale;
-  const height = tileHeight / scale;
-  context.drawImage(image, (image.naturalWidth - width) / 2, (image.naturalHeight - height) * coverPositionY / 100,
-    width, height, x, y, tileWidth, tileHeight);
+  paintTrackCover(context, image, x, y, tileWidth, tileHeight, coverPositionY);
 }
 
 function captionLines(context, text, width) {

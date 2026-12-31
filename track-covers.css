@@ -44,3 +44,13 @@ body.oc-site-background :is(.ev-blind-current img, .ev-blind-slot img, .ev-who-c
   height: auto;
   max-height: none;
 }
+
+/* Letterbox older originals too. Album jackets and avatars keep their own shapes. */
+body.oc-site-background :is(#opedchart-root,.ev-root) :is(
+  img.oc-track-image, .oc-track-crop-preview img, .oc-profile-thumb img,
+  .oc-discovery-card-media img, .oc-tier-card img, .oc-profile-favorite-grid img,
+  .oc-duel-card > img, .oc-workspace-candidate > img, .oc-top-candidate-row > img,
+  .oc-manual-insert-result img, .oc-manual-insert-preview img,
+  .ev-blind-current img, .ev-blind-slot img
+) { object-fit:contain!important; background-color:#000!important; }
+.oc-track-crop-controls input[hidden]{display:none!important}

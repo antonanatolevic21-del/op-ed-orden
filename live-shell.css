@@ -109,7 +109,7 @@ html body #opedchart-root .oc-topbar{z-index:75!important}
 #opedchart-root .oc-auth-modal{z-index:520!important}
 #opedchart-root #oc-main-panel #oc-list-container .oc-unified-card>.oc-image-link,
 #opedchart-root #oc-main-panel #oc-list-container .oc-unified-card .oc-season-thumb{grid-area:thumb!important;align-self:center!important;display:grid!important;place-items:center;min-width:0!important;min-height:0!important;width:100%!important;height:auto!important;max-width:none!important;aspect-ratio:16/9!important;overflow:hidden;border-radius:7px}
-#opedchart-root #oc-main-panel #oc-list-container .oc-unified-card .oc-season-thumb img{width:100%!important;height:100%!important;object-fit:cover!important;position:absolute;inset:0}
+#opedchart-root #oc-main-panel #oc-list-container .oc-unified-card .oc-season-thumb img{width:100%!important;height:100%!important;object-fit:contain!important;position:absolute;inset:0}
 #opedchart-root #oc-main-panel #oc-list-container .oc-unified-card .oc-season-thumb{position:relative}
 #opedchart-root #oc-list-container .oc-unified-card>.oc-season-score{align-self:start!important}
 #opedchart-root #oc-list-container .oc-list-compact .oc-info{align-self:start!important}
