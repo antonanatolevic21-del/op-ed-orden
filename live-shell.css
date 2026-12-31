@@ -145,3 +145,9 @@ html body #opedchart-root .oc-topbar{z-index:75!important}
 #opedchart-root #oc-list-container .oc-unified-card.rated{background:linear-gradient(130deg,#162838 0%,var(--tone) 84%)!important}
 #opedchart-root #oc-list-container .oc-unified-card.rated .oc-rank{color:var(--track)!important}
 @media(max-width:900px){#opedchart-root #oc-catalog-filterbar{overflow:visible!important}}
+#oc-opening-modal .oc-quick-cover{color:#cbbce4;font:600 13px system-ui}
+#oc-opening-modal .oc-quick-cover summary{cursor:pointer;width:fit-content;padding:4px 0}
+#oc-opening-modal .oc-quick-cover output{display:block;margin:6px 0;overflow-wrap:anywhere}
+#oc-opening-modal .oc-quick-cover button{margin:4px 5px 0 0}
+.ab-player .abp-tools:has(.abp-cover-save){max-width:calc(100% - 20px);flex-wrap:wrap;justify-content:flex-end}
+.ab-player .abp-tools .abp-cover-save{border-color:var(--abp-accent);color:var(--abp-accent)}

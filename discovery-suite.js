@@ -151,7 +151,7 @@
   }
 
   function imageFor(entry) {
-    return String(entry?.fallbackImage || entry?.image || '').trim();
+    return String(window.OC_APP_BRIDGE?.managedCover?.(entry) || entry?.fallbackImage || entry?.image || '').trim();
   }
 
   function mountImageFallbacks(root = panel) {

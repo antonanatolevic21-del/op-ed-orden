@@ -210,7 +210,7 @@ function openingTitle(opening) {
 }
 
 function openingImage(opening) {
-  const src = String(opening?.fallbackImage || opening?.image || '').trim();
+  const src = String(opening?.image?.startsWith('images/cover-') ? opening.image : opening?.fallbackImage || opening?.image || '').trim();
   return src ? `<img class="oc-track-image" src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span>OP</span>';
 }
 

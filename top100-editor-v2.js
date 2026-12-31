@@ -275,7 +275,7 @@
       score: state.scoresLoaded
         ? (state.scores.has(String(id)) ? displayScore(state.scores.get(String(id))) : '—')
         : (cached.score || scoreFromAllRatings(id) || '—'),
-      image: cached.image || clean(entry.fallbackImage || entry.image), fallback: cached.fallback || clean(entry.fallbackImage),
+      image: window.OC_APP_BRIDGE?.managedCover?.(entry) || cached.image || clean(entry.fallbackImage || entry.image), fallback: cached.fallback || clean(entry.fallbackImage),
       coverPositionY: window.OC_APP_BRIDGE?.coverPosition?.(entry.coverPositionY) ?? 50
     };
   }
@@ -1099,7 +1099,7 @@
         ${href ? media : '<p>Ссылка на видео пока не добавлена.</p>'}`;
       const mount = body.querySelector('[data-aboba-mount]');
       if (mount) { mount.dataset.trackId = String(id); mount.dataset.shotTitle = title; }
-      if (builtIn) window.AbobaPlayer.mount(body.querySelector('[data-aboba-mount]'), href, entry.type, 'oc-top100-video-player', entry.fallbackImage || entry.image);
+      if (builtIn) window.AbobaPlayer.mount(body.querySelector('[data-aboba-mount]'), href, entry.type, 'oc-top100-video-player', window.OC_APP_BRIDGE?.managedCover?.(entry) || entry.fallbackImage || entry.image);
       if (!builtIn) modal.querySelector('.oc-top100-modal-close')?.focus();
     } catch (error) {
       if (modal.isConnected) body.innerHTML = `<p>${esc(error?.message || 'Не удалось загрузить видео.')}</p>`;
@@ -1247,7 +1247,7 @@
       title: clean(row.title || id),
       meta: clean([row.year, row.season].filter(Boolean).join(' · ')),
       score: clean(row.score),
-      image: clean(row.fallbackImage || row.image),
+      image: clean(window.OC_APP_BRIDGE?.managedCover?.(row) || row.fallbackImage || row.image),
       fallback: clean(row.fallbackImage)
     });
     place(type, id, target);

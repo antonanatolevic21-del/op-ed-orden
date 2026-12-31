@@ -333,7 +333,7 @@
   function card(id, side) {
     const entry = byId().get(String(id));
     if (!entry) return '';
-    const image = String(entry.fallbackImage || entry.image || '');
+    const image = String(window.OC_APP_BRIDGE?.managedCover?.(entry) || entry.fallbackImage || entry.image || '');
     return `<div class="oc-duel-card-wrap">
       <button class="oc-duel-card" type="button" data-profile-duel-choice="${side}">
         ${image ? `<img src="${esc(image)}" alt="" loading="lazy">` : '<span></span>'}

@@ -148,7 +148,7 @@
     }
     list.innerHTML = filtered.map(row => {
       const rank = currentRank(type, row.id);
-      const image = clean(row.fallbackImage || row.image);
+      const image = clean(window.OC_APP_BRIDGE?.managedCover?.(row) || row.fallbackImage || row.image);
       return `<button type="button" class="oc-manual-insert-result${String(selectedId) === String(row.id) ? ' selected' : ''}${row.isTopCandidate ? ' candidate' : ''}" data-id="${esc(row.id)}" aria-pressed="${String(selectedId) === String(row.id)}">${image ? `<img src="${esc(image)}" alt="" loading="lazy">` : '<span class="oc-manual-insert-noimage">—</span>'}<span class="oc-manual-insert-result-main"><span class="oc-manual-insert-result-title">${row.isTopCandidate ? '<b class="oc-top-candidate-badge">кандидат</b>' : ''}${esc(row.title || row.id)}</span><span class="oc-top100-selected-badge">✓ Выбрано</span><span class="oc-manual-insert-result-meta">${rank ? `сейчас №${rank}` : 'сейчас вне топ-100'}</span></span><span class="oc-manual-insert-result-score">${Number.isFinite(Number(row.score)) ? esc(row.score) : '—'}</span></button>`;
     }).join('');
   }

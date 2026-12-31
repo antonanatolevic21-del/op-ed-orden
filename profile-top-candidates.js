@@ -112,7 +112,7 @@
   }
 
   function imageMarkup(entry, className = '') {
-    const image = clean(entry?.fallbackImage || entry?.image);
+    const image = clean(window.OC_APP_BRIDGE?.managedCover?.(entry) || entry?.fallbackImage || entry?.image);
     return image
       ? `<img class="${className}" src="${esc(image)}" alt="" loading="lazy" decoding="async">`
       : `<span class="${className || 'empty'}">${esc(entry?.type || '—')}</span>`;

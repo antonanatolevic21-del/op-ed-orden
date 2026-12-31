@@ -229,6 +229,32 @@ export function setupControls(frame, video, listen, signal, notify, context={}) 
       return await encodeFrame(aux);
     } finally { aux.removeAttribute('src');aux.load(); }
   }
+  const covers = window.OC_APP_BRIDGE;
+  if (context.id && context.scope !== 'blind' && covers?.canSaveCover?.(context.id)) {
+    const cover = document.createElement('button');
+    cover.type = 'button';
+    cover.textContent = 'На обложку';
+    cover.title = 'Сохранить текущий кадр как обложку трека в WebP';
+    cover.className = 'abp-cover-save';
+    frame.querySelector('.abp-tools').append(cover);
+    listen(cover, 'click', async () => {
+      if (cover.disabled) return;
+      if (video.readyState < 2 || video.seeking) return notify('Дождись появления кадра');
+      cover.disabled = true;
+      cover.textContent = 'Сохраняю…';
+      try {
+        const image = await capture(video.currentTime);
+        if (signal.aborted) return;
+        await covers.saveTrackCover(context.id, image);
+        notify('Кадр сохранён как обложка WebP ✓');
+      } catch (error) {
+        notify(error.name === 'SecurityError' ? 'Источник не разрешает сохранить кадр' : error.message);
+      } finally {
+        cover.disabled = false;
+        cover.textContent = 'На обложку';
+      }
+    });
+  }
   listen(shot,'click',async () => {
     if (shot.disabled) return;
     if (video.readyState < 2 || video.seeking) return notify('Дождись появления кадра');

@@ -79,7 +79,7 @@
   void addScript('primary-enhancements.js', primaryScriptVersion, true)
     .catch(error => console.error('Primary UI bundle load failed', error))
     .finally(() => document.documentElement.classList.remove('oc-enhancements-loading'));
-  void addScript('profile-top-candidates.js', top100CandidatesVersion, true)
+  void addScript('profile-top-candidates.js', 'cover1', true)
     .catch(error => console.error('Top-100 candidate manager load failed', error));
   addStyle('rating-workbench.css', ratingWorkbenchVersion);
   void addScript('rating-workbench.js', ratingWorkbenchVersion, true)
@@ -114,8 +114,8 @@
       ['top100-rank-readability.js', top100ExportVersion],
       ['profile-top-single.js', top100SuiteVersion],
       ['top100-image-backups.js', top100EditorVersion],
-      ['top100-editor-v2.js', top100EditorVersion],
-      ['manual-top-insert-fast.js', manualTopInsertVersion]
+      ['top100-editor-v2.js', 'cover1'],
+      ['manual-top-insert-fast.js', 'cover1']
     ]).catch(error => {
       document.documentElement.classList.remove('oc-top100-loading');
       console.error('Top-100 package load failed', error);
@@ -151,7 +151,7 @@
     profilePromise = addScriptsOrdered([
       ['profile-enhancements.js', profileVersion],
       ['profile-taste-comparison.js', tasteComparisonVersion],
-      ['profile-top-duel.js', '20261001-catalog-search-tab1'],
+      ['profile-top-duel.js', 'cover1'],
       ['profile-top-duel-blocks.js', '20260928-duel-observer-fix1']
     ])
       .catch(error => {
@@ -177,7 +177,7 @@
     addStyle('discovery-suite.css', discoveryVersion);
     addStyle('discovery-collections-album.css', discoveryVersion);
     discoveryPromise = addScriptsOrdered([
-      ['discovery-suite.js', discoveryVersion],
+      ['discovery-suite.js', 'cover1'],
       ['discovery-collections-album.js', discoveryVersion],
       ['discovery-collection-links.js', discoveryVersion]
     ]).catch(error => {

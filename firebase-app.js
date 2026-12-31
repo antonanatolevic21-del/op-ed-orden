@@ -1183,6 +1183,29 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
       return true;
     }
 
+    // A cover change must not overwrite edits to the rest of the track.
+    async function updateOpeningCover(id, expectedImage, path) {
+      const uid = requirePersonalUid();
+      if (!adminUids.includes(uid)) throw new Error('Для смены обложки нужны права администратора.');
+      if (!/^images\/[a-z0-9][a-z0-9-]{0,99}\.webp$/.test(path)) throw new Error('Некорректный путь к WebP.');
+      const ref = doc(db, 'openings', String(id));
+      const { before, patch } = await runTransaction(db, async tx => {
+        const snapshot = await tx.get(ref);
+        if (!snapshot.exists()) throw new Error('Трек больше не существует.');
+        const before = snapshot.data();
+        if ((before.image || '') !== expectedImage) throw new Error('Обложка уже изменилась. Открой карточку заново.');
+        const patch = {
+          image: path, fallbackImage: before.image || before.fallbackImage || '',
+          coverPositionY: 50, uncertainImage: false
+        };
+        tx.update(ref, { ...patch, updatedAt: serverTimestamp(), updatedByUid: uid,
+          updatedByName: String(auth.currentUser?.displayName || '').trim() });
+        return { before, patch };
+      });
+      await appendCatalogJournal('update', String(id), before, { ...before, ...patch });
+      return patch;
+    }
+
     async function updateOpeningFallbackImage(openingId, fallbackImage) {
       const safeOpeningId = String(openingId || "").trim();
       if (!safeOpeningId) throw new Error("Не найден id трека");
@@ -1308,6 +1331,7 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
       addOpening,
       updateOpening,
       updateOpeningFallbackImage,
+      updateOpeningCover,
       deleteOpening,
       mirrorRating,
       saveRating,

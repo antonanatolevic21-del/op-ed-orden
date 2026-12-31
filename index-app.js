@@ -372,6 +372,9 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
 
     window.OC_APP_BRIDGE = {
       snapshot: appDataSnapshot,
+      canSaveCover: id => isAdmin() && entriesById.has(String(id)),
+      saveTrackCover,
+      managedCover: row => managedFallbackImagePath(row?.image) ? normalizeUrl(row.image) : '',
       profileEmoji: avatarFor,
       coverPosition: normalizeCoverPosition,
       async listManagedProfiles() {
@@ -2074,9 +2077,11 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       return div.innerHTML;
     }
 
+    const coverPreviews = new Map();
     function normalizeUrl(url) {
       if (!url) return '';
       const clean = String(url).trim();
+      if (coverPreviews.has(clean)) return coverPreviews.get(clean);
       if (/^(?:\.{0,2}\/|images\/)/i.test(clean)) return clean;
       if (!/^https?:\/\//i.test(clean)) return 'https://' + clean;
       return clean;
@@ -2263,7 +2268,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
             let timer;
             try {
               await Promise.race([
-                import('./aboba-player.js?v=playlist3').catch(() => import('./aboba-player.js?v=playlist3-retry')),
+                import('./aboba-player.js?v=cover1').catch(() => import('./aboba-player.js?v=cover1-retry')),
                 new Promise(resolve => { timer = setTimeout(resolve, 3500); })
               ]);
             } catch { /* Keep the native fallback available. */ }
@@ -6388,6 +6393,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         uncertainDirector: Boolean(card.querySelector('.oc-e-uncertain-director')?.checked),
         uncertainImage: Boolean(card.querySelector('.oc-e-uncertain-image')?.checked)
       };
+      if (updatedEntry.image !== entry.image) await prepareCover(updatedEntry);
       await window.OPED_DB.updateOpening(id, updatedEntry);
       Object.assign(entry, updatedEntry);
       touchEntryCache(entry);
@@ -8264,6 +8270,13 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         <div class="oc-opening-body">
           <div class="oc-opening-content">
             ${imageHtml}
+            ${isAdmin() ? `<details class="oc-quick-cover">
+              <summary>Обложка трека</summary>
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" hidden>
+              <button type="button" class="oc-soft-btn" data-select-cover>Загрузить файл</button>
+              ${entry.image && !managedFallbackImagePath(entry.image) ? '<button type="button" class="oc-soft-btn" data-convert-cover>Сохранить текущую в WebP</button>' : ''}
+              <output aria-live="polite">Или вставь картинку сюда через Ctrl+V. Сохранится сразу.</output>
+            </details>` : ''}
             <div class="oc-eval-top">
               <div class="oc-opening-title-block">
                 <h2 class="oc-eval-title" id="oc-card-title">${escapeHtml(entry.title)}</h2>
@@ -8321,6 +8334,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         </details>
       </div>`;
 
+      bindQuickCover(entry);
       startCardRatings(entry, detailSettings);
       bindOpeningVideoEmbed();
       bindDetailedRatingSuggestion(openingModal, 'oc-card');
@@ -8755,64 +8769,26 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
             uncertainImage: Boolean(card.querySelector('.oc-e-uncertain-image')?.checked)
           };
 
-          if (imageChanged) {
-            updatedEntry.fallbackImage = nextImage ? previousFallbackImage : '';
-          }
-
+          if (btn.disabled) return;
+          btn.disabled = true;
           try {
+            if (imageChanged) {
+              if (!nextImage) updatedEntry.fallbackImage = '';
+              else {
+                if (updatedEntry.fallbackImage === previousFallbackImage) updatedEntry.fallbackImage = '';
+                await prepareCover(updatedEntry);
+              }
+            }
             await window.OPED_DB.updateOpening(id, updatedEntry);
-
             Object.assign(entry, updatedEntry);
             touchEntryCache(entry);
             editingId = null;
             populateFilterOptions();
             render();
-
-            if (!imageChanged) {
-              setStatus('Изменения сохранены ✓');
-              return;
-            }
-
-            if (!nextImage) {
-              setStatus('Изменения сохранены ✓');
-              if (previousFallbackImage) void (async () => {
-                try {
-                  await deleteFallbackImageCopy(previousFallbackImage);
-                } catch (deleteError) {
-                  console.error('Old fallback image deletion failed', deleteError);
-                  setStatus('Изменения сохранены, но старую резервную картинку удалить не удалось: ' + (deleteError.message || deleteError), true);
-                }
-              })();
-              return;
-            }
-
-            setStatus('Изменения сохранены ✓ Новая резервная картинка создаётся в фоне…');
-            void (async () => {
-              try {
-                const createdFallbackImage = await createFallbackImageCopy(nextImage, title, newType);
-                await window.OPED_DB.updateOpeningFallbackImage(id, createdFallbackImage);
-                entry.fallbackImage = createdFallbackImage;
-                touchEntryCache(entry);
-
-                if (previousFallbackImage && previousFallbackImage !== createdFallbackImage) {
-                  try {
-                    await deleteFallbackImageCopy(previousFallbackImage);
-                  } catch (deleteError) {
-                    console.error('Old fallback image deletion failed', deleteError);
-                    setStatus('Изменения сохранены, но старую резервную картинку удалить не удалось: ' + (deleteError.message || deleteError), true);
-                    return;
-                  }
-                }
-                setStatus('Изменения и новая резервная картинка сохранены ✓');
-              } catch (backupError) {
-                console.warn('Edited track fallback image upload failed', backupError);
-                setStatus('Изменения сохранены ✓ Но новую резервную картинку создать не удалось: ' + (backupError.message || backupError), true);
-              }
-            })();
+            setStatus('Изменения сохранены ✓');
           } catch (err) {
-            console.error(err);
             setStatus('Не удалось сохранить изменения: ' + (err.message || err), true);
-          }
+          } finally { btn.disabled = false; }
         });
       });
 
@@ -9330,7 +9306,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       }
     }
 
-    async function createFallbackImageCopy(imageUrl, title, type, onProgress) {
+    async function createFallbackImageCopy(imageUrl, title, type, onProgress, primary = false) {
       let stage = 'проверка пароля загрузчика';
       let stageStartedAt = Date.now();
       let bitmap = null;
@@ -9355,9 +9331,11 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         if (!secret) throw new Error('не введён UPLOAD_SECRET');
         finishStage();
 
-        beginStage('скачивание основной картинки');
-        setStatus('Скачиваю основную картинку для резервной копии…');
-        const source = await downloadFallbackSource(imageUrl, secret);
+        beginStage('чтение картинки');
+        const source = imageUrl instanceof Blob
+          ? { blob: imageUrl, route: 'из браузера' }
+          : await downloadFallbackSource(imageUrl, secret);
+        if (source.blob.size > 12 * 1024 * 1024) throw new Error('Размер файла превышает 12 МБ.');
         const sourceBlob = source.blob;
         finishStage(Math.max(1, Math.round(sourceBlob.size / 1024)) + ' КБ · ' + source.route);
 
@@ -9387,28 +9365,106 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
 
         beginStage('сжатие картинки в WebP');
         setStatus('Сжимаю картинку в WebP…');
-        const webp = await canvasToWebp(canvas, 0.78);
+        const webp = await canvasToWebp(canvas, primary ? 0.88 : 0.78);
         finishStage(Math.max(1, Math.round(webp.size / 1024)) + ' КБ');
 
         beginStage('подготовка картинки к загрузке');
         setStatus('Подготавливаю резервную картинку к загрузке…');
         const contentBase64 = await blobToBase64(webp);
-        const path = compactImageFileName(title, type, imageUrl);
+        const path = primary
+          ? 'images/cover-' + type.toLowerCase() + '-' + crypto.randomUUID() + '.webp'
+          : compactImageFileName(title, type, imageUrl);
         finishStage(path);
 
-        beginStage('загрузка резервной картинки в GitHub');
-        setStatus('Загружаю резервную картинку в images/…');
-        await workerImageRequest('/upload', secret, { path, contentBase64 }, 'json');
+        beginStage('загрузка WebP');
+        setStatus('Загружаю WebP…');
+        const result = await workerImageRequest('/upload', secret, { path, contentBase64 }, 'json');
+        if (!result.ok || result.path !== path) throw new Error('Сервер не подтвердил загрузку.');
+        // Pages builds asynchronously. Show the actual WebP immediately in this tab.
+        if (primary) {
+          coverPreviews.set(path, URL.createObjectURL(webp));
+          if (coverPreviews.size > 32) {
+            const oldest = coverPreviews.keys().next().value;
+            URL.revokeObjectURL(coverPreviews.get(oldest));
+            coverPreviews.delete(oldest);
+          }
+        }
         finishStage(path);
         return path;
       } catch (error) {
         if (bitmap) bitmap.close();
-        const message = error && error.message ? error.message : String(error || 'неизвестная ошибка');
+        const message = error?.name === 'InvalidStateError' ? 'Не удалось прочитать изображение. Проверь файл.' :
+          String(error?.message || error || 'неизвестная ошибка');
         report('error', message);
         throw new Error('Проблема на этапе «' + stage + '»: ' + message);
       }
     }
 
+
+    async function prepareCover(row) {
+      if (!row.image || managedFallbackImagePath(row.image)) return;
+      const original = row.image;
+      row.image = await createFallbackImageCopy(normalizeUrl(original), row.title, row.type, null, true);
+      row.fallbackImage ||= original;
+    }
+
+    const savingCovers = new Set();
+    async function saveTrackCover(id, source) {
+      const key = String(id);
+      const entry = entriesById.get(key);
+      if (!entry || !isAdmin()) throw new Error('Обложка недоступна для изменения.');
+      if (savingCovers.has(key)) throw new Error('Обложка ещё сохраняется.');
+      if (source instanceof Blob && !/^image\/(png|jpeg|webp|avif|gif)$/i.test(source.type))
+        throw new Error('Выбери PNG, JPEG, WebP, GIF или AVIF.');
+      const expected = entry.image || '';
+      savingCovers.add(key);
+      try {
+        const path = await createFallbackImageCopy(source, entry.title, entry.type, null, true);
+        if (!isAdmin()) throw new Error('Войди в аккаунт администратора.');
+        const patch = await window.OPED_DB.updateOpeningCover(key, expected, path);
+        Object.assign(entry, patch);
+        const current = entriesById.get(key) || entry;
+        Object.assign(current, patch);
+        touchEntryCache(current);
+        const selector = CSS.escape(key);
+        for (const host of document.querySelectorAll(`.oc-unified-card[data-id="${selector}"] .oc-season-thumb, .oc-opening-detail-modal[data-entry-id="${selector}"] .oc-opening-plain-image, .oc-video-cover[data-track-id="${selector}"] .oc-eval-image`)) {
+          const image = new Image();
+          image.alt = current.title;
+          image.className = 'oc-track-image';
+          image.src = normalizeUrl(path);
+          host.replaceChildren(image);
+          host.classList.remove('oc-image-loading');
+        }
+        setStatus('Обложка сохранена в WebP ✓');
+      } finally { savingCovers.delete(key); }
+    }
+
+    function bindQuickCover(entry) {
+      const form = openingModal.querySelector('.oc-quick-cover');
+      if (!form) return;
+      const input = form.querySelector('input');
+      const status = form.querySelector('output');
+      const controls = form.querySelectorAll('input,button');
+      const save = async source => {
+        if (!source || input.disabled) return;
+        controls.forEach(control => control.disabled = true);
+        status.textContent = 'Сохраняю…';
+        try {
+          await saveTrackCover(entry.id, source);
+          status.textContent = 'WebP сохранён ✓';
+          form.querySelector('[data-convert-cover]')?.remove();
+        } catch (error) {
+          status.textContent = error.message;
+        } finally { controls.forEach(control => control.disabled = false); input.value = ''; }
+      };
+      input.onchange = () => save(input.files[0]);
+      form.querySelector('[data-select-cover]').onclick = () => input.click();
+      form.querySelector('[data-convert-cover]')?.addEventListener('click', () => save(normalizeUrl(entry.image)));
+      form.onpaste = event => {
+        const file = event.clipboardData?.files?.[0];
+        if (file) { event.preventDefault(); save(file); }
+      };
+    }
 
     function managedFallbackImagePath(value) {
       const path = String(value || '').trim().replace(/^\.\//, '');
@@ -9440,7 +9496,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
 
     function existingImageMigrationCandidates() {
       return entries.filter(entry =>
-        entry && entry.id && String(entry.image || '').trim() && !String(entry.fallbackImage || '').trim()
+        entry && entry.id && String(entry.image || '').trim() && !managedFallbackImagePath(entry.image) && !String(entry.fallbackImage || '').trim()
       );
     }
 
@@ -9609,7 +9665,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
           setStatus('Данные изменились во время поиска. Проверь их и нажми «Добавить» ещё раз.', true);
           return;
         }
-        const createdRef = await window.OPED_DB.addOpening({
+        const newTrack = {
           songTitle: $('#oc-add-song-title').value.trim(), songTitleAuto: Boolean($('#oc-add-song-title').dataset.auto), title,
           quizDifficulty,
           animeRefs,
@@ -9634,7 +9690,13 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
           uncertainImage,
           notes: '',
           createdBy: myName
-        });
+        };
+        if (makeImageBackup) await prepareCover(newTrack);
+        if (image !== $('#oc-add-image').value.trim() || title !== $('#oc-add-title').value.trim() || link !== $('#oc-add-link').value.trim()) {
+          setStatus('Данные изменились во время загрузки обложки. Проверь трек и нажми «Добавить» ещё раз.', true);
+          return;
+        }
+        await window.OPED_DB.addOpening(newTrack);
         try { localStorage.setItem('op-ed-last-added-title-v1', title); } catch (_) {}
         window.OC_ADD_FIELD_HISTORY?.capture?.();
 
@@ -9679,24 +9741,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         });
         resetAddControl('oc-add-backup-image', '', true);
 
-        const shouldCreateBackup = Boolean(image && makeImageBackup && !fallbackImage && createdRef && createdRef.id);
-        if (!shouldCreateBackup) {
-          setStatus('Трек добавлен ✓');
-          return;
-        }
-
-        setStatus('Трек добавлен ✓ Резервная картинка создаётся в фоне…');
-        void (async () => {
-          try {
-            const createdFallbackImage = await createFallbackImageCopy(image, title, type);
-            await window.OPED_DB.updateOpeningFallbackImage(createdRef.id, createdFallbackImage);
-            setStatus('Трек и резервная картинка добавлены ✓');
-          } catch (backupError) {
-            console.warn('Fallback image upload failed', backupError);
-            const message = backupError && backupError.message ? backupError.message : 'неизвестная ошибка';
-            setStatus('Трек добавлен ✓ Но запасная картинка не создана: ' + message, true);
-          }
-        })();
+        setStatus('Трек добавлен ✓');
       } catch (err) {
         console.error(err);
         const message = err && err.message ? err.message : 'неизвестная ошибка';
@@ -10091,7 +10136,9 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
             return {
               type: entry?.type,
               coverPositionY: entry?.coverPositionY,
-              sources: [normalizeUrl(entry?.fallbackImage), normalizeUrl(entry?.image)]
+              sources: (managedFallbackImagePath(entry?.image)
+                ? [entry.image, entry.fallbackImage]
+                : [entry?.fallbackImage, entry?.image]).map(normalizeUrl)
             };
           }
         });
