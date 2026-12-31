@@ -28,7 +28,13 @@
     main.className = 'oc-profile-filter-main';
     mainFields.forEach(field => main.append(field));
     const copy = grid.querySelector('#oc-p-copy-catalog-filters');
-    if (copy) main.append(copy);
+    if (copy) {
+      copy.title=copy.textContent;
+      copy.textContent='Из каталога';
+      main.append(copy);
+    }
+    reset.title=reset.textContent;
+    reset.textContent='Сбросить';
     main.append(reset);
 
     const divider = document.createElement('div');
@@ -40,6 +46,26 @@
     advancedFields.forEach(field => advanced.append(field));
 
     grid.replaceWith(main, divider, advanced);
+    // The global filters bootstrap stops polling before a lazily opened profile mounts.
+    if (window.__OC_ADVANCED_FILTERS_READY__) {
+      divider.dataset.advancedMounted='1';
+      divider.classList.add('oc-advanced-toggle-wrap');
+      divider.innerHTML='<button class="oc-advanced-toggle" type="button"><span>Расширенные фильтры</span><span class="oc-advanced-toggle-arrow">⌄</span></button>';
+      const toggle=divider.firstElementChild, key='oc-advanced-filters-open-v1';
+      const hasSelection=()=>advanced.querySelector('select[multiple] option:checked:not([value=""])');
+      const read=()=>{try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}};
+      const setExpanded=open=>{
+        toggle.setAttribute('aria-expanded',String(Boolean(open)));
+        advanced.classList.toggle('oc-advanced-collapsed',!open);
+      };
+      setExpanded(read().profile || hasSelection());
+      toggle.onclick=()=>{
+        const profile=toggle.getAttribute('aria-expanded')!=='true';
+        setExpanded(profile);
+        try{localStorage.setItem(key,JSON.stringify({...read(),profile}));}catch{}
+      };
+      advanced.addEventListener('change',()=>{if(hasSelection())setExpanded(true);});
+    }
     bar.classList.add('oc-profile-filterbar-polished');
     window.__OC_PROFILE_FILTERS_READY__ = true;
   }

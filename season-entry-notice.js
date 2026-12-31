@@ -117,6 +117,12 @@ async function checkAccount(auth, db, user) {
   const ticket = ++generation;
   activeUid = user && !user.isAnonymous ? String(user.uid) : '';
   closeNotice();
+  const link = globalThis.document?.querySelector('#ab-rail [data-page="events"]');
+  if (link) {
+    delete link.dataset.pending;
+    link.title = 'Ивенты';
+    link.setAttribute('aria-label',link.title);
+  }
   if (!activeUid || visit.checked.includes(activeUid)) return;
   const uid = activeUid;
   try {
@@ -139,6 +145,11 @@ async function checkAccount(auth, db, user) {
     // Remember only this visit, never acknowledge the invitation permanently.
     visit.checked.push(uid);
     saveVisit();
+    if (link && pending.length) {
+      link.dataset.pending = String(pending.length);
+      link.title = 'Ивенты · приглашения на оценку сезонов (' + pending.length + ')';
+      link.setAttribute('aria-label',link.title);
+    }
     showNotice(pending);
   } catch (error) {
     console.warn('Season entry reminder check failed', error);

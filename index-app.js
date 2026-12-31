@@ -114,7 +114,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     let globalTopType = 'OP';
     let globalTopScope = 'all';
     let globalTopRenderLimit = 30;
-    const PAGE_SIZE = 50;
+    let PAGE_SIZE = catalogView === 'compact' ? 60 : 48;
     let chartPage = catalogPosition.page;
     let profileTopPage = { OP: 1, ED: 1 };
     let allRatingsPage = 1;
@@ -3433,7 +3433,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         firebaseDbInstance = db;
         await db.init();
         const initialUrl = new URL(location.href);
-        if (initialUrl.searchParams.get('view') === 'profile' && accessLevel) {
+        if (initialUrl.searchParams.get('view') === 'profile') {
           activeTab = 'profile';
           profilePanel.dataset.profileView = initialUrl.searchParams.get('section') || 'overview';
           const requestedName = initialUrl.searchParams.get('profile');
@@ -3667,7 +3667,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
 
     function populateProfileUsers(force = false) {
       if (!profileUserSelect) return;
-      const key = `${dataVersion}|${manualRanksVersion}|${avatarsVersion}|${myName}`;
+      const key = `${dataVersion}|${manualRanksVersion}|${avatarsVersion}|${myName}|${accessLevel}`;
       const prev = profileUserSelect.value;
       let names;
       if (!force && profileUsersCache.key === key && profileUsersCache.names.length) {
@@ -3676,20 +3676,25 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         names = allVoterNames();
         profileUsersCache = { key, names };
       }
+      profileUserSelect.dataset.guest = accessLevel ? '0' : '1';
+      if (!accessLevel) names = ['', ...new Set([...names, prev].filter(Boolean))];
       if (!names.length) {
         profileUserSelect.innerHTML = '<option value="">нет оценивших</option>';
         profileUser = '';
         return;
       }
       const currentOptionsKey = profileUserSelect.getAttribute('data-options-key') || '';
-      const nextOptionsKey = key + '|' + names.join('¦');
+      const nextOptionsKey = key + '|' + accessLevel + '|' + names.join('¦');
       if (force || currentOptionsKey !== nextOptionsKey) {
-        profileUserSelect.innerHTML = names.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(avatarFor(n))} ${escapeHtml(n)}</option>`).join('');
+        profileUserSelect.innerHTML = names.map(n => !n ? '<option value="">Мой профиль</option>' : `<option value="${escapeHtml(n)}">${escapeHtml(avatarFor(n))} ${escapeHtml(n)}</option>`).join('');
         profileUserSelect.setAttribute('data-options-key', nextOptionsKey);
       }
-      let next = prev && names.includes(prev) ? prev : (myName && names.includes(myName) ? myName : names[0]);
+      let next = prev && names.includes(prev) ? prev : (accessLevel && myName && names.includes(myName) ? myName : names[0]);
       profileUserSelect.value = next;
       profileUser = next;
+      const guest = !accessLevel && !profileUser;
+      profilePanel.classList.toggle('guest-empty',guest);
+      if ($('#oc-guest-profile')) $('#oc-guest-profile').hidden = !guest;
     }
 
     function titleMatchesAnySearch(entry, query) {
@@ -3941,24 +3946,24 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       return result;
     }
 
-    function clampPage(page, totalItems) {
-      const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+    function clampPage(page, totalItems, size = PAGE_SIZE) {
+      const totalPages = Math.max(1, Math.ceil(totalItems / size));
       const n = Number(page);
       return Math.max(1, Math.min(totalPages, Number.isFinite(n) ? Math.round(n) : 1));
     }
 
-    function pageSlice(list, page) {
-      const safePage = clampPage(page, list.length);
-      const start = (safePage - 1) * PAGE_SIZE;
-      return { safePage, start, items: list.slice(start, start + PAGE_SIZE), totalPages: Math.max(1, Math.ceil(list.length / PAGE_SIZE)) };
+    function pageSlice(list, page, size = PAGE_SIZE) {
+      const safePage = clampPage(page, list.length, size);
+      const start = (safePage - 1) * size;
+      return { safePage, start, items: list.slice(start, start + size), totalPages: Math.max(1, Math.ceil(list.length / size)) };
     }
 
-    function paginationHtml(scope, page, totalItems) {
+    function paginationHtml(scope, page, totalItems, size = PAGE_SIZE) {
       if (totalItems <= 0) return '';
-      const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
-      const safePage = clampPage(page, totalItems);
-      const from = (safePage - 1) * PAGE_SIZE + 1;
-      const to = Math.min(totalItems, safePage * PAGE_SIZE);
+      const totalPages = Math.max(1, Math.ceil(totalItems / size));
+      const safePage = clampPage(page, totalItems, size);
+      const from = (safePage - 1) * size + 1;
+      const to = Math.min(totalItems, safePage * size);
       return `<div class="oc-pagination" data-page-scope="${scope}">
         <button type="button" class="oc-page-btn" data-page-dir="prev" ${safePage <= 1 ? 'disabled' : ''}>← назад</button>
         <span>${from}–${to} из ${totalItems} · стр. ${safePage}/${totalPages}</span>
@@ -5053,7 +5058,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       const uncertain = opts.showMissingLink === false ? '' : uncertaintyMarker(entry);
       const sameSongBadge = entry.sameSongGroupId && entry.sameSongTitle ? `<span class="oc-yr-tag" title="Связано с другими версиями этой песни">одна песня: ${escapeHtml(entry.sameSongTitle)}</span>` : '';
       const flagBadges = `${entryIsChinese(entry) ? '<span class="oc-yr-tag">Китай</span>' : ''}${entryIsMovie(entry) ? '<span class="oc-yr-tag">фильм</span>' : ''}${entryIsShortened(entry) ? '<span class="oc-yr-tag">укор.</span>' : ''}${sameSongBadge}`;
-      return `<div class="oc-season-op oc-unified-card${className}" data-id="${escapeHtml(entry.id)}">
+      return `<div class="oc-season-op oc-unified-card${className}${myName && tierScoreForEntry(entry,myName) != null ? ' rated' : ''}" data-kind="${entry.type === 'ED' ? 'ED' : 'OP'}" data-id="${escapeHtml(entry.id)}">
         <div class="oc-rank ${rankClass}">${rankLabel}</div>
         ${imgHtml(entry, 'oc-season-thumb')}
         <div class="oc-info">
@@ -5137,10 +5142,10 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
             const unrated = myName ? openingQueueForSeason(year, season).length : count;
             const personalUnrated = myName ? personalOpeningQueueForSeason(year, season).length : count;
             const rateUnrated = isPersonalScale() ? personalUnrated : unrated;
-            const done = Boolean(myName && count > 0 && unrated === 0);
+            const done = Boolean(myName && count > 0 && rateUnrated === 0);
             const isActive = selectedSeason && Number(selectedSeason.year) === year && selectedSeason.season === season;
-            const right = started ? `${count} ${typeLabel(seasonType)} · ${unrated} без оценки` : '<span class="oc-soon">Скоро будет</span>';
-            const check = done ? '<span class="oc-season-check" title="Все OP сезона оценены с текущего ника">✓</span>' : '';
+            const right = started ? `${count} ${typeLabel(seasonType)} · ${rateUnrated} без оценки` : '<span class="oc-soon">Скоро будет</span>';
+            const check = done ? `<span class="oc-season-check" title="Все ${seasonType} сезона оценены с текущего ника">✓</span>` : '';
             const rateText = isPersonalScale() ? (rateUnrated === 0 ? 'Проставлено' : 'Оценить сезон') : (done ? 'Оценено' : 'Оценить сезон');
             const rateButton = started && count
               ? `<button type="button" class="oc-season-rate-mini" data-season-rate="1" data-year="${year}" data-season="${season}" ${myName && rateUnrated === 0 ? 'disabled' : ''}>${rateText}</button>`
@@ -5405,7 +5410,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       const albumQuery = normalizedEntityValue(entityAlbumSearchInput?.value);
       const albumSort = String(entityAlbumSortSelect?.value || 'title');
       entityCreateForm.classList.toggle('hidden', Boolean(activeEntityCardId) || !isCatalogAdmin());
-      entityBackBtn.classList.remove('hidden');
+      entityBackBtn.classList.toggle('hidden',!activeEntityCardId);
       entityBackBtn.textContent = activeEntityCardId ? '← Ко всем альбомам' : '← На главную';
       entityGridEl.classList.toggle('hidden', Boolean(activeEntityCardId));
       entityAlbumTools?.classList.toggle('hidden', Boolean(activeEntityCardId));
@@ -5585,12 +5590,18 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     });
 
     function switchTab(tab) {
-      if (tab !== 'chart' && !requireAccount()) return;
+      if (!['chart','profile'].includes(tab) && !requireAccount()) return;
       if (tab !== activeTab) {
         saveCatalogPosition();
         if (tab === 'chart') catalogRestorePending = true;
       }
       activeTab = tab;
+      const rankingNav = document.querySelector('.ab-ranking');
+      if (rankingNav) {
+        rankingNav.hidden = !['top100','stats'].includes(tab);
+        rankingNav.querySelectorAll('button').forEach(b=>b.classList.toggle('active', b.dataset.rank===tab));
+      }
+      document.querySelectorAll('[data-entity-home]').forEach(b=>b.classList.toggle('active','entity-'+b.dataset.entityHome===tab));
       filters = tab === 'profile' ? profileFilters : catalogFilters;
       syncFilterControls();
       document.querySelectorAll('.oc-tab-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tab));
@@ -6060,10 +6071,12 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         </div>
         ${canFlagForRerating ? `<label class="oc-eval-rerate-flag"><input id="oc-eval-rerate" type="checkbox" ${flaggedForRerating ? 'checked' : ''}><span><b>⚑ На будущую переоценку</b><small>Трек появится в одноимённой вкладке профиля.</small></span></label>` : ''}
         <div class="oc-eval-actions">
-          <button class="oc-secondary-btn" data-eval-action="skip">${evaluatorMode === 'single' ? 'Отмена' : 'Пропустить'}</button>
+          ${blindMode ? '' : '<button class="oc-addbtn" data-eval-action="save-stay">Сохранить оценку</button>'}
+          <button class="oc-secondary-btn" data-eval-action="save-next">${blindMode ? 'Показать сравнение' : evaluatorMode === 'single' ? 'Сохранить и закрыть' : 'Сохранить и дальше'}</button>
+          <button class="oc-secondary-btn" data-eval-action="skip">${evaluatorMode === 'single' ? 'Закрыть без оценки' : 'Дальше без оценки'}</button>
           ${existingScore !== null && !blindMode ? `<button class="oc-secondary-btn" data-eval-action="delete-current">${isPersonalScale() ? 'Удалить отметку' : 'Удалить оценку'}</button>` : ''}
           <button class="oc-secondary-btn oc-top-candidate-btn${window.OC_APP_BRIDGE?.isTopCandidate?.(entry.id, entry.type) ? ' active' : ''}" ${blindMode ? 'style="display:none"' : ''} data-eval-action="toggle-candidate">${window.OC_APP_BRIDGE?.isTopCandidate?.(entry.id, entry.type) ? 'Кандидат в топ‑100 ✓' : 'Кандидат в топ‑100'}</button>
-          <button class="oc-addbtn" data-eval-action="save-next">${blindMode ? 'Показать сравнение' : evaluatorMode === 'single' ? 'Сохранить' : 'Сохранить и дальше'}</button>
+          <span role="status" data-eval-feedback></span>
         </div>
       </div>`;
       const range = $('#oc-eval-range');
@@ -6079,7 +6092,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       bindVideoEmbeds(evaluatorEl);
     }
 
-    async function saveEvaluatorScore() {
+    async function saveEvaluatorScore(advance = true) {
       const entry = seasonQueue[seasonQueueIndex];
       if (!entry) return;
       const score = clampScore($('#oc-eval-score').value);
@@ -6124,6 +6137,11 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         render();
         renderSeasonViews();
         if (activeTab === 'profile') renderProfile();
+        if (!advance && seasonQueue[seasonQueueIndex] === entry) {
+          const feedback = evaluatorEl.querySelector('[data-eval-feedback]');
+          if (feedback) feedback.textContent = result.pending ? 'Ожидает отправки' : 'Сохранено ✓';
+        }
+        if (!advance || evaluatorEl.classList.contains('hidden') || seasonQueue[seasonQueueIndex] !== entry) return;
         seasonQueueIndex += 1;
         renderEvaluator();
       } catch (e) {
@@ -6952,8 +6970,9 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         return;
       }
 
-      allRatingsPage = clampPage(allRatingsPage, rated.length);
-      const page = pageSlice(rated, allRatingsPage);
+      const ratingsPageSize = 50;
+      allRatingsPage = clampPage(allRatingsPage, rated.length, ratingsPageSize);
+      const page = pageSlice(rated, allRatingsPage, ratingsPageSize);
       const rowsHtml = page.items.map(r => {
         const e = r.entry;
         const pos = manualPositionFor(user, e.type, e.id, editable);
@@ -6993,10 +7012,10 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       }).join('');
 
       const scope = 'allratings';
-      const pager = paginationHtml(scope, allRatingsPage, rated.length);
+      const pager = paginationHtml(scope, allRatingsPage, rated.length, ratingsPageSize);
       root.innerHTML = pager + '<div class="oc-compact-ratings-grid">' + rowsHtml + '</div>' + pager;
       bindPagination(root, scope, () => allRatingsPage, value => {
-        allRatingsPage = clampPage(value, rated.length);
+        allRatingsPage = clampPage(value, rated.length, ratingsPageSize);
       }, () => renderAllRatings(user, list));
 
       root.querySelectorAll('[data-action="open-card"]').forEach(el => el.addEventListener('click', () => openCardModal(el.getAttribute('data-id'))));
@@ -7315,6 +7334,16 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     $('#oc-profile-resume button')?.addEventListener('click', resumeProfileActivity);
     window.addEventListener('pageshow', () => { if (activeTab === 'profile') renderProfileResume(); else if (activeTab === 'chart') renderHomeResume(); });
 
+    $('#oc-create-profile')?.addEventListener('click',showRegistrationModal);
+    $('#oc-tier-return')?.addEventListener('click', () => {
+      const {year,season,type} = tierSelection;
+      selectedSeason = {year:Number(year),season};
+      expandedYear = Number(year);
+      seasonType = type;
+      document.querySelector('[data-tab="season"]').click();
+    });
+    document.querySelectorAll('[data-rank]').forEach(button => button.onclick = () =>
+      document.querySelector('.oc-tab-btn[data-tab="' + button.dataset.rank + '"]').click());
     let profileOverviewRenderKey = '';
     function renderProfile() {
       populateProfileUsers();
@@ -7520,8 +7549,9 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       return isPersonalScale() ? personalScoreFor(entry, user) : scoreFor(entry, user);
     }
 
-    function tierItemPriority(entry, user) {
-      return !isPersonalScale() && entry.type === 'OP' && scoreFor(entry, user) % 1 === 0.5 ? 0 : 1;
+    function tierItemPriority(entry, user, row) {
+      const value = tierScoreForEntry(entry, user);
+      return isPersonalScale() || value === Number(row) ? 1 : value > Number(row) ? 0 : 2;
     }
 
     function baseTierRowForScore(score) {
@@ -7603,7 +7633,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       const ordered = saved.filter(id => byId.has(id)).map(id => byId.get(id));
       const used = new Set(ordered.map(e => e.id));
       const rest = items.filter(e => !used.has(e.id)).sort((a, b) => compareNatural(a.title, b.title));
-      return ordered.concat(rest).sort((a, b) => tierItemPriority(a, user) - tierItemPriority(b, user));
+      return ordered.concat(rest).sort((a, b) => tierItemPriority(a, user, score) - tierItemPriority(b, user, score));
     }
 
     function renderTierList() {
@@ -7638,7 +7668,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
           const source = escapeHtml(normalizeUrl(e.image || ''));
           const fallback = escapeHtml(normalizeUrl(e.fallbackImage || ''));
           const bg = source || fallback ? `<img class="oc-track-image"${coverPositionAttribute(e)} loading="lazy" decoding="async" draggable="false" src="${source || fallback}" data-fallback="${fallback}" alt="" referrerpolicy="no-referrer">` : `<span>${escapeHtml(e.type)}</span>`;
-          return `<div class="oc-tier-card" draggable="true" tabindex="0" aria-label="${title}. Перемещение: влево и вправо" data-tier-card="1" data-id="${escapeHtml(e.id)}" data-score="${score}" data-tier-priority="${tierItemPriority(e, myName)}" title="${title}">
+          return `<div class="oc-tier-card" draggable="true" tabindex="0" aria-label="${title}. Перемещение: влево и вправо" data-tier-card="1" data-id="${escapeHtml(e.id)}" data-score="${score}" data-tier-priority="${tierItemPriority(e, myName, score)}" title="${title}">
             ${bg}<div class="oc-tier-card-title">${title}</div>
           </div>`;
         }).join('');
@@ -7705,10 +7735,10 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         const cards = [...zone.querySelectorAll('[data-tier-card]')].filter(card => card !== drag.card);
         const after = getDragAfterElement(cards, event.clientX, event.clientY);
         const position = after ? cards.indexOf(after) : cards.length;
-        const boundary = cards.filter(card => card.dataset.tierPriority === '0').length;
-        const allowedPosition = drag.card.dataset.tierPriority === '0'
-          ? Math.min(position, boundary)
-          : Math.max(position, boundary);
+        const priority = tierItemPriority(entriesById.get(drag.card.dataset.id),myName,zone.dataset.score);
+        const first = cards.filter(c => Number(c.dataset.tierPriority) < priority).length;
+        const last = cards.filter(c => Number(c.dataset.tierPriority) <= priority).length;
+        const allowedPosition = Math.max(first,Math.min(position,last));
         const next = cards[allowedPosition] || null;
         if (drag.card.parentElement !== zone || drag.card.nextElementSibling !== next) {
           zone.insertBefore(drag.card, next);
@@ -7789,7 +7819,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
           e.preventDefault();
           zone.classList.remove('drag-over');
           const { card } = drag;
-          if (card.parentElement !== zone) moveDraggedCard(zone, e);
+          moveDraggedCard(zone, e);
           drag.dropped = true;
           if (drag.zone === zone && drag.next === card.nextElementSibling) return;
           const oldScore = Number(drag.zone.dataset.score);
@@ -7820,9 +7850,9 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     function getDragAfterElement(cards, x, y) {
       for (const child of cards) {
         const box = child.getBoundingClientRect();
-        const midY = box.top + box.height / 2;
+        const rowStart = box.top;
         const midX = box.left + box.width / 2;
-        if (y < midY && x < box.right) return child;
+        if (y < rowStart) return child;
         if (y < box.bottom && x < midX) return child;
       }
       return null;
@@ -8188,10 +8218,18 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       };
     }
 
-    function openCardModal(id) {
+    function openCardModal(id, queue = null) {
       if (!requireAccount('Войди в аккаунт, чтобы открыть карточку и выставлять оценки.')) return;
       const entry = entriesById.get(String(id));
       if (!entry || !openingModal) return;
+      if (!queue) {
+        const list = activeTab === 'chart' ? applySort(applyFilters(entries))
+          : activeTab === 'season' && selectedSeason ? openingListForSeason(selectedSeason.year,selectedSeason.season,seasonType)
+          : activeTab.startsWith('entity-') ? activeEntityFilteredEntries : [];
+        queue = list.length ? list.map(e=>String(e.id)) : [...new Set([...document.querySelectorAll('.oc-tab-panel:not(.hidden) [data-action="open-card"][data-id]')].map(el=>el.dataset.id))];
+      }
+      const position = queue.indexOf(String(id));
+      const nextId = position >= 0 && queue[position+1];
       const detailSettings = detailedRatingSettings(myName, entry.type);
       const arrayValue = (arr, kind) => (arr || []).filter(Boolean).length ? entityFilterValuesMarkup(kind, arr) : '—';
       const scoreRows = cardScoreRowsMarkup(entry, detailSettings);
@@ -8252,6 +8290,8 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
               </div>
               <div class="oc-opening-rate-actions">
                 <button type="button" class="oc-addbtn" data-card-action="save-rating">Сохранить оценку</button>
+                <button type="button" class="oc-secondary-btn" data-card-action="save-next">${nextId?'Сохранить и дальше':'Сохранить и закрыть'}</button>
+                <button type="button" class="oc-secondary-btn" data-card-action="skip">${nextId?'Дальше без оценки':'Закрыть без оценки'}</button>
                 <button type="button" class="oc-secondary-btn oc-top-candidate-btn${candidateActive ? ' active' : ''}" data-card-action="toggle-candidate" aria-pressed="${candidateActive}">${candidateActive ? 'Кандидат в топ‑100 ✓' : 'Кандидат в топ‑100'}</button>
                 <button type="button" class="oc-secondary-btn${queuedForLater ? ' active' : ''}" data-card-action="toggle-rate-later" aria-pressed="${queuedForLater}">${queuedForLater ? 'Оценить позже ✓' : 'Оценить позже'}</button>
                 ${hasAnyMyRating ? `<button type="button" class="oc-secondary-btn oc-rerate-flag${rerateActive ? ' active' : ''}" data-card-action="toggle-rerate" aria-pressed="${rerateActive}">${rerateActive ? '⚑ На переоценке ✓' : '⚐ На переоценку'}</button>` : ''}
@@ -8296,12 +8336,30 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       openingModal.querySelector('[data-modal-close]').focus({ preventScroll: true });
       const saveBtn = openingModal.querySelector('[data-card-action="save-rating"]');
       const rateLaterBtn = openingModal.querySelector('[data-card-action="toggle-rate-later"]');
+      const nextBtn = openingModal.querySelector('[data-card-action="save-next"]');
+      const skipBtn = openingModal.querySelector('[data-card-action="skip"]');
+      const advanceCard = () => {
+        const url = new URL(location.href);
+        if (url.searchParams.has('track')) {
+          if (nextId) url.searchParams.set('track',nextId);
+          else url.searchParams.delete('track');
+          history.replaceState(history.state,'',url);
+        }
+        if (nextId) openCardModal(nextId,queue);
+        else closeCardModal();
+      };
+      skipBtn.onclick = advanceCard;
+      nextBtn.onclick = () => whileUpdatingRating(async () => {
+        if (await saveCardModalRating(entry.id) && nextBtn.isConnected) advanceCard();
+      });
       async function whileUpdatingRating(action) {
+        nextBtn.disabled = skipBtn.disabled = true;
         saveBtn.disabled = true;
         rateLaterBtn.disabled = true;
         try {
           await action();
         } finally {
+          nextBtn.disabled = skipBtn.disabled = false;
           saveBtn.disabled = false;
           rateLaterBtn.disabled = false;
         }
@@ -8387,8 +8445,10 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         if (activeTab === 'tier') renderTierList();
         if (activeTab === 'stats') renderStatsPage();
         if (activeTab === 'top100') renderGlobalTop100();
-        if (card.isConnected) closeCardModal();
-        setStatus(result.pending ? 'Оценка ждёт отправки в Firebase.' : 'Оценка сохранена ✓');
+        const message = result.pending ? 'Оценка ждёт отправки в Firebase.' : 'Оценка сохранена ✓';
+        if (card.isConnected) report(message);
+        setStatus(message);
+        return true;
       } catch (err) {
         console.error(err);
         report(ratingSaveErrorMessage(err));
@@ -8529,7 +8589,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
             <span class="oc-rate-val">${escapeHtml(formatInputScore(myVal))}</span>
           </div>
           </div>
-          <button type="button" class="oc-rate-btn" data-action="rate" data-id="${entry.id}">${hasSavedScore ? 'Изменить оценку' : 'Оценить'}</button>
+          <button type="button" class="oc-rate-btn" data-action="rate" data-id="${entry.id}">${hasSavedScore ? 'Обновить' : 'Оценить'}</button>
           <button type="button" class="oc-open-btn" data-action="open-card" data-id="${entry.id}">Карточка</button>
           <button type="button" class="oc-secondary-btn${hasSavedScore ? '' : ' hidden'}" data-action="delete-rating" data-id="${entry.id}">${isPersonalScale() ? 'удалить отметку' : 'удалить оценку'}</button>
           ${isCatalogAdmin() ? `<button type="button" class="oc-edit-btn" data-action="edit" data-id="${entry.id}">✎ редактировать</button>
@@ -8538,7 +8598,6 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
           rankLabel,
           rankClass,
           scoreText,
-          scoreSub: 'средняя',
           fields: ['studios', 'directors', 'performers', 'franchises'],
           notes: true,
           extraHtml: extraBits.join(''),
@@ -8595,7 +8654,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
               control.dataset.saved = String(val);
             }
             if (card) {
-              card.classList.add('oc-card-rated');
+              card.classList.add('oc-card-rated','rated');
               const scoreNode = card.querySelector('.oc-season-score');
               if (scoreNode) scoreNode.innerHTML = `${visibleAverageMarkup(entry, avg(entry.scores))}<span class="oc-season-score-sub">средняя</span>`;
               const votesNode = card.querySelector('.oc-votes');
@@ -8606,7 +8665,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
                 }).join('');
               }
             }
-            btn.textContent = 'Изменить оценку';
+            btn.textContent = 'Обновить';
             btn.closest('.oc-card-actions')?.querySelector('[data-action="delete-rating"]')?.classList.remove('hidden');
             if (myScoreFilterActive()) render();
             else updateAccountDashboard();
@@ -8808,7 +8867,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     document.querySelectorAll('.oc-tab-btn').forEach(btn => {
       btn.addEventListener('click', event => {
         const tab = btn.dataset.tab;
-        if ((!tab || tab !== 'chart') && !accessLevel) {
+        if (tab && !['chart','profile'].includes(tab) && !accessLevel) {
           event.preventDefault();
           showAuthModal('Войди в аккаунт, чтобы открыть этот раздел.');
           return;
@@ -9025,7 +9084,12 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
           button.disabled = false;
         }
       }
-      if (action === 'save-next') await saveEvaluatorScore();
+      if (action === 'save-next' || action === 'save-stay') {
+        const actions = evaluatorEl.querySelectorAll('.oc-eval-actions button');
+        actions.forEach(b => b.disabled=true);
+        try { await saveEvaluatorScore(action==='save-next'); }
+        finally { actions.forEach(b => b.disabled=false); }
+      }
     });
 
     nameInput.addEventListener('focus', () => { if (!requireAccount('Войди в аккаунт, чтобы выбрать ник.')) { nameInput.blur(); return; } nameInput.dataset.accountBeforeEdit = myName || ''; });
@@ -9882,7 +9946,14 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       applyEntityCardFilter(target.dataset.entityFilterKind, target.dataset.entityFilterValue);
     });
     window.addEventListener('oped-catalog-view-change', event => {
+      const first = (chartPage-1)*PAGE_SIZE;
       catalogView = event.detail === 'compact' ? 'compact' : 'detailed';
+      const size = catalogView === 'compact' ? 60 : 48;
+      if (size !== PAGE_SIZE) {
+        PAGE_SIZE = size;
+        chartPage = 1 + Math.floor(first / size);
+        if (activeTab === 'chart') render();
+      }
     });
     registerCloseBtn?.addEventListener('click', () => { hideRegistrationModal(); showAuthModal('Войди или создай аккаунт.'); });
     accessBadge?.addEventListener('click', () => showAuthModal(accessLevel ? 'Войди заново или смени аккаунт.' : 'Войди в аккаунт.'));
@@ -10081,7 +10152,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       if (event?.detail?.authenticated && !authenticatedUid) void restorePersonalSession(false);
     });
 
-    if (!CATALOG_ADMIN_WORKSPACE) import('./aboba-music.js?v=search26').then(({ mountMusic }) => mountMusic({
+    if (!CATALOG_ADMIN_WORKSPACE) import('./aboba-music.js?v=live31').then(({ mountMusic }) => mountMusic({
       filtered: () => applySort(applyFilters(entries)),
       catalog: () => entries, loadSongTitles,
       artistAlbums: () => {

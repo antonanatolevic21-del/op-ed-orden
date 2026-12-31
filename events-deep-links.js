@@ -1,5 +1,5 @@
 (() => {
-  if (window.__OC_EVENTS_DEEP_LINKS_READY__) return;
+  if (window.__OC_EVENTS_DEEP_LINKS_READY__ || document.body.classList.contains('ev-directory-open')) return;
 
   const MODES = new Set(['rating', 'endingrating', 'guess', 'bestworst', 'predictions', 'codenames', 'blindtier', 'whoami', 'tournaments']);
   const STAGES = new Set(['basket', 'first', 'semi', 'final']);

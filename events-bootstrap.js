@@ -174,7 +174,7 @@ async function loadFull(mode = '', profile = null, seasons = null) {
   window.__OC_EVENTS_LIGHT_PARTICIPANT__ = false;
   window.OC_EVENTS_INITIAL_MODE = mode;
   prepareRegisteredFullAccess(auth.currentUser, profile);
-  await import('./events-app.js?v=names9');
+  await import('./events-app.js?v=6a');
   if (mode) void clickRequestedMode(mode);
 
   if (seasons?.length) return;
@@ -242,7 +242,7 @@ async function start() {
   await loadFull(mode === 'endingrating' || (!mode && onlyEndings) ? 'endingrating' : 'rating', profile, seasons);
 }
 
-start().catch(async error => {
+if (!document.body.classList.contains('ev-directory-open')) start().catch(async error => {
   console.error('Events bootstrap failed', error);
   prepareRegisteredFullAccess(auth.currentUser);
   writeFullMarker(auth.currentUser?.uid || '');

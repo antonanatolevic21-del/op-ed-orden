@@ -1,6 +1,6 @@
 (() => {
   const primaryVersion = '20260804-quality-inline-editor1';
-  const primaryScriptVersion = '20261226-player1';
+  const primaryScriptVersion = 'live31';
   const discoveryVersion = '20261226-quota1';
   const tasteComparisonVersion = '20260930-profile-scope1';
   const imageUploadSecretVersion = '20260731-image-secret-memory1';
@@ -11,13 +11,13 @@
   const manualTopInsertVersion = '20261001-catalog-search-tab1';
   const manualTopInsertFixVersion = '20260725-manual-top-insert-fix4';
   const top100SuiteVersion = '20261030-backup-png1';
-  const top100EditorVersion = '20261226-player5';
+  const top100EditorVersion = 'live31';
   const top100DragVersion = '20260726-top100-drag2';
   const top100ExportVersion = '20261225-cover1';
   const top100CandidatesVersion = '20261128-op-ed-tens-unlimited1';
   const ratingWorkbenchVersion = '20261225-modifier-width';
   const trackAddPanelVersion = '20260804-list-suggestions1';
-  const profileVersion = '20261225-profile-emoji';
+  const profileVersion = 'live31';
   const adminVersion = '20261226-quota1';
   const helpTourVersion = '20261225-category-stats';
   const loadedStyles = new Map();
@@ -114,7 +114,7 @@
       ['top100-rank-readability.js', top100ExportVersion],
       ['profile-top-single.js', top100SuiteVersion],
       ['top100-image-backups.js', top100EditorVersion],
-      ['top100-editor-v2.js', 'preview19'],
+      ['top100-editor-v2.js', top100EditorVersion],
       ['manual-top-insert-fast.js', manualTopInsertVersion]
     ]).catch(error => {
       document.documentElement.classList.remove('oc-top100-loading');

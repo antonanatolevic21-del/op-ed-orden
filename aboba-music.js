@@ -284,6 +284,11 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  <section class="dock" aria-label="Плеер" hidden></section>
  <dialog class="picker" aria-label="Добавить в плейлист"></dialog>
  <dialog class="editor picker" aria-labelledby="ed-heading"></dialog><div class="toast" role="status" hidden></div>`
+ // Shadow DOM isolates the dock from the catalogue stylesheet.
+ const skin=document.createElement('link')
+ skin.rel='stylesheet'
+ skin.href=new URL('./live-music.css?v=6a',import.meta.url).href
+ root.append(skin)
  const audio=qs('audio'),panel=qs('.studio'),dock=qs('.dock'),items=qs('.items')
  const aac=!audio.canPlayType('audio/webm; codecs="opus"')||/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
  const file=e=>/^https:\/\/na[ew]dist\.animemusicquiz\.com\/([\w.-]+\.webm)(?:[?#]|$)/i.exec(e?.link||'')?.[1]
@@ -352,7 +357,20 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
   const summary=e?pic(e)+'<div class="song-line"><button class="copy" data-c="show">'+info(e,notice||sub(e))+'</button>'+copySongButton(e)+heart('like',key(e),lib.tracks.has(key(e)))+'</div>':''
   const mix=btn('shuffle','shuffle','Перемешать')
   const repeat=btn('repeat','repeat',['Без повтора','Повтор очереди','Повтор трека'][mode])
-  dock.innerHTML=e?summary+mix+transport()+repeat+'<div class="seek"><span></span><input aria-label="Позиция" type="range" step=".1"><span></span></div><div class="volume">'+btn('mute',audio.muted||!audio.volume?'mute':'sound','Звук')+'<input aria-label="Громкость" type="range" min="0" max="1" step=".01" value="'+(audio.muted?0:audio.volume)+'"></div>'+btn('saveone','add','В плейлист')+btn('show','list','Очередь')+btn('stop','close','Закрыть плеер'):''
+  const anime=e?h([e.title,!/\b(?:OP|ED)(?:\s*#?\d+)?\b/i.test(e.title)&&e.type].filter(Boolean).join(' · ')):''
+  dock.innerHTML=e?`
+    <div class="am-panel">
+      <div class="am-summary">${summary}</div>
+      <div class="am-center">${mix+transport()+repeat}</div>
+      <div class="am-position">
+        <strong class="am-anime" title="${anime}">${anime}</strong>
+        <div class="seek"><span></span><input aria-label="Позиция" type="range" step=".1"><span></span></div>
+      </div>
+      <div class="am-tools">
+        <div class="volume">${btn('mute',audio.muted||!audio.volume?'mute':'sound','Звук')}<input aria-label="Громкость" type="range" min="0" max="1" step=".01" value="${audio.muted?0:audio.volume}"></div>
+        ${btn('saveone','add','В плейлист')+btn('show','list','Очередь')+btn('stop','close','Закрыть плеер')}
+      </div>
+    </div>`:''
   qs('.controls').innerHTML=e?mix+repeat+'<small>'+['Без повтора','Вся очередь','Один трек'][mode]+'</small>':''
   root.querySelectorAll('[data-c=shuffle]').forEach(x=>x.setAttribute('aria-pressed',String(mixed)))
   root.querySelectorAll('[data-c=repeat]').forEach(x=>{x.setAttribute('aria-pressed',String(!!mode));x.dataset.one=String(mode===2)})
@@ -1849,6 +1867,7 @@ export function mountMusic({filtered,catalog=filtered,lookup,closeCard,scores,lo
  window.addEventListener('popstate',restoreMusic)
  document.addEventListener('click',e=>{
   if(!e.isTrusted||panel.hidden||e.target.closest('.am-nav')||e.ctrlKey||e.metaKey)return
+  if(e.target.closest('#ab-rail [data-page]:not([data-page="music"])')){close(false);return}
   const tab=e.target.closest('.oc-tab-btn,.oc-topbar-brand,.oc-topbar-events')
   if(!tab)return
   if(tab.dataset.tab==='chart'&&bridge.snapshot().activeTab==='chart'){

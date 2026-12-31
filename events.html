@@ -28,6 +28,9 @@
   <link rel="preconnect" href="https://ordennom.ru" crossorigin>
   <script defer src="aboba-route.js?v=route7"></script>
   <script type="module" src="aboba-player.js?v=names9"></script>
+  <link rel="stylesheet" href="events-live.css?v=6a" />
+<link rel="stylesheet" href="live-shell.css?v=1">
+  <script defer src="live-shell.js?v=1"></script>
 </head>
 <body class="oc-site-background">
   <div class="oc-winter-decor" aria-hidden="true">
@@ -105,6 +108,9 @@
     <audio preload="none"></audio>
   </div>
   <div class="ev-root">
+    <section id="ev-directory" hidden aria-labelledby="ev-directory-title">
+      <h1 id="ev-directory-title">Ивенты</h1>
+    </section>
     <header class="ev-header">
       <div>
         <h1 class="ev-title"><img src="aboba-events-wordmark.png" width="304" height="32" alt="АБОБА EVENTS" /></h1>
@@ -119,7 +125,11 @@
       </div>
     </header>
 
-    <nav class="ev-mode-switch" aria-label="Раздел ивентов">
+    <div class="ev-picker">
+      <a href="events.html" class="ev-return">← Все ивенты</a>
+      <div class="ev-picker-menu">
+        <button type="button" class="ev-trigger" aria-expanded="false" aria-controls="ev-mode-menu"><span>Выбрать ивент</span></button>
+    <nav id="ev-mode-menu" class="ev-mode-switch" hidden aria-label="Раздел ивентов">
       <button class="ev-mode-tab active" type="button" data-mode="rating">Оценка опенингов года</button>
       <button class="ev-mode-tab" type="button" data-mode="endingrating">Оценка эндингов года</button>
       <button class="ev-mode-tab" type="button" data-mode="guess">Угадай опенинг</button>
@@ -131,6 +141,8 @@
       <button class="ev-mode-tab" type="button" data-mode="tournaments">Турниры</button>
     </nav>
 
+      </div>
+    </div>
     <nav class="ev-tabs" id="ev-stage-tabs">
       <button class="ev-tab active" data-stage="basket">Корзина</button>
       <button class="ev-tab" data-stage="first">Первый этап</button>
@@ -154,6 +166,7 @@
         <div class="ev-login-actions"><button class="ev-btn-main" id="ev-auth-save">Войти</button></div>
       </div>
       <div class="ev-error" id="ev-auth-error"></div>
+      <a href="events.html" class="ev-return">← Все ивенты</a>
     </div>
   </div>
 
@@ -173,6 +186,7 @@
     </div>
   </div>
 
+  <script src="events-live.js?v=6a"></script>
   <script src="navigation-real-links.js?v=20261225-tournaments"></script>
   <script src="events-storage-quota-guard.js?v=20260819-invite-quota1"></script>
   <script src="events-image-fallback.js?v=20260731-events-fallback1" defer></script>
@@ -183,12 +197,12 @@
   <script src="home-read.js?v=route7" defer></script>
   <script src="catalog-store.js?v=home1" defer></script>
   <script src="season-community.js?v=weekly-1" defer></script>
-  <script type="module" src="events-bootstrap.js?v=names9"></script>
+  <script type="module" src="events-bootstrap.js?v=6a"></script>
   <script type="module" src="events-user-lobbies.js?v=20261129-guest-games1"></script>
   <script type="module" src="events-admin-participants.js?v=ed-final1"></script>
   <script src="registered-users-only.js?v=20260730-natural-sort1" defer></script>
   <script src="event-date-filter-layout.js?v=20260724-date-row1" defer></script>
-  <script src="events-deep-links.js?v=20261225-route-ready" defer></script>
+  <script src="events-deep-links.js?v=6a" defer></script>
   <script src="events-title-words.js?v=20260724-title-words3" defer></script>
   <script type="module" src="season-entry-notice.js?v=20260929-season-entry2"></script>
 </body>

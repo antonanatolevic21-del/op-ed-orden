@@ -8457,7 +8457,10 @@
               <div class="ev-modal-title">${escapeHtml(opening.title)}</div>
               <div class="oc-meta">${escapeHtml([opening.performers?.join(', '), opening.studios?.join(', ')].filter(Boolean).join(' · ') || 'метаданные не заполнены')}</div>
             </div>
-            <button class="ev-close" id="ev-eval-close">Закрыть</button>
+            <div class="ev-eval-nav">
+              <button class="ev-btn-ghost" id="ev-eval-prev" ${evaluatorIndex <= 0 ? 'disabled' : ''}>← Назад</button>
+              <button class="ev-close" id="ev-eval-close">Закрыть</button>
+            </div>
           </div>
           ${imageBlock}
           ${altLinksBlock}
@@ -8474,10 +8477,10 @@
             <textarea id="ev-eval-comment" placeholder="Напиши хотя бы короткий комментарий…">${escapeHtml(comment)}</textarea>
           </label>
           <div class="ev-error" id="ev-eval-error"></div>
-          <div class="ev-modal-actions">
-            <button class="ev-btn-ghost" id="ev-eval-prev" ${evaluatorIndex <= 0 ? 'disabled' : ''}>← Назад</button>
-            <button class="ev-btn-secondary" id="ev-eval-save">Сохранить</button>
-            <button class="ev-btn-main" id="ev-eval-save-next">Сохранить и дальше →</button>
+          <div class="ev-modal-actions ev-vote-actions">
+            <button class="ev-btn-main" id="ev-eval-save">Сохранить оценку</button>
+            <button class="ev-btn-secondary" id="ev-eval-save-next">Сохранить и дальше</button>
+            <button class="ev-btn-ghost" id="ev-eval-skip">Дальше без оценки</button>
           </div>
         </div>
       `;
@@ -8488,15 +8491,21 @@
       const sync = (value) => {
         const next = Math.max(1, Math.min(10, Math.round(Number(value) || 1)));
         scoreRange.value = String(next);
+        scoreRange.style.setProperty('--pos', String((next - 1) / 9));
         scoreNum.value = String(next);
         scoreWord.textContent = `${next} · ${SCORE_WORDS[next] || ''}`;
       };
+      sync(scoreRange.value);
       scoreRange.addEventListener('input', () => sync(scoreRange.value));
       scoreNum.addEventListener('input', () => sync(scoreNum.value));
       $('#ev-eval-close').addEventListener('click', () => evaluatorEl.classList.add('hidden'));
       bindEvaluatorMediaAndAlt(opening, state);
       $('#ev-eval-prev').addEventListener('click', () => {
         if (evaluatorIndex > 0) { evaluatorIndex -= 1; renderEvaluator(state); }
+      });
+      $('#ev-eval-skip').addEventListener('click', () => {
+        if (evaluatorIndex + 1 >= evaluatorQueue.length) evaluatorEl.classList.add('hidden');
+        else { evaluatorIndex += 1; renderEvaluator(state); }
       });
       $('#ev-eval-save').addEventListener('click', () => saveEventRating(state, false));
       $('#ev-eval-save-next').addEventListener('click', () => saveEventRating(state, true));

@@ -1,0 +1,147 @@
+:root{--rail:176px;color-scheme:dark;scrollbar-color:#514561 #15121c}
+html.ab-small{--rail:60px}
+html body:has(#ab-rail){margin:0 0 0 var(--rail)!important;width:auto!important;min-width:0;background:#0e0b13!important}
+#ab-rail,#ab-toggle{position:fixed;left:0;top:0;z-index:130;color:#ece9f4;background:#15121b;font:600 14px system-ui;box-sizing:border-box}
+#ab-rail{width:var(--rail);bottom:0;padding:60px 9px 116px;overflow:auto;border-right:1px solid #342b40}
+#ab-rail a{color:inherit;text-decoration:none;display:flex;align-items:center;height:41px;padding:0 11px;gap:11px;margin:3px 0;border-radius:8px;white-space:nowrap}
+#ab-rail a:hover{background:#211c2c}
+#ab-rail a[aria-current]{background:#30263f;box-shadow:inset 3px 0 #c0a1ff}
+#ab-rail svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#ab-rail .ab-logo{position:absolute;top:6px;left:5px}
+#ab-rail img{width:101px}
+#ab-toggle{left:calc(var(--rail) - 46px);top:10px;width:34px;height:34px;font-size:21px;border:0;border-radius:7px;cursor:pointer;z-index:131}
+#ab-toggle:hover{background:#342b43}
+.ab-small #ab-rail :is(span,.ab-logo),.oc-winter-decor{display:none!important}
+#opedchart-root .oc-topbar>.oc-topbar-nav,#opedchart-root .oc-topbar-brand,#opedchart-root .oc-topbar-mobile{display:none!important}
+html body #opedchart-root{max-width:none!important;width:100%!important;padding:0 18px 90px!important;box-sizing:border-box}
+html body #opedchart-root .oc-topbar{position:relative!important;top:auto!important;width:100%!important;margin:0!important;padding:5px 0!important;min-height:50px!important;height:auto!important;display:flex!important;justify-content:flex-end!important;background:transparent!important;border:none!important}
+.oc-topbar:before{content:attr(data-section);margin-right:auto;font:700 23px system-ui;color:#f5f2fb}
+#oc-daily-bell:has(.oc-daily-bell-dot:not(.hidden)){box-shadow:0 0 0 2px #fd7daa!important;background:#482238!important}
+html body .oc-winter-player{left:6px!important;bottom:6px!important;zoom:.72;z-index:97}
+html.ab-small .oc-winter-player:not(:hover):not(:focus-within){max-width:65px;overflow:hidden}
+#opedchart-root :is(input,button,select,textarea,.oc-meta,.oc-name,.oc-song-small,.oc-filter-group-title){font-family:system-ui!important}
+input[type=number]{appearance:textfield;-moz-appearance:textfield}
+input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+#opedchart-root #oc-main-panel .oc-home-collections,.oc-home-collections-head,#opedchart-root .oc-home-collection-card>small,#opedchart-root .oc-home-collection-card small{display:none!important}
+#opedchart-root #oc-entity-panel .oc-home-collections{padding:0!important;margin:0 0 10px!important;border:none!important;background:none!important}
+#opedchart-root #oc-entity-panel .oc-home-collection-card{height:auto!important;min-height:46px!important;padding:9px!important;border:1px solid #463856!important;background:#1a1622!important;font-size:16px!important}
+#opedchart-root #oc-entity-panel .oc-home-collection-card.active{background:#332843!important;border-color:#bca2ed!important}
+#opedchart-root #oc-entity-panel .oc-home-collection-card strong{font-size:16px!important}
+#opedchart-root #oc-entity-panel .oc-home-collection-card:before,#opedchart-root #oc-entity-panel .oc-home-collection-card:after{display:none!important}
+#oc-guest-profile,.ab-ranking{display:flex;align-items:center;gap:12px;padding:12px;background:#1b1624;border-radius:10px;margin-bottom:12px}
+#oc-guest-profile[hidden],.ab-ranking[hidden]{display:none}
+#oc-profile-panel.guest-empty>:not(.oc-profile-hero,#oc-guest-profile){display:none!important}
+#opedchart-root #oc-main-panel .oc-catalog-layout{display:grid!important;grid-template-columns:212px minmax(0,1fr)!important;gap:14px!important}
+#opedchart-root #oc-catalog-filterbar{position:sticky!important;top:8px!important;max-height:calc(100dvh - 26px)!important;overflow:auto!important;padding:10px!important;align-self:start;background:#191520!important}
+#opedchart-root #oc-reset-filters{position:sticky;top:0;z-index:4;background:#2c243a!important;color:#dfcafa!important}
+#opedchart-root #oc-catalog-filterbar .oc-filter-group{padding:4px!important;border:none!important;background:none!important}
+#opedchart-root #oc-catalog-filterbar .oc-filter-group-title,#opedchart-root .oc-catalog-viewbar>span{display:none!important}
+#opedchart-root #oc-catalog-filterbar :is(select,input:not([type=checkbox])){min-width:0!important;padding:5px!important;font-size:12px!important}
+#opedchart-root #oc-list-container .oc-list{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,405px),1fr))!important;gap:10px!important}
+#opedchart-root #oc-list-container .oc-list-compact{grid-template-columns:repeat(auto-fill,minmax(min(100%,188px),1fr))!important}
+#opedchart-root .oc-unified-card{--track:#58e1dd;--tone:#17323a;position:relative!important;background:#1b1623!important;border:1px solid #40364d!important;border-left:3px solid var(--track)!important;border-radius:11px!important;box-shadow:none!important}
+#opedchart-root .oc-unified-card[data-kind=ED]{--track:#ff80ab;--tone:#381c30}
+#opedchart-root .oc-unified-card.rated{background:linear-gradient(145deg,#192638,var(--tone))!important;border-color:var(--track)!important}
+#opedchart-root #oc-list-container .oc-unified-card{display:grid!important;grid-template-columns:43% minmax(0,1fr)!important;grid-template-rows:1fr auto!important;grid-template-areas:'thumb info' 'actions actions'!important;gap:8px!important;padding:10px!important;margin:0!important;min-height:0!important;align-items:center!important}
+#opedchart-root #oc-list-container .oc-unified-card>.oc-rank{position:absolute!important;top:12px;left:12px;z-index:2;background:#110d18e6;color:white!important;border-radius:5px;padding:4px;font:700 12px system-ui!important;width:auto!important;height:auto!important;pointer-events:none}
+#opedchart-root #oc-list-container .oc-unified-card>.oc-season-thumb{grid-area:thumb!important;display:block;width:100%!important;max-width:none!important;height:auto!important;aspect-ratio:16/9!important;object-fit:cover!important;border-radius:7px!important}
+#opedchart-root #oc-list-container .oc-unified-card .oc-info{grid-area:info!important;min-width:0}
+#opedchart-root #oc-list-container .oc-unified-card .oc-name{font-size:15px!important;line-height:1.25!important;display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#opedchart-root #oc-list-container .oc-unified-card .oc-meta-line{display:block!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px!important;line-height:18px!important;margin:0!important}
+#opedchart-root #oc-list-container .oc-unified-card .oc-meta-line button{font-size:inherit!important}
+#opedchart-root #oc-list-container .oc-unified-card>.oc-season-score{grid-area:auto!important;justify-self:start;display:flex!important;font:700 13px system-ui!important;color:#ffcf70!important;gap:5px}
+#opedchart-root #oc-list-container .oc-unified-card>.oc-card-actions{grid-area:actions!important;display:flex!important;gap:6px!important;align-items:center!important;flex-wrap:wrap;padding:0!important;margin:0!important;border:none!important}
+#opedchart-root #oc-list-container .oc-card-actions .oc-rate-control{flex:1 1 98px!important;min-width:80px!important}
+#opedchart-root #oc-list-container .oc-card-actions button:not(.hidden){font-size:12px!important;color:var(--track)!important;padding:5px 9px!important;min-height:31px!important;background:#191520!important}
+#opedchart-root #oc-list-container .oc-card-actions .hidden{display:none!important}
+#opedchart-root #oc-list-container .oc-list-compact .oc-unified-card{grid-template-columns:1fr!important;grid-template-areas:'thumb' 'info' 'actions'!important;grid-template-rows:auto 1fr auto!important}
+#opedchart-root #oc-list-container .oc-list-compact .oc-info .oc-meta-line{display:none!important}
+#opedchart-root #oc-list-container .oc-list-compact .oc-rate-control{flex-basis:100%!important}
+#opedchart-root .oc-year-btn.active{background:#322746!important;color:#ceb1ff!important}
+#opedchart-root .oc-season-row:has(.done):not(:hover){opacity:.6}
+#opedchart-root .oc-season-buttons{animation:ab-expand .25s ease-out}
+@keyframes ab-expand{from{opacity:0;transform:translateY(-6px)}}
+#opedchart-root #oc-tier-list .oc-tier-row{border-bottom:2px solid #51445d!important}
+#opedchart-root .oc-tier-dropzone{min-height:82px;flex:1}
+#opedchart-root .oc-tier-card.dragging{opacity:.35!important}
+.oc-votes button[popovertarget]:focus:not(:focus-visible),.oc-vote-score-details{outline:none!important;border:none!important}
+@media(max-width:900px){
+  html:root,html.ab-small{--rail:0px}
+  #ab-rail{width:204px;box-shadow:0 0 0 100vmax #05040bb0}
+  .ab-small #ab-rail{display:none}
+  #ab-toggle{left:155px}
+  .ab-small #ab-toggle{left:8px}
+  html body #opedchart-root{padding:0 9px 80px!important}
+  .oc-topbar:before{margin-left:44px;font-size:17px}
+  #opedchart-root #oc-main-panel .oc-catalog-layout{display:block!important}
+  #opedchart-root #oc-catalog-filterbar{position:relative!important;max-height:none!important;top:0!important}
+  body:has(.ev-root){padding-top:48px!important}
+  #opedchart-root #oc-list-container .oc-list-compact{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+.oc-site-background :is(.oc-topbar,.oc-unified-card,.oc-discovery-card,.oc-profile-list>.oc-profile-item,.oc-profile-favorites,.ev-predict-card,.ev-bw-opening,.ev-header)::after{content:none!important}
+#opedchart-root #oc-main-panel .oc-catalog-toolbar{display:flex!important;align-items:center!important;flex-wrap:wrap;gap:8px;margin:6px 0 12px!important}
+#opedchart-root .oc-catalog-toolbar .oc-search-field{flex:1 1 240px;min-width:0;margin:0!important}
+#opedchart-root .oc-catalog-toolbar .oc-search-field label{display:none!important}
+#opedchart-root #oc-f-search{width:100%;height:38px;border:1px solid #40364d;border-radius:8px;color:white;background:#1a1622;padding:0 12px}
+#opedchart-root #oc-list-container .oc-unified-card>.oc-season-score{grid-area:thumb!important;align-self:end!important;justify-self:end!important;background:#100d18e8;border-radius:5px;padding:3px 6px!important;margin:4px!important;z-index:2;pointer-events:none;font-size:12px!important}
+#opedchart-root #oc-list-container .oc-unified-card .oc-rate-row{display:flex!important;max-width:none!important;width:100%!important;gap:6px!important}
+#opedchart-root #oc-list-container .oc-rate-control,#opedchart-root #oc-list-container .oc-card-actions .oc-slider{max-width:none!important;width:100%!important;min-width:0!important;accent-color:var(--track)}
+#opedchart-root #oc-list-container .oc-card-actions .oc-slider{flex:1 1 auto!important}
+#opedchart-root #oc-list-container .oc-card-actions .oc-rate-btn{border-color:var(--track)!important}
+#opedchart-root #oc-list-container .oc-card-actions .oc-rate-val{color:var(--track)!important}
+#opedchart-root .oc-unified-card .oc-meta-line,#opedchart-root .oc-unified-card .oc-meta-line button{color:#c6bdd2!important}
+#opedchart-root .oc-catalog-toolbar #oc-catalog-page-top{margin:0!important}
+#opedchart-root #oc-main-panel .oc-catalog-viewbar{margin-left:auto}
+.ab-ranking .active{background:#463953!important}
+.am-active .ab-ranking{display:none!important}
+@media(min-width:1050px){
+  #opedchart-root #ab-music-entry{position:absolute;top:3px;left:calc(var(--rail) + 188px);z-index:85}
+  #opedchart-root:has(#oc-main-panel:not(.hidden)) .oc-topbar{pointer-events:none}
+  #opedchart-root .oc-topbar-right{pointer-events:auto}
+}
+@media(max-width:600px){
+  #opedchart-root #oc-list-container .oc-list-compact .oc-card-actions button:not(.hidden){font-size:11px!important;padding:4px 5px!important}
+  #opedchart-root #oc-list-container .oc-list-compact .oc-unified-card{padding:7px!important}
+  #opedchart-root #oc-list-container .oc-list-compact .oc-name{font-size:13px!important}
+}
+html body #opedchart-root .oc-topbar{z-index:75!important}
+#opedchart-root :is(.oc-modal,.oc-evaluator,.oc-auth-modal){z-index:500!important}
+#opedchart-root .oc-auth-modal{z-index:520!important}
+#opedchart-root #oc-main-panel #oc-list-container .oc-unified-card>.oc-image-link,
+#opedchart-root #oc-main-panel #oc-list-container .oc-unified-card .oc-season-thumb{grid-area:thumb!important;align-self:center!important;display:grid!important;place-items:center;min-width:0!important;min-height:0!important;width:100%!important;height:auto!important;max-width:none!important;aspect-ratio:16/9!important;overflow:hidden;border-radius:7px}
+#opedchart-root #oc-main-panel #oc-list-container .oc-unified-card .oc-season-thumb img{width:100%!important;height:100%!important;object-fit:cover!important;position:absolute;inset:0}
+#opedchart-root #oc-main-panel #oc-list-container .oc-unified-card .oc-season-thumb{position:relative}
+#opedchart-root #oc-list-container .oc-unified-card>.oc-season-score{align-self:start!important}
+#opedchart-root #oc-list-container .oc-list-compact .oc-info{align-self:start!important}
+#opedchart-root #oc-list-container .oc-list-compact :is(.oc-notes,.oc-song-small,.oc-votes){display:none!important}
+#opedchart-root .oc-auth-modal .oc-edit-cancel{background:#282232;border:1px solid #463c55;color:#d6c6ef;padding:8px;border-radius:8px;cursor:pointer}
+#opedchart-root #oc-opening-modal .oc-vote-score-details{border:0!important;outline:0!important}
+#opedchart-root #oc-opening-modal button[popovertarget]:focus:not(:focus-visible){outline:none!important;box-shadow:none!important}
+#opedchart-root #oc-main-panel #oc-list-container .oc-unified-card>.oc-image-link{display:block!important;position:relative!important}
+#opedchart-root #oc-main-panel #oc-list-container .oc-unified-card>.oc-image-link>.oc-season-thumb{position:absolute!important;inset:0!important;margin:0!important;height:100%!important}
+#opedchart-root #oc-entity-panel #oc-entity-back.hidden{display:none!important}
+#opedchart-root #oc-entity-panel .oc-home-collection-card{border-radius:8px!important;display:flex!important;align-items:center!important;justify-content:center!important}
+#opedchart-root #oc-entity-panel .ar-year-switch input[type=checkbox]{border-radius:100px!important}
+#opedchart-root #oc-season-years .oc-season-select{display:grid!important;grid-template-columns:1fr!important;gap:3px;padding:7px!important}
+#opedchart-root #oc-season-years .oc-season-label{font-size:14px;font-weight:650;color:#ede9f4;line-height:1.2}
+#opedchart-root #oc-season-years .oc-season-right{font-size:11px;white-space:normal}
+#opedchart-root #oc-season-years .oc-season-rate-mini{max-width:95px;white-space:normal}
+#opedchart-root #oc-season-years .oc-season-select.active{background:#193238!important}
+#opedchart-root #oc-season-years .oc-year-btn.active{border-color:#a58fd5!important}
+#opedchart-root #oc-opening-modal .oc-opening-sidebar .oc-eval-close{background:transparent!important;border:none!important;box-shadow:none!important}
+#opedchart-root #oc-opening-modal .oc-opening-sidebar .oc-eval-close:hover{background:#352945!important}
+@media(min-width:801px){
+  #oc-opening-modal .oc-opening-sidebar{position:relative;align-content:start}
+  #oc-opening-modal .oc-opening-sidebar .oc-eval-close{position:absolute;top:11px;right:9px;z-index:2}
+  #oc-opening-modal .oc-opening-rate-heading{padding-right:36px}
+}
+#ab-rail a[data-pending]{position:relative;background:#402239;color:#ffe0eb}
+#ab-rail a[data-pending]::after{content:attr(data-pending);position:absolute;right:6px;top:5px;border-radius:20px;min-width:18px;text-align:center;background:#ff74a1;color:#250a16;font:bold 12px/18px system-ui}
+.ab-small #ab-rail a[data-pending]::after{top:0;right:0}
+@media(max-width:900px){html.ab-small:has(#ab-rail a[data-pending]) #ab-toggle:after{content:'';position:absolute;right:1px;top:0;background:#ff74a1;width:9px;height:9px;border-radius:50%}}
+@media(prefers-reduced-motion:reduce){#opedchart-root .oc-season-buttons{animation:none}}
+#opedchart-root #oc-list-container .oc-rate-control.is-empty .oc-slider{opacity:.76!important}
+#opedchart-root #oc-list-container .oc-rate-control.is-saved .oc-slider{opacity:1!important}
+#opedchart-root #oc-list-container .oc-unified-card.rated{background:linear-gradient(130deg,#162838 0%,var(--tone) 84%)!important}
+#opedchart-root #oc-list-container .oc-unified-card.rated .oc-rank{color:var(--track)!important}
+@media(max-width:900px){#opedchart-root #oc-catalog-filterbar{overflow:visible!important}}

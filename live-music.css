@@ -1,0 +1,56 @@
+/* Theme variables are inherited by the music shadow root. */
+#ab-music{--am-bg:#14101c;--am-border:#40334e;--am-accent:#6de4d1;--am-muted:#b8aec7}
+:host(#ab-music){--green:var(--am-accent,#6de4d1);--muted:var(--am-muted,#b8aec7);color:#faf7ff}
+:host .studio{background:#0d0a12;gap:8px;padding:6px;border-radius:14px}
+:host .studio :is(main,aside){background:var(--am-bg,#14101c);border:1px solid var(--am-border,#40334e)}
+:host .studio .hero{background:linear-gradient(120deg,#30223f,#1c1d32);padding:16px}
+:host .studio .row{padding-block:5px}
+:host .studio :is(.row.active,button[aria-pressed=true]){background:#2c2340}
+:host .studio .tag{background:#302743;color:#e5d7f6}
+:host .dock{
+  left:var(--rail,0px);right:auto;width:calc(100% - var(--rail,0px));
+  display:block;margin:0;padding:10px 12px max(10px,env(safe-area-inset-bottom));
+  border-color:var(--am-border,#40334e);background:var(--am-bg,#14101c);container-type:inline-size
+}
+:host .am-panel{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;max-width:1700px;margin:auto}
+:host :is(.am-summary,.am-center,.am-tools){display:flex;align-items:center;gap:5px;min-width:0}
+:host .am-summary{grid-column:1;grid-row:1}
+:host .am-center{grid-column:2;grid-row:1;justify-self:center}
+:host .am-position{grid-column:3;grid-row:1;min-width:0;margin-right:225px}
+:host .am-tools{grid-column:3;grid-row:1;justify-self:end}
+:host .dock .song-line{max-width:none;min-width:0}
+:host .dock .copy{max-width:none}
+:host .dock .seek{min-width:0;gap:5px}
+:host .dock .am-anime{font-size:12px;text-align:center;margin-bottom:3px}
+:host .dock .cover{width:72px;height:auto;aspect-ratio:16/9}
+:host .dock :is([data-c=repeat],[data-c=shuffle],[data-c=saveone],.volume){display:inline-flex}
+:host .dock .volume{width:92px;gap:0}
+:host .dock .volume input{max-width:56px}
+:host .dock .transport{gap:4px}
+:host .dock .transport [data-c=toggle]{width:40px;height:40px}
+:host .dock input[type=range]{appearance:none;height:20px;min-width:0;background:transparent}
+:host .dock input[type=range]::-webkit-slider-runnable-track{height:4px;background:#614e72;border-radius:4px}
+:host .dock input[type=range]::-webkit-slider-thumb{appearance:none;width:12px;height:12px;border-radius:50%;margin-top:-4px;background:var(--green)}
+:host .dock input[type=range]::-moz-range-track{height:4px;background:#614e72;border-radius:4px}
+:host .dock input[type=range]::-moz-range-thumb{background:var(--green);border:0}
+@container(max-width:980px){
+  :host .am-panel{gap:5px}
+  :host .am-position{grid-column:1/-1;grid-row:2;margin:0;display:grid;align-items:center;gap:8px;grid-template-columns:minmax(0,1fr) 2fr}
+  :host .dock .am-anime{text-align:left;margin:0}
+  :host .dock .cover{width:54px}
+}
+@container(max-width:680px){
+  :host .am-panel{grid-template-columns:minmax(0,1fr) auto;gap:3px}
+  :host .am-tools{grid-column:2;gap:1px}
+  :host .am-center{grid-column:1/-1;grid-row:2;gap:10px}
+  :host .am-position{grid-row:3;display:block}
+  :host .dock .am-anime{text-align:center;font-size:11px}
+  :host .dock .volume{width:30px}
+  :host .dock .volume input{display:none}
+  :host .dock button{min-width:28px;padding:4px}
+  :host .dock .transport [data-c=toggle]{width:34px;height:34px}
+  :host .dock .cover{width:44px}
+  :host .dock .song-line{gap:0}
+}
+@container(max-width:380px){:host .dock .cover{display:none}}
+@media(max-width:850px){:host .space{height:165px!important}}

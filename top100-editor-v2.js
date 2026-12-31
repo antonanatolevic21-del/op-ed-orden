@@ -149,15 +149,18 @@
     try {
       const row = JSON.parse(localStorage.getItem(draftKey(key)) || 'null');
       if (!row || row.version !== VERSION || !row.draft) return null;
-      return cloneOrder(row.draft);
+      return copyDraft(row.draft);
     } catch (_) { return null; }
   }
 
   function persistDraft() {
     if (!state.key) return;
     try {
-      if (dirty()) localStorage.setItem(draftKey(state.key), JSON.stringify({ version: VERSION, draft: cloneOrder(state.draft), savedAt: Date.now() }));
-      else localStorage.removeItem(draftKey(state.key));
+      if (dirty()) localStorage.setItem(draftKey(state.key), JSON.stringify({ version: VERSION, draft: copyDraft(state.draft), savedAt: Date.now() }));
+      else {
+        state.baseline=copyDraft(state.draft);rememberLayout();
+        localStorage.removeItem(draftKey(state.key));
+      }
     } catch (_) {}
   }
 
@@ -277,12 +280,176 @@
     };
   }
 
+  // Vacant positions belong to this browser. Published ranks remain compact OP/ED arrays.
+  const readSetting = (key, fallback) => {
+    try { return JSON.parse(localStorage.getItem('oc-ranks:' + key)) ?? fallback; } catch { return fallback; }
+  };
+  const writeSetting = (key, value) => {
+    try { localStorage.setItem('oc-ranks:' + key, JSON.stringify(value)); } catch {}
+  };
+  const modes = { list:'Список', grid:'Сетка', baskets:'Корзины' };
+  let mode = readSetting('mode','list');
+  if (!Object.hasOwn(modes, mode)) mode = 'list';
+  let count = Math.max(1, Math.min(100, parseInt(readSetting('count',4),10) || 4));
+  let collapsed = false;
+  const grouped = () => state.editing && mode === 'baskets';
+  const ranges = () => Array.from({length:count}, (_,i) => {
+    const start = i * Math.floor(100/count) + Math.min(i,100%count);
+    return {start, end:start + Math.floor(100/count) + Number(i < 100%count)};
+  });
+  function positions(order,type) {
+    const p = order.places?.[type];
+    return Array.isArray(p) && p.length === order[type].length && p.every((v,i)=>Number.isInteger(v) && v>=0 && v<100 && (!i||v>p[i-1]))
+      ? p.slice() : order[type].map((_,i)=>i);
+  }
+  function copyDraft(order, expanded=false) {
+    const data = cloneOrder(order);
+    data.places = Object.fromEntries(['OP','ED'].map(type=>[type,positions({...data,places:order?.places},type)]));
+    // Keep dense drafts and restored backups compatible with existing clients.
+    if(!expanded && Object.values(data.places).every(list=>list.every((v,i)=>v===i)))delete data.places;
+    return data;
+  }
+  function rememberLayout() {
+    writeSetting('layout:'+state.key,copyDraft(state.baseline));
+  }
+  function board(type) {
+    const slots = Array(100).fill(null);
+    positions(state.draft,type).forEach((p,i)=>{slots[p]=state.draft[type][i];});
+    return slots;
+  }
+  function saveBoard(type,slots) {
+    const next = copyDraft(state.draft,true);
+    next[type] = slots.filter(Boolean);
+    next.places[type] = slots.flatMap((id,i)=>id?[i]:[]);
+    setDraft(next);
+  }
+  function renderGroups(type,fragment) {
+    const slots = board(type);
+    ranges().forEach(({start,end},index)=>{
+      const items = slots.slice(start,end).filter(Boolean);
+      const header = document.createElement('header');
+      header.className = 'oc-bucket';
+      header.dataset.start = start;
+      header.innerHTML = `<strong>Корзина ${index+1}</strong><span>№ ${start+1}–${end}</span><small>${items.length} / ${end-start}</small><button type="button" ${items.length<2?'disabled':''}>Дуэль</button>`;
+      header.querySelector('button').onclick=()=>bucketDuel(type,start,end,index);
+      fragment.append(header);
+      for(let pos=start;pos<end;pos++){
+        if(slots[pos]) fragment.append(makeCard(type,slots[pos],pos,true));
+        else {
+          const vacancy=makeDropGap(type,pos);
+          vacancy.className='oc-bucket-free';
+          vacancy.textContent='+ '+(pos+1);
+          vacancy.setAttribute('aria-label','Поставить на место '+(pos+1));
+          fragment.append(vacancy);
+        }
+      }
+    });
+  }
+  function modeControls(workspace) {
+    let bar = workspace.parentElement.querySelector(':scope > .oc-editor-modes');
+    if (!bar) {
+      bar = document.createElement('div'); bar.className='oc-editor-modes';
+      (workspace.parentElement.querySelector(':scope > #oc-profile-top-duel') || workspace).before(bar);
+      bar.innerHTML = Object.entries(modes).map(([m,title])=>`<button type="button" data-rank-mode="${m}">${title}</button>`).join('') +
+        '<label>Групп <input type="number" min="1" max="100" step="1" value="'+count+'"></label><output></output><button type="button" data-toggle-pool></button>';
+      bar.onclick=e=>{
+        const m=e.target.dataset.rankMode;
+        if(m){ mode=m;writeSetting('mode',m);renderAll(); }
+        if(e.target.hasAttribute('data-toggle-pool')){ collapsed=!collapsed;syncWorkspace(); }
+      };
+      bar.querySelector('input').onchange=e=>{
+        if(e.target.checkValidity() && e.target.value){count=e.target.valueAsNumber;writeSetting('count',count);renderAll();}
+        e.target.value=count;
+      };
+    }
+    const type=activeType();
+    bar.querySelectorAll('[data-rank-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.rankMode===mode)));
+    bar.querySelector('label').hidden=!grouped();
+    bar.querySelector('output').textContent=type+' · '+state.draft[type].length+' / 100';
+    bar.querySelector('[data-toggle-pool]').textContent=collapsed?'Показать кандидатов':'Скрыть кандидатов';
+    bar.querySelector('[data-toggle-pool]').setAttribute('aria-expanded',String(!collapsed));
+    workspace.classList.toggle('oc-pool-closed',collapsed);
+  }
+  function rankDialog(title) {
+    const dialog=document.createElement('dialog');
+    dialog.className='oc-rank-dialog';
+    dialog.innerHTML='<header><strong>'+esc(title)+'</strong><button type="button" aria-label="Закрыть">×</button></header><section></section>';
+    dialog.querySelector('button').onclick=()=>dialog.close();
+    dialog.onclose=()=>dialog.remove();
+    document.body.append(dialog);dialog.showModal();
+    return dialog;
+  }
+  function rankPreview(type,id){
+    const meta=metaFor(type,id);
+    return `${meta.image?'<img src="'+esc(meta.image)+'" alt="">':''}<strong>${esc(meta.title)}</strong><small>${esc(meta.meta)}</small>`;
+  }
+  function canApply(snapshot,key){
+    if(isOwnProfile() && state.editing && isTopView() && normalize(viewedUser())===key && state.key===key && !state.saving && JSON.stringify(copyDraft(state.draft))===snapshot)return true;
+    toast('Топ изменился. Открой действие заново.','error');return false;
+  }
+  function confirmReplacement(type,id,rank) {
+    const key=state.key,snapshot=JSON.stringify(copyDraft(state.draft)),out=state.draft[type][99];
+    const accept=()=>{
+      if(!canApply(snapshot,key))return;
+      writeSetting('returned:'+key+':'+type,uniqueIds([out,...returned(type)]));
+      place(type,id,rank,true);
+    };
+    if(typeof window.HTMLDialogElement?.prototype?.showModal!=='function'){
+      if(window.confirm?.('Добавить '+type+' «'+metaFor(type,id).title+'» на место № '+rank+'? Из топа вылетит № 100 «'+metaFor(type,out).title+'».'))accept();
+      return;
+    }
+    const dialog=rankDialog('Топ '+type+' заполнен');
+    dialog.querySelector('section').innerHTML=`<p>№ ${rank} · ${esc(metaFor(type,id).title)}</p><p>Из топа вылетит № 100. Оценка сохранится.</p><div class="oc-rank-out">${rankPreview(type,out)}</div><footer><button type="button">Отмена</button><button type="button" class="oc-rank-yes">Добавить ${type}</button></footer>`;
+    dialog.querySelector('footer button').onclick=()=>dialog.close();
+    dialog.querySelector('.oc-rank-yes').onclick=()=>{
+      dialog.close();accept();
+    };
+  }
+  function returned(type){
+    return uniqueIds(readSetting('returned:'+state.key+':'+type,[]));
+  }
+  // Binary insertion compares only tracks in the selected range. Commit once, via normal undo.
+  function bucketDuel(type,start,end,index){
+    const key=state.key,snapshot=JSON.stringify(copyDraft(state.draft)),slots=board(type);
+    const ids=slots.slice(start,end).filter(Boolean);
+    if(ids.length<2)return;
+    const dialog=rankDialog('Дуэль · '+type+' · корзина '+(index+1));
+    const body=dialog.querySelector('section');
+    const history=[];
+    let sorted=[ids[0]],lo=0,hi=1;
+    function drawPair(){
+      const mid=Math.floor((lo+hi)/2),done=sorted.length===ids.length;
+      body.innerHTML=(done?
+        '<p>Новый порядок в корзине</p><ol>'+sorted.map(id=>'<li>'+esc(metaFor(type,id).title)+'</li>').join('')+'</ol>':
+        `<p>Что поставить выше? Расставлено ${sorted.length} из ${ids.length}</p><div class="oc-rank-pair">${[sorted[mid],ids[sorted.length]].map(id=>'<button type="button">'+rankPreview(type,id)+'</button>').join('')}</div>`)+
+        '<footer><button type="button" '+(!history.length?'disabled':'')+'>Назад</button><button type="button" class="oc-rank-yes">'+(done?'В черновик':'Оставить как есть')+'</button></footer>';
+      const choose=right=>{
+        history.push({sorted:sorted.slice(),lo,hi});
+        if(right)hi=mid;else lo=mid+1;
+        if(lo===hi){ sorted.splice(lo,0,ids[sorted.length]);lo=0;hi=sorted.length; }
+        drawPair();
+      };
+      body.querySelectorAll('.oc-rank-pair button').forEach((node,i)=>node.onclick=()=>choose(i));
+      body.querySelector('footer button').onclick=()=>{({sorted,lo,hi}=history.pop());drawPair();};
+      body.querySelector('.oc-rank-yes').onclick=()=>{
+        if(!done)return choose(false);
+        dialog.close();if(!canApply(snapshot,key))return;
+        let i=0;
+        for(let p=start;p<end;p++)if(slots[p])slots[p]=sorted[i++];
+        saveBoard(type,slots);
+      };
+    }
+    drawPair();
+  }
+
   function makeCard(type, id, index, editable) {
     const meta = metaFor(type, id);
     const card = document.createElement('div');
     card.className = `oc-profile-item${editable ? ' manual oc-top100-editor-card' : ' oc-top100-editor-view-card'}`;
     card.dataset.top100Id = String(id);
     card.dataset.type = type;
+    card.dataset.place = index;
+    card.title = meta.title;
     if (editable) { card.tabIndex = 0; card.classList.toggle('oc-workspace-selected', state.selected?.id === String(id) && state.selected?.type === type); }
     const rankClass = index === 0 ? 'gold' : index === 1 ? 'silver' : index === 2 ? 'bronze' : '';
     const rank = editable
@@ -305,11 +472,16 @@
     const order = state.editing ? state.draft[type] : state.baseline[type];
     const visible = order;
     const fragment = document.createDocumentFragment();
+    container.dataset.editorLayout = state.editing ? mode : 'view';
+    if(grouped()){
+      renderGroups(type,fragment);
+      container.replaceChildren(fragment);return;
+    }
     visible.forEach((id, index) => {
-      if (state.editing) fragment.append(makeDropGap(type, index));
+      if (state.editing && mode==="list") fragment.append(makeDropGap(type, index));
       fragment.append(makeCard(type, id, index, state.editing));
     });
-    if (state.editing) fragment.append(makeDropGap(type, visible.length));
+    if (state.editing && mode==="list") fragment.append(makeDropGap(type, visible.length));
     if (!visible.length) {
       const empty = document.createElement('div');
       empty.className = 'oc-empty';
@@ -336,56 +508,85 @@
   }
 
   function pushUndo() {
-    state.undo.push(cloneOrder(state.draft));
+    state.undo.push(copyDraft(state.draft));
     if (state.undo.length > 40) state.undo.shift();
     state.redo = [];
   }
 
   function setDraft(next, record = true) {
     if (record) pushUndo();
-    state.draft = cloneOrder(next);
+    state.draft = copyDraft(next);
     persistDraft(); renderAll();
   }
 
-  function place(type, id, target) {
-    const next = cloneOrder(state.draft);
-    const order = next[type].filter(value => value !== String(id));
-    const index = Math.max(0, Math.min(order.length, Math.round(Number(target) || 1) - 1));
-    order.splice(index, 0, String(id));
-    next[type] = uniqueIds(order);
-    setDraft(next);
+  function place(type, id, target, confirmed=false) {
+    id=String(id);
+    const next = copyDraft(state.draft,true), order=next[type], from=order.indexOf(id);
+    if(state.key!==normalize(viewedUser()))return false;
+    if(!id || !Number.isInteger(Number(target)) || Number(target)<1 || !state.editing || !isOwnProfile())return false;
+    const pos=Math.min(100,Number(target))-1;
+    if(from<0 && order.length>=100 && !confirmed){
+      confirmReplacement(type,id,pos+1);return false;
+    }
+    if(grouped()){
+      const slots=board(type);
+      if(from>=0)slots[slots.indexOf(id)]=null;
+      if(slots[pos]){
+        const group=ranges().find(r=>pos>=r.start && pos<r.end);
+        let gap=slots.indexOf(null,pos);
+        const earlier=slots.lastIndexOf(null,pos);
+        if((gap<0||gap>=group.end)&&earlier>=group.start)gap=earlier;
+        if(gap<0&&earlier>=0)gap=earlier;
+        if(gap<0)slots.pop();else slots.splice(gap,1);
+        slots.splice(pos,0,id);
+      }else slots[pos]=id;
+      saveBoard(type,slots);
+    }else{
+      if(from>=0)order.splice(from,1);
+      order.splice(pos,0,id);
+      if(order.length>100)order.pop();
+      if(from<0){
+        const vacancies=Array.from({length:100},(_,i)=>i).filter(i=>!next.places[type].includes(i));
+        const free=vacancies.find(i=>i>=pos)??vacancies.at(-1);
+        if(free!==undefined)next.places[type].push(free);
+        next.places[type].sort((a,b)=>a-b);
+      }
+      setDraft(next);
+    }
+    return true;
   }
 
   function move(type, id, offset) {
-    const next = cloneOrder(state.draft), order = next[type].slice();
+    const next = copyDraft(state.draft), order = next[type].slice();
     const from = order.indexOf(String(id)), to = from + offset;
     if (from < 0 || to < 0 || to >= order.length) return;
     const [item] = order.splice(from, 1); order.splice(to, 0, item); next[type] = order; setDraft(next);
   }
 
   function remove(type, id) {
-    const next = cloneOrder(state.draft); next[type] = next[type].filter(value => value !== String(id)); setDraft(next);
+    const slots=board(type),index=slots.indexOf(String(id));
+    if(index>=0){slots[index]=null;saveBoard(type,slots);}
   }
 
   function undo() {
     if (!state.editing || !state.undo.length) return;
-    state.redo.push(cloneOrder(state.draft)); state.draft = state.undo.pop(); persistDraft(); renderAll();
+    state.redo.push(copyDraft(state.draft)); state.draft = state.undo.pop(); persistDraft(); renderAll();
   }
   function redo() {
     if (!state.editing || !state.redo.length) return;
-    state.undo.push(cloneOrder(state.draft)); state.draft = state.redo.pop(); persistDraft(); renderAll();
+    state.undo.push(copyDraft(state.draft)); state.draft = state.redo.pop(); persistDraft(); renderAll();
   }
   function resetDraft() {
     if (!state.editing || !dirty() || !window.confirm('Отменить все несохранённые изменения?')) return;
-    state.undo.push(cloneOrder(state.draft)); state.redo = []; state.draft = cloneOrder(state.baseline); clearLocalDraft(); renderAll();
+    state.undo.push(copyDraft(state.draft)); state.redo = []; state.draft = copyDraft(state.baseline); clearLocalDraft(); renderAll();
   }
 
   async function clearTop(button) {
     if (!state.loaded || !state.editing || !isOwnProfile() || state.saving) return;
     const type = activeType();
     if (!window.confirm(`Обнулить весь топ ${type}? Порядок и закрепления будут удалены сразу. Пометки кандидатов и оценки сохранятся; другой топ останется на месте.`)) return;
-    const previous = cloneOrder(state.draft);
-    const next = cloneOrder(previous); next[type] = [];
+    const previous = copyDraft(state.draft);
+    const next = copyDraft(previous); next[type] = [];
     setDraft(next); state.selected = null;
     const saved = await saveCurrent(button, { clearType: type });
     if (!saved) { state.draft = previous; persistDraft(); renderAll(); }
@@ -408,13 +609,14 @@
       const saved = isVisibleManualTop(row)
         ? { OP: uniqueIds(row.OP || row.manualOP), ED: uniqueIds(row.ED || row.manualED) }
         : { OP: [], ED: [] };
-      state.user = user; state.key = key; state.baseline = cloneOrder(saved);
+      state.user = user; state.key = key; const layout=readSetting('layout:'+key,null);
+      state.baseline = layout && fingerprint(layout)===fingerprint(saved) ? copyDraft(layout) : copyDraft(saved);
       let local = isOwnProfile() ? readLocalDraft(key) : null;
       if (local && fingerprint(local) === fingerprint(saved)) {
         clearLocalDraft();
         local = null;
       }
-      state.draft = local || cloneOrder(saved); state.undo = []; state.redo = []; state.loaded = true;
+      state.draft = local || copyDraft(state.baseline); state.undo = []; state.redo = []; state.loaded = true;
       await loadCatalog([...state.baseline.OP, ...state.baseline.ED, ...state.draft.OP, ...state.draft.ED]);
       state.editing = isEditing() && isOwnProfile(); renderAll();
       if (local && dirty() && state.editing) toast('Несохранённый черновик топа восстановлен.', 'success');
@@ -434,7 +636,8 @@
     try {
       const db = window.OPED_DB;
       if (!db?.saveManualRanks) throw new Error('Firebase ещё не готов.');
-      const payload = cloneOrder(state.draft);
+      const initial = copyDraft(state.draft);
+      const payload = cloneOrder(initial);
       if (options.clearType) {
         payload.manualCreated = Boolean(payload.OP.length || payload.ED.length);
         payload[`pins${options.clearType}`] = [];
@@ -446,7 +649,9 @@
         return true;
       }
       const verified = cloneOrder(payload);
-      state.baseline = cloneOrder(verified); state.draft = cloneOrder(verified); state.undo = []; state.redo = []; clearLocalDraft(); renderAll();
+      state.baseline = initial; rememberLayout();
+      if(fingerprint(initial)===fingerprint(state.draft)){state.undo=[];state.redo=[];}
+      persistDraft();renderAll();
       document.dispatchEvent(new CustomEvent('oc:top100-saved', { detail: { user: state.user, OP: verified.OP.slice(), ED: verified.ED.slice(), editorV2: true } }));
       toast(options.clearType ? 'Топ обнулён. Помеченные кандидаты остались в корзинах.' : 'Топ-100 сохранён и сразу применён ✓', 'success');
       return true;
@@ -473,18 +678,18 @@
     if (entry && entry.type !== type) return;
     const order = state.draft[type];
     const from = order.indexOf(String(id));
-    if (from < 0 && order.length >= 100) { toast('В топе уже 100 песен. Удали одну, чтобы добавить новую.', 'error'); return; }
+    if(grouped())return place(type,id,gap+1);
     const cleanGap = Math.max(0, Math.min(order.length, Math.round(Number(gap) || 0)));
     const target = cleanGap - (from >= 0 && from < cleanGap ? 1 : 0);
     if (from === target) return;
-    place(type, id, target + 1);
-    return true;
+    return place(type, id, target + 1);
   }
 
   function insertWorkspaceAtPlace(type, id, rank) {
     const order = state.draft[type];
     if (!order || !Number.isInteger(rank)) return false;
     const from = order.indexOf(String(id));
+    if(grouped())return place(type,id,rank);
     const max = Math.min(100, order.length + Number(from < 0));
     if (rank < 1 || rank > max) return false;
     return insertDraftGap(type, id, rank - 1 + Number(from >= 0 && from < rank - 1));
@@ -497,7 +702,7 @@
     const picked = state.selected?.type === type ? state.selected.id : '';
     const order = state.draft[type];
     const input = form.elements.namedItem('rank');
-    const maximum = Math.min(100, order.length + Number(!picked || !order.includes(picked)));
+    const maximum = grouped()?100:Math.min(100, order.length + Number(!picked || !order.includes(picked)));
     input.max = Math.max(1, maximum);
     if (!input.value || Number(input.value) > maximum) input.value = input.max;
     input.disabled = !picked;
@@ -564,11 +769,11 @@
       const card = event.target.closest('[data-workspace-candidate]');
       if (!card || !state.editing) return;
       selectWorkspaceSong(activeType(), card.dataset.workspaceCandidate);
-      if (event.target.closest('[data-workspace-add]')) insertDraftGap(activeType(), card.dataset.workspaceCandidate, state.draft[activeType()].length);
+      if (event.target.closest('[data-workspace-add]')) insertDraftGap(activeType(), card.dataset.workspaceCandidate, grouped()?(board(activeType()).includes(null)?board(activeType()).indexOf(null):99):state.draft[activeType()].length);
     });
     panel.addEventListener('dblclick', event => {
       const card = event.target.closest('[data-workspace-candidate]');
-      if (card && !event.target.closest('button')) insertDraftGap(activeType(), card.dataset.workspaceCandidate, state.draft[activeType()].length);
+      if (card && !event.target.closest('button')) insertDraftGap(activeType(), card.dataset.workspaceCandidate, grouped()?(board(activeType()).includes(null)?board(activeType()).indexOf(null):99):state.draft[activeType()].length);
     });
     return workspace;
   }
@@ -589,6 +794,7 @@
 
   function candidateRows(type) {
     const prioritized = new Set((window.OC_APP_BRIDGE?.top100Meta?.(type)?.candidates || []).map(String));
+    returned(type).forEach(id=>prioritized.add(id));
     const added = new Set(state.draft[type]);
     const q = clean(state.candidateQuery).toLocaleLowerCase('ru').replace(/ё/g,'е');
     if (state.candidateFilter === 'all' && !q) return [];
@@ -633,7 +839,7 @@
         }
       } else {
         const ids = window.OC_APP_BRIDGE?.top100Meta?.(type)?.candidates || [];
-        await loadCatalog(ids);
+        await loadCatalog([...ids,...returned(type)]);
       }
       if (request !== state.candidateRequest || key !== state.key || !state.editing) return;
       state.candidateLoadedKey = `${key}|${type}`;
@@ -649,6 +855,7 @@
     const workspace = ensureWorkspace(); if (!workspace) return;
     const enabled = state.editing && state.loaded && isOwnProfile() && isTopView();
     workspace.classList.toggle('editing', enabled);
+    if(enabled)modeControls(workspace);
     profilePanel()?.classList.toggle('oc-top100-workspace-editing', enabled);
     if (!enabled) { state.candidateRequest += 1; state.candidateLoading = false; return; }
     renderCandidates();
@@ -717,7 +924,7 @@
 
   function jumpTo(place) {
     const index = Math.max(1, Math.min(100, Math.round(Number(place) || 1))) - 1;
-    const card = containerFor(activeType())?.querySelectorAll(':scope > .oc-profile-item')?.[index];
+    const card = containerFor(activeType())?.querySelector(`[data-place="${index}"],[data-workspace-gap="${index}"].oc-bucket-free`);
     card?.scrollIntoView({ behavior: 'smooth', block: 'center' }); card?.classList.add('oc-top100-flash');
     setTimeout(() => card?.classList.remove('oc-top100-flash'), 1500);
   }
@@ -728,7 +935,7 @@
     const q = clean(input.value).toLocaleLowerCase('ru');
     if (!q) { results.hidden = true; results.innerHTML = ''; return; }
     const type = activeType();
-    const rows = currentOrder(type).map((id, index) => ({ place:index + 1, title:metaFor(type, id).title })).filter(row => row.title.toLocaleLowerCase('ru').includes(q)).slice(0, 8);
+    const rows = currentOrder(type).map((id, index) => ({ place:(grouped()?positions(state.draft,type)[index]:index) + 1, title:metaFor(type, id).title })).filter(row => row.title.toLocaleLowerCase('ru').includes(q)).slice(0, 8);
     results.innerHTML = rows.map(row => `<button type="button" data-top100-search-place="${row.place}"><strong>№${row.place}</strong><span>${esc(row.title)}</span></button>`).join('');
     results.hidden = !rows.length;
   }
@@ -754,9 +961,9 @@
     if (now === state.editing && state.loaded) { renderAll(); return; }
     state.editing = now;
     if (now) {
-      state.draft = readLocalDraft(state.key) || cloneOrder(state.baseline); state.undo = []; state.redo = []; renderAll();
+      state.draft = readLocalDraft(state.key) || copyDraft(state.baseline); state.undo = []; state.redo = []; renderAll();
     } else {
-      state.draft = cloneOrder(state.baseline); state.undo = []; state.redo = []; clearLocalDraft(); renderAll();
+      state.draft = copyDraft(state.baseline); state.undo = []; state.redo = []; clearLocalDraft(); renderAll();
     }
   }
 
@@ -1048,6 +1255,13 @@
 
   document.addEventListener('click', event => {
     if (Date.now() < state.suppressClickUntil) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+    if (event.target.closest?.('[data-top100-add]') && state.editing && isOwnProfile() && isTopView()) {
+      event.preventDefault();event.stopImmediatePropagation();
+      collapsed=false;syncWorkspace();
+      document.querySelector('[data-workspace-filter="all"]')?.click();
+      document.querySelector('.oc-workspace-search')?.focus();
+      return;
+    }
     const play = event.target.closest?.('[data-top100-video]');
     if (play && isTopView()) {
       event.preventDefault(); event.stopImmediatePropagation(); void showTopVideo(play.dataset.top100Video); return;
@@ -1071,7 +1285,7 @@
       const id = clean(selected?.dataset.id), type = zone?.dataset.type === 'ED' ? 'ED' : 'OP';
       const target = Math.max(1, Math.min(100, Math.round(Number(zone?.dataset.targetPlace) || 1)));
       if (!id) return;
-      event.preventDefault(); event.stopImmediatePropagation(); captureInsertMeta(panel, type, id); place(type, id, target); closeInsertPanel(panel);
+      event.preventDefault(); event.stopImmediatePropagation(); captureInsertMeta(panel, type, id); const changed=place(type, id, target); closeInsertPanel(panel); if(!changed)return;
       toast(`${metaFor(type, id).title}: теперь ${target}-е место.`, 'success'); return;
     }
 
@@ -1083,8 +1297,17 @@
       else if (action.dataset.top100Action === 'down') move(type, id, 1);
       else if (action.dataset.top100Action === 'remove') { if (window.confirm('Убрать из топ-100? Оценка останется.')) remove(type, id); }
       else if (action.dataset.top100Action === 'set-rank') {
-        const current = state.draft[type].indexOf(id) + 1;
-        const raw = window.prompt(`Введите место от 1 до ${Math.max(1, state.draft[type].length)}.`, String(current || 1)); if (raw !== null) place(type, id, raw);
+        const current = (grouped()?board(type):state.draft[type]).indexOf(id) + 1;
+        const key=state.key,snapshot=JSON.stringify(copyDraft(state.draft));
+        const max=grouped()?100:state.draft[type].length;
+        const dialog=rankDialog('Изменить место · '+type);
+        dialog.querySelector('section').innerHTML=`<p>${esc(metaFor(type,id).title)}</p><form><label>Место от 1 до ${max} <input type="number" inputmode="numeric" min="1" max="${max}" step="1" value="${current}" required></label><button class="oc-rank-yes">Поставить</button></form>`;
+        const input=dialog.querySelector('input');
+        input.focus();input.select();
+        dialog.querySelector('form').onsubmit=e=>{
+          e.preventDefault();dialog.close();
+          if(canApply(snapshot,key)&&current!==input.valueAsNumber&&place(type,id,input.valueAsNumber))jumpTo(input.valueAsNumber);
+        };
       }
       return;
     }
@@ -1095,12 +1318,13 @@
       event.preventDefault(); event.stopImmediatePropagation();
       if (legacy.dataset.action === 'all-to-top100') place(type, id, Math.min(100, state.draft[type].length + 1));
       else {
-        const current = state.draft[type].indexOf(id) + 1;
+        const current = (grouped()?board(type):state.draft[type]).indexOf(id) + 1;
         const raw = window.prompt(`Введите место от 1 до ${Math.min(100, state.draft[type].length + (current ? 0 : 1))}.`, String(current || Math.min(100, state.draft[type].length + 1))); if (raw !== null) place(type, id, raw);
       }
     }
   }, true);
 
+  document.addEventListener('dragstart',e=>{if(state.editing&&e.target.closest?.('.oc-top100-workspace'))e.preventDefault()},true);
   let dragScrollFrame = 0;
   function clearDropIndicator() {
     document.querySelectorAll('.oc-workspace-drop-active').forEach(node => node.classList.remove('oc-workspace-drop-active'));
@@ -1109,6 +1333,20 @@
     const container = containerFor(type);
     const hit = document.elementFromPoint(x, y);
     if (!container || !hit || !container.contains(hit)) return null;
+    if(mode==='grid'){
+      const cells=[...container.querySelectorAll('.oc-top100-editor-card,.oc-grid-insert')].filter(el=>!el.classList.contains('oc-grid-moving'));
+      const cell=hit.closest('.oc-top100-editor-card,.oc-grid-insert')||cells.reduce((best,el)=>{
+        const r=el.getBoundingClientRect(),d=Math.hypot(x-r.x-r.width/2,y-r.y-r.height/2);
+        return d<best.d?{d,el}:best;
+      },{d:Infinity}).el;
+      const pos=Math.min(99,Math.max(0,cells.indexOf(cell)));
+      const from=state.draft[type].indexOf(state.drag.id);
+      return pos+Number(from>=0&&from<pos);
+    }
+    if(grouped()){
+      const slot=hit.closest('[data-place],[data-workspace-gap],.oc-bucket');
+      return slot?Number(slot.dataset.place??slot.dataset.workspaceGap??slot.dataset.start):null;
+    }
     const gap = hit.closest('[data-workspace-gap]');
     if (gap) return Number(gap.dataset.workspaceGap);
     const card = hit.closest('.oc-top100-editor-card');
@@ -1121,6 +1359,19 @@
   function updateDragTarget(drag) {
     drag.gap = dragTarget(drag.x, drag.y, drag.type);
     clearDropIndicator();
+    if(mode==='grid'){
+      const container=containerFor(drag.type),from=state.draft[drag.type].indexOf(drag.id);
+      if(drag.gap===null){drag.marker?.remove();drag.card.classList.remove('oc-grid-moving');return;}
+      const pos=drag.gap-Number(from>=0&&from<drag.gap);
+      if(from>=0)drag.card.classList.add('oc-grid-moving');
+      const marker=drag.marker ||= document.createElement('div');
+      marker.className='oc-grid-insert';
+      const next=container.querySelectorAll('.oc-top100-editor-card:not(.oc-grid-moving)')[pos]||null;
+      if(!marker.isConnected||marker.nextElementSibling!==next)container.insertBefore(marker,next);
+      if(marker.textContent!==String(pos+1))marker.textContent=pos+1;
+      return;
+    }
+    if(grouped() && drag.gap!==null)containerFor(drag.type)?.querySelector(`[data-place="${drag.gap}"]`)?.classList.add('oc-workspace-drop-active');
     if (drag.gap !== null) containerFor(drag.type)?.querySelector(`[data-workspace-gap="${drag.gap}"]`)?.classList.add('oc-workspace-drop-active');
   }
   function scrollWhileDragging() {
@@ -1170,7 +1421,7 @@
     if (event && !cancel && drag.moved) { drag.x = event.clientX; drag.y = event.clientY; updateDragTarget(drag); }
     try { drag.capture.releasePointerCapture(drag.pointerId); } catch (_) {}
     cancelAnimationFrame(dragScrollFrame); dragScrollFrame = 0;
-    drag.ghost?.remove(); drag.card.classList.remove('oc-top100-card-dragging');
+    drag.marker?.remove();drag.card.classList.remove("oc-grid-moving");drag.ghost?.remove(); drag.card.classList.remove('oc-top100-card-dragging');
     document.documentElement.classList.remove('oc-top100-drag-active'); clearDropIndicator(); state.drag = null;
     if (!cancel && drag.moved && drag.gap !== null && state.editing && isOwnProfile()) {
       event?.preventDefault(); state.suppressClickUntil = Date.now() + 300;
@@ -1224,7 +1475,7 @@
       if (!state.loaded) await loadSaved(viewedUser(), true);
       state.editing = true;
       editButton()?.classList.add('active');
-      const next = cloneOrder(state.draft);
+      const next = copyDraft(state.draft);
       next[safeType] = uniqueIds(order);
       setDraft(next);
       toast('Результат дуэлей перенесён в общий черновик топ‑100. Проверь порядок и сохрани его.', 'success');

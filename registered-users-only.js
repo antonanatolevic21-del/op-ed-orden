@@ -82,7 +82,8 @@
     const previousKey = normalize(previous);
     const accountKey = normalize(currentAccountName());
     const selectedRow = knownByKey.get(previousKey) || knownByKey.get(accountKey) || profiles[0];
-    const selectedName = profileName(selectedRow);
+    const guest = select.dataset?.guest === '1' || (!select.dataset?.guest && !accountKey);
+    const selectedName = guest && !previous ? '' : profileName(selectedRow);
 
     const expected = profiles.map(row => {
       const name = profileName(row);
@@ -90,6 +91,7 @@
       const admin = isAdminProfile(row);
       return { value: name, label: `${admin ? '🔧 ' : ''}${avatar} ${name}`, admin };
     });
+    if (guest) expected.unshift({value:'',label:'Мой профиль',admin:false});
     const expectedSignature = expected.map(row => `${row.value}\u0000${row.label}`).join('\u0001');
     const selectionChanged = normalize(previous) !== normalize(selectedName);
 
