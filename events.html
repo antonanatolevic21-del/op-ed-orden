@@ -21,7 +21,6 @@
   <link rel="stylesheet" href="winter.css?v=6" />
   <link rel="stylesheet" href="season-community.css?v=20261225-events" />
   <link rel="stylesheet" href="aboba-redesign.css?v=weekly-1" />
-  <script src="winter-music.js?v=4" defer></script>
   <script src="site-background.js?v=1" defer></script>
   <link rel="stylesheet" href="ending-final.css?v=1" />
   <link rel="stylesheet" href="aboba-player.css?v=names9" />
@@ -36,77 +35,6 @@
 <body class="oc-site-background">
   <div class="oc-winter-decor" aria-hidden="true">
     <div class="oc-winter-snow"></div>
-    <img class="oc-winter-tree" src="winter-tree.svg" alt="" width="156" height="174" />
-  </div>
-  <div class="oc-winter-player" role="group" aria-label="Рождественская музыка" hidden>
-    <div class="oc-winter-transport">
-      <button type="button" data-winter-step="-1" aria-label="Предыдущий трек" title="Предыдущий трек">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h2v10H3zm10 0v10L5.5 8z"/></svg>
-      </button>
-      <button type="button" data-winter-play aria-label="Включить рождественскую музыку" title="Включить рождественскую музыку">♫</button>
-      <button type="button" data-winter-step="1" aria-label="Следующий трек" title="Следующий трек">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 3h2v10h-2zM3 3l7.5 5L3 13z"/></svg>
-      </button>
-    </div>
-    <label>Громкость<input type="range" min="0" max="100" value="28" /></label>
-    <span class="oc-winter-music-status" role="status"></span>
-    <details class="oc-winter-tracks">
-      <summary aria-label="Плейлисты и авторство" title="Плейлисты и авторство">ⓘ</summary>
-      <div class="oc-winter-track-list">
-        <div class="oc-winter-playlists" role="group" aria-label="Подборка музыки">
-          <button type="button" data-winter-playlist="anime" aria-pressed="false">Анимешные</button>
-          <button type="button" data-winter-playlist="classic" aria-pressed="true">Обычные</button>
-        </div>
-        <ol>
-          <li data-winter-track="winter-jingle-bells.mp3">
-            <a href="https://commons.wikimedia.org/wiki/File:Jingle_Bells_(ISRC_USUAN1100187).mp3">Jingle Bells</a>
-            <span class="oc-winter-track-credit">Kevin MacLeod · <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a></span>
-          </li>
-          <li data-winter-track="winter-we-wish-you.mp3">
-            <a href="https://commons.wikimedia.org/wiki/File:We_Wish_you_a_Merry_Christmas_(ISRC_USUAN1100369).mp3">We Wish You a Merry Christmas</a>
-            <span class="oc-winter-track-credit">Kevin MacLeod · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span>
-          </li>
-          <li data-winter-track="winter-deck-the-halls.mp3">
-            <a href="https://commons.wikimedia.org/wiki/File:John_Bartmann_-_Deck_The_Halls.ogg">Deck the Halls</a>
-            <span class="oc-winter-track-credit">John Bartmann · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span>
-          </li>
-          <li data-winter-track="winter-silent-night.mp3">
-            <a href="https://commons.wikimedia.org/wiki/File:Silent_Night_(ISRC_USUAN1100075).mp3">Silent Night</a>
-            <span class="oc-winter-track-credit">Kevin MacLeod · <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a></span>
-          </li>
-          <li data-winter-track="winter-sugar-plum-fairy.mp3">
-            <a href="https://commons.wikimedia.org/wiki/File:Kevin_MacLeod_-_P_I_Tchaikovsky_Dance_of_the_Sugar_Plum_Fairy.ogg">Dance of the Sugar Plum Fairy</a>
-            <span class="oc-winter-track-credit">Kevin MacLeod · <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a></span>
-          </li>
-          <li data-winter-track="winter-oh-christmas-tree.mp3">
-            <a href="https://commons.wikimedia.org/wiki/File:Oh_Christmas_Tree.ogg">Oh Christmas Tree</a>
-            <span class="oc-winter-track-credit">Kevin MacLeod · <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a></span>
-          </li>
-          <li data-winter-track="winter-oh-holy-night.mp3">
-            <a href="https://commons.wikimedia.org/wiki/File:Oh_Holy_Night_(Kevin_MacLeod)_(ISRC_USUAN1100127).oga">Oh Holy Night</a>
-            <span class="oc-winter-track-credit">Kevin MacLeod · <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a></span>
-          </li>
-          <li data-winter-track="winter-padoru-bells.mp3" data-winter-category="anime">
-            <a href="https://www.audiotool.com/track/1ypgtk49sw">Padoru Bells (Jingle Bells remix)</a>
-            <span class="oc-winter-track-credit">XculE · CC BY</span>
-          </li>
-          <li data-winter-track="winter-silvery-sea.mp3" data-winter-category="anime">
-            <a href="https://peritune.com/blog/2022/01/23/silvery_sea/">Silvery Sea</a>
-            <span class="oc-winter-track-credit">PeriTune · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span>
-          </li>
-          <li data-winter-track="winter-powder-snow.mp3" data-winter-category="anime">
-            <a href="https://peritune.com/blog/2021/12/24/powder_snow/">Powder Snow</a>
-            <span class="oc-winter-track-credit">PeriTune · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span>
-          </li>
-          <li data-winter-track="winter-cold-light.mp3" data-winter-category="anime">
-            <a href="https://peritune.com/blog/2024/01/28/cold_light/">Cold Light</a>
-            <span class="oc-winter-track-credit">PeriTune · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span>
-          </li>
-        </ol>
-        <p>Записи перекодированы для веб-плеера.</p>
-      </div>
-    </details>
-    <audio preload="none"></audio>
   </div>
   <div class="ev-root">
     <section id="ev-directory" hidden aria-labelledby="ev-directory-title">
