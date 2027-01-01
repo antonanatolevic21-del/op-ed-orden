@@ -3791,7 +3791,6 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       if (!(entry.directors || []).length) missing.push('режиссёры');
       if (!(entry.performers || []).length) missing.push('исполнители');
       if (!(entry.franchises || []).length) missing.push('франшизы');
-      if (!String(entry.image || '').trim()) missing.push('картинка');
       if (!String(entry.link || '').trim()) missing.push('ссылка');
       return missing;
     }
@@ -3817,7 +3816,6 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       if (!(entry.performers || []).length) missing.push('исполнитель');
       if (!(entry.franchises || []).length) missing.push('франшиза');
       if (seasonPoint === null || seasonPoint < currentOpenSeasonPoint) {
-        if (!String(entry.image || '').trim()) missing.push('картинка');
         if (!String(entry.link || '').trim()) missing.push('ссылка на видео');
       }
       return missing.length === 1 && missing[0] === 'режиссёр' ? [] : missing;
