@@ -1,15 +1,19 @@
 // Tuple: MAL, AniList, popularity, Shikimori. A MAL ID alone never implies Shikimori availability.
 let directory = {};
-export const linksReady = fetch('./anime-ids.json?v=2').then(response => {
+export const linksReady = fetch('./anime-ids.json?v=3').then(response => {
   if (response.ok) return response.json();
-}).then(rows => { directory = rows || {}; }).catch(() => {});
+}).then(rows => { directory = rows || {}; return Boolean(rows); }).catch(() => {});
 
 export function popularity(id) {
   return directory[id]?.[2] || 0;
 }
 
+export function refsFor(entry) {
+  return Array.isArray(entry.animeRefs) ? entry.animeRefs : directory[entry.id] || [];
+}
+
 export function animeLinks(entry) {
-  const [mal, anilist, , shiki] = Array.isArray(entry.animeRefs) ? entry.animeRefs : directory[entry.id] || [];
+  const [mal, anilist, , shiki] = refsFor(entry);
   const sites = [
     ['shiki', 'Ш', 'Шикимори', shiki, 'https://shikimori.io/animes/'],
     ['mal', 'MAL', 'MyAnimeList', mal, 'https://myanimelist.net/anime/'],

@@ -322,6 +322,7 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
       if (opening.coverPositionY !== undefined) payload.coverPositionY = normalizeCoverPosition(opening.coverPositionY);
       if (includeCreatedFields) {
         if ([1, 2, 3, 4, 5].includes(opening.quizDifficulty)) payload.quizDifficulty = opening.quizDifficulty;
+        if (opening.skipAnimeMatch) payload.skipAnimeMatch = true;
         if (Array.isArray(opening.animeRefs) && opening.animeRefs.length === 4) {
           payload.animeRefs = opening.animeRefs.map(id => Number.isSafeInteger(id) && id > 0 ? id : 0);
         }
@@ -1197,7 +1198,21 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
       });
     }
 
-    // A cover change must not overwrite edits to the rest of the track.
+    // Recheck identity inside the transaction after the external lookup.
+    async function fillAnimeRefs(entry, refs) {
+      const uid = requirePersonalUid();
+      if (!adminUids.includes(uid)) return false;
+      const ref = doc(db, 'openings', String(entry.id));
+      return runTransaction(db, async tx => {
+        const row = (await tx.get(ref)).data();
+        if (!row || row.skipAnimeMatch || row.title !== entry.title || Number(row.year) !== entry.year ||
+            JSON.stringify(row.alternativeTitles || []) !== JSON.stringify(entry.alternativeTitles || []) ||
+            JSON.stringify(row.animeRefs || []) !== JSON.stringify(entry.animeRefs || [])) return false;
+        tx.update(ref, { animeRefs: refs, updatedAt: serverTimestamp(), updatedByUid: uid });
+        return true;
+      });
+    }
+
     async function updateOpeningCover(id, expectedImage, path, initialCover = null) {
       const uid = requirePersonalUid();
       if (!adminUids.includes(uid)) throw new Error('Для смены обложки нужны права администратора.');
@@ -1346,6 +1361,7 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
       addOpening,
       updateOpening,
       updateOpeningFallbackImage,
+      fillAnimeRefs,
       updateOpeningCover,
       setCoverCredits,
       deleteOpening,

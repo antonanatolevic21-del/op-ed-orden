@@ -1,8 +1,8 @@
 import { mountRankings } from './album-rankings.js?v=year3';
 import { bindPicker } from './filter-picker.js?v=1';
-import { attachMatcher } from './anime-match.js?v=1';
+import { attachMatcher, startLinkRepair } from './anime-match.js?v=3';
 import { difficulty, levels, statistics, weekInfo } from './weekly-quiz.js?v=2';
-import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
+import { animeLinks, linksReady, popularity } from './anime-links.js?v=3';
   import { adminUids } from './firebase-config.js';
   import { renderProfileAppearance, profileImage } from './profile-appearance.js?v=20261226-banner-cover';
   import { downloadTierImage } from './tier-image-export.js?v=5';
@@ -1359,7 +1359,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       return {
         id: row.id,
         title: row.title || '',
-        animeRefs: row.animeRefs,
+        animeRefs: row.animeRefs, skipAnimeMatch: row.skipAnimeMatch,
         quizDifficulty: row.quizDifficulty,
         alternativeTitles: cleanAliasList(row.alternativeTitles || row.altTitles || row.aliases || row.alternativeNames || row.altNames || []),
         type: row.type === 'ED' ? 'ED' : 'OP',
@@ -9739,7 +9739,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         const newTrack = {
           songTitle: $('#oc-add-song-title').value.trim(), songTitleAuto: Boolean($('#oc-add-song-title').dataset.auto), title,
           quizDifficulty,
-          animeRefs,
+          animeRefs, skipAnimeMatch: skipMatch,
           type,
           year,
           season,
@@ -10306,6 +10306,8 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     const initialView = new URLSearchParams(location.search).get('view');
     if (!CATALOG_ADMIN_WORKSPACE && (!initialView || initialView === 'chart')) startPublicCatalog();
 
+    startLinkRepair(() => isAdmin() && window.OPED_DB?.fillAnimeRefs ? entries : [],
+      (row, refs) => window.OPED_DB.fillAnimeRefs(row, refs));
     (async function init() {
       void linksReady.then(() => { if (entries.length && activeTab === "chart" && !editingId) render(); });
       updateAccessUi();

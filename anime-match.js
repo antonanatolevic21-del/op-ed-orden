@@ -1,4 +1,4 @@
-import { animeLinks } from './anime-links.js?v=2';
+import { animeLinks, refsFor, linksReady } from './anime-links.js?v=3';
 
 const baseTitle = title => title.trim().replace(/\s+[-–—]\s+(?:(?:специальный|BD|DVD|альтернативный|особый|дополнительный|новый|второй) )?(?:эндинг|опенинг|версия|эпизод|японская версия).*$/iu, '')
   .replace(/\s*(?:[-–—:]\s*)?(?:\bOP|\bED|опенинг|эндинг)\s*#?\d*$/iu, '').trim();
@@ -47,12 +47,12 @@ async function shiki(name, year) {
   return exact(rows, name, year);
 }
 
-async function resolve(names, year) {
+async function resolve(names, year, full = false) {
   const rows = await localRows();
   const en = names.find(latin);
   for (const name of names) {
     const row = exact(rows, name, year);
-    if (row) return row;
+    if (row && (!full || (row[0][0] && row[0][1] && row[0][3]))) return row;
   }
   if (!names.length) return null;
   const name = en || names[0];
@@ -61,7 +61,7 @@ async function resolve(names, year) {
     ...(en ? [byEnglish(en, year).catch(() => null), byMal(en, year).catch(() => null)] : [null, null]),
     shiki(name, year).catch(() => null)
   ]);
-  if (ani && mal && ani[0][0] && ani[0][0] !== mal[0][0]) return null;
+  if (new Set([ani, mal, ru].map(r => r?.[0][0]).filter(Boolean)).size > 1) return null;
   const match = ani || mal || ru;
   if (!match) return null;
   const ids = match[0];
@@ -111,4 +111,51 @@ export function attachMatcher() {
     if (pending !== current || !last) throw Error('Название или настройки ссылок изменились. Проверь их и повтори добавление.');
     return ids;
   };
+}
+
+const sites = [0, 1, 3];
+const validId = n => Number.isSafeInteger(n) && n > 0;
+export function mergeRefs(old, found) {
+  if (!found || sites.some(i => validId(old[i]) && validId(found[i]) && old[i] !== found[i])) return null;
+  if (sites.some(i => validId(old[i])) && !sites.some(i => validId(old[i]) && old[i] === found[i])) return null;
+  if (!sites.some(i => !validId(old[i]) && validId(found[i]))) return null;
+  return [0, 1, 2, 3].map(i => validId(old[i]) ? old[i] : validId(found[i]) ? found[i] : 0);
+}
+
+export async function repairTrack(entry, save) {
+  const old = refsFor(entry);
+  if (entry.skipAnimeMatch || !entry.year || sites.every(i => validId(old[i]))) return;
+  const names = [entry.title, ...(entry.alternativeTitles || [])].map(baseTitle).filter(Boolean);
+  if (!names.length) return;
+  const match = await resolve(names, entry.year, true);
+  const refs = mergeRefs(old, match?.[0]);
+  if (refs && await save(entry, refs)) entry.animeRefs = refs;
+}
+
+export function startLinkRepair(getEntries, save) {
+  const key = 'oped.linkRetries.v1';
+  let retry = {};
+  try { retry = JSON.parse(localStorage.getItem(key)) || {}; } catch {}
+  async function step() {
+    if (!navigator.onLine || !getEntries().length || !await linksReady) return;
+    try { Object.assign(retry, JSON.parse(localStorage.getItem(key)) || {}); } catch {}
+    const now = Date.now();
+    const entry = getEntries().slice().reverse().find(e => {
+      if (!e.year || e.skipAnimeMatch || retry[e.id] > now) return false;
+      const ids = refsFor(e);
+      return sites.some(i => !validId(ids[i]));
+    });
+    if (!entry) return;
+    retry[entry.id] = now + 86400000;
+    try { await repairTrack(entry, save); }
+    catch { retry[entry.id] = now + 3600000; }
+    try { localStorage.setItem(key, JSON.stringify(retry)); } catch {}
+  }
+  async function tick() {
+    try {
+      if (navigator.locks) await navigator.locks.request(key, { ifAvailable: true }, lock => lock && step());
+      else await step();
+    } finally { setTimeout(tick, 12000); }
+  }
+  setTimeout(tick, 5000);
 }
