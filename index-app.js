@@ -1662,6 +1662,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     }
 
     function updateAccessUi() {
+      if (!isCatalogAdmin()) document.querySelectorAll('ab-video-status').forEach(el => el.remove());
       document.querySelectorAll('.oc-admin-only').forEach(el => el.classList.toggle('oc-locked', !isAdmin()));
       document.querySelectorAll('.oc-catalog-admin-only').forEach(el => el.classList.toggle('oc-locked', !isCatalogAdmin()));
       if (accessBadge) {
@@ -2214,6 +2215,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
 
 
     function videoStatus(entry) {
+      if (!isCatalogAdmin()) return '';
       const file = songFile(entry.link);
       const added = entry.createdAt && entryTimestamp(entry);
       if (!file || !added || Date.now() - added > 86400000) return '';
