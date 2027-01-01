@@ -1082,7 +1082,7 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
       "title", "type", "year", "season", "studios", "directors", "performers",
       "franchises", "alternativeTitles", "animeRefs", "quizDifficulty", "releaseDate", "songTitle", "songTitleAuto", "sameSongGroupId", "sameSongTitle",
       "image", "fallbackImage", "coverPositionY", "link", "notes", "isChinese", "isMovie", "isShortened",
-      "uncertainPerformer", "uncertainDirector", "uncertainImage"
+      "uncertainPerformer", "uncertainDirector", "uncertainImage", "coverHasCredits"
     ];
 
     function journalValue(value) {
@@ -1178,9 +1178,23 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
         updatedByUid: requirePersonalUid(),
         updatedByName: String(auth.currentUser?.displayName || "").trim()
       };
+      if (before && (before.image || '') !== payload.image) payload.coverHasCredits = false;
       await updateDoc(openingRef, payload);
       await appendCatalogJournal("update", safeOpeningId, before, { ...before, ...opening, ...payload });
       return true;
+    }
+
+    async function setCoverCredits(id, expected, enabled) {
+      const uid = requirePersonalUid();
+      if (!adminUids.includes(uid)) throw Error('Нужны права администратора.');
+      const ref = doc(db, 'openings', String(id));
+      await runTransaction(db, async tx => {
+        const snap = await tx.get(ref);
+        const row = snap.data();
+        if (!row || (row.image || row.fallbackImage || '') !== expected || (enabled && !expected))
+          throw Error('Обложка изменилась. Открой карточку заново.');
+        tx.update(ref, { coverHasCredits: Boolean(enabled), updatedAt: serverTimestamp(), updatedByUid: uid });
+      });
     }
 
     // A cover change must not overwrite edits to the rest of the track.
@@ -1195,6 +1209,7 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
         const before = snapshot.data();
         if ((before.image || '') !== expectedImage) throw new Error('Обложка уже изменилась. Открой карточку заново.');
         const patch = {
+          coverHasCredits: Boolean(initialCover?.coverHasCredits),
           image: path, fallbackImage: before.image || before.fallbackImage || initialCover?.image || '',
           coverPositionY: 50, uncertainImage: Boolean(initialCover?.uncertainImage)
         };
@@ -1332,6 +1347,7 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
       updateOpening,
       updateOpeningFallbackImage,
       updateOpeningCover,
+      setCoverCredits,
       deleteOpening,
       mirrorRating,
       saveRating,

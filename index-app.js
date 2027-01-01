@@ -1376,6 +1376,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         uncertainPerformer: Boolean(row.uncertainPerformer),
         uncertainDirector: Boolean(row.uncertainDirector),
         uncertainImage: Boolean(row.uncertainImage),
+        coverHasCredits: row.coverHasCredits === true,
         sameSongGroupId: String(row.sameSongGroupId || row.songGroupId || '').trim(),
         songTitleAuto: row.songTitleAuto === true,
         songTitle: String(row.songTitle || '').trim(),
@@ -2251,7 +2252,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
             let timer;
             try {
               await Promise.race([
-                import('./aboba-player.js?v=clean1').catch(() => import('./aboba-player.js?v=clean1-retry')),
+                import('./aboba-player.js?v=credits1').catch(() => import('./aboba-player.js?v=credits1-retry')),
                 new Promise(resolve => { timer = setTimeout(resolve, 3500); })
               ]);
             } catch { /* Keep the native fallback available. */ }
@@ -5055,6 +5056,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
             ${missing}${uncertain}
             ${flagBadges}${animeLinks(entry)}
             ${videoStatus(entry)}
+            ${isAdmin() && entry.coverHasCredits ? '<span class="oc-yr-tag" data-credit-tag>Обложка с титрами</span>' : ''}
           </div>
           ${metaLines.map(l => `<div class="oc-meta oc-meta-line">${l}</div>`).join('')}
           ${notesHtml}
@@ -6382,6 +6384,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       };
       if (updatedEntry.image !== entry.image) await prepareCover(updatedEntry);
       await window.OPED_DB.updateOpening(id, updatedEntry);
+      if (updatedEntry.image !== entry.image) updatedEntry.coverHasCredits = false;
       Object.assign(entry, updatedEntry);
       touchEntryCache(entry);
       populateFilterOptions();
@@ -8260,6 +8263,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
             ${videoStatus(entry)}
             ${isAdmin() ? `<details class="oc-quick-cover">
               <summary>Обложка трека</summary>
+              <label style="margin:6px 0" hidden><input type="checkbox" data-credits /> Обложка с титрами</label>
               <input type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" hidden>
               <button type="button" class="oc-soft-btn" data-select-cover>Загрузить файл</button>
               ${entry.image && !managedFallbackImagePath(entry.image).startsWith('images/cover-169-') ? '<button type="button" class="oc-soft-btn" data-convert-cover>Вписать в 16:9 · WebP</button>' : ''}
@@ -8769,6 +8773,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
               }
             }
             await window.OPED_DB.updateOpening(id, updatedEntry);
+            if (updatedEntry.image !== entry.image) updatedEntry.coverHasCredits = false;
             Object.assign(entry, updatedEntry);
             touchEntryCache(entry);
             editingId = null;
@@ -9394,7 +9399,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     }
 
     const savingCovers = new Set();
-    async function saveTrackCover(id, source) {
+    async function saveTrackCover(id, source, { fromPlayer = false } = {}) {
       const key = String(id);
       const entry = entriesById.get(key);
       if (!entry || !isAdmin()) throw new Error('Обложка недоступна для изменения.');
@@ -9404,15 +9409,16 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       const expected = entry.image || '';
       savingCovers.add(key);
       try {
+        const options = { fromPlayer, coverHasCredits: false };
         if (source instanceof Blob) {
-          const { reviewCover } = await import('./cover-clean.js?v=1');
-          source = await reviewCover(source);
+          const { reviewCover } = await import('./cover-clean.js?v=credits1');
+          source = await reviewCover(source, options);
           if (!source) return false;
           if (!isAdmin() || !entriesById.has(key) || (entriesById.get(key).image || '') !== expected) throw Error('Открой карточку заново.');
         }
         const path = await createFallbackImageCopy(source, entry.title, entry.type, null, true);
         if (!isAdmin()) throw new Error('Войди в аккаунт администратора.');
-        const patch = await window.OPED_DB.updateOpeningCover(key, expected, path);
+        const patch = await window.OPED_DB.updateOpeningCover(key, expected, path, { coverHasCredits: options.coverHasCredits });
         Object.assign(entry, patch);
         const current = entriesById.get(key) || entry;
         Object.assign(current, patch);
@@ -9427,16 +9433,47 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
           host.classList.remove('oc-image-loading');
         }
         openingModal.querySelector('.oc-opening-detail-modal[data-entry-id="' + selector + '"] [data-clean-cover]')?.removeAttribute('hidden');
-        setStatus('Обложка сохранена в WebP ✓');
+        updateCreditsView(entry, options.coverHasCredits);
+        setStatus(options.coverHasCredits ? 'Обложка добавлена в ежедневную подборку ✓' : 'Обложка сохранена в WebP ✓');
         return true;
       } finally { savingCovers.delete(key); }
+    }
+
+    function updateCreditsView(entry, enabled) {
+      const id = String(entry.id);
+      entry.coverHasCredits = enabled;
+      const current = entriesById.get(id);
+      if (current) { current.coverHasCredits = enabled; touchEntryCache(current); }
+      const key = CSS.escape(id);
+      const flag = openingModal.querySelector('.oc-opening-detail-modal[data-entry-id="' + key + '"] [data-credits]');
+      if (flag) { flag.checked = enabled; flag.disabled = false; flag.parentElement.hidden = !enabled; }
+      for (const row of document.querySelectorAll('.oc-unified-card[data-id="' + key + '"] .oc-name-row')) {
+        row.querySelector('[data-credit-tag]')?.remove();
+        if (enabled) row.insertAdjacentHTML('beforeend', '<span class="oc-yr-tag" data-credit-tag>Обложка с титрами</span>');
+      }
     }
 
     function bindQuickCover(entry) {
       const form = openingModal.querySelector('.oc-quick-cover');
       if (!form) return;
-      const input = form.querySelector('input');
+      const input = form.querySelector('input[type=file]');
       const status = form.querySelector('output');
+      const flag = form.querySelector('[data-credits]');
+      flag.checked = Boolean(entry.coverHasCredits);
+      flag.parentElement.hidden = !flag.checked;
+      flag.disabled = !(entry.image || entry.fallbackImage);
+      flag.onchange = async () => {
+        const enabled = flag.checked;
+        flag.disabled = true;
+        try {
+          await window.OPED_DB.setCoverCredits(entry.id, entry.image || entry.fallbackImage || '', enabled);
+          updateCreditsView(entry, enabled);
+          status.textContent = enabled ? 'Добавлено в ежедневную подборку ✓' : 'Метка снята ✓';
+        } catch (error) {
+          flag.checked = !enabled;
+          status.textContent = error.message;
+        } finally { flag.disabled = !(entry.image || entry.fallbackImage); }
+      };
       const controls = form.querySelectorAll('input,button');
       const save = async source => {
         if (!source || input.disabled) return;
@@ -9461,7 +9498,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
           form.querySelector('[data-convert-cover]')?.remove();
         } catch (error) {
           status.textContent = error.message;
-        } finally { controls.forEach(control => control.disabled = false); input.value = ''; }
+        } finally { controls.forEach(control => control.disabled = false); input.value = ''; flag.disabled = !(entry.image || entry.fallbackImage); }
       };
       form.querySelector('[data-clean-cover]')?.addEventListener('click', () => save('existing'));
       input.onchange = () => save(input.files[0]);

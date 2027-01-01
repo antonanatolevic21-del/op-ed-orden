@@ -245,7 +245,7 @@ export function setupControls(frame, video, listen, signal, notify, context={}) 
       try {
         const image = await capture(video.currentTime);
         if (signal.aborted) return;
-        if (!await covers.saveTrackCover(context.id, image)) return;
+        if (!await covers.saveTrackCover(context.id, image, { fromPlayer: true })) return;
         notify('Кадр сохранён как обложка WebP ✓');
       } catch (error) {
         notify(error.name === 'SecurityError' ? 'Источник не разрешает сохранить кадр' : error.message);

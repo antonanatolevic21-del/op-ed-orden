@@ -1,6 +1,6 @@
 import { bufferWebm, isNaedist } from './naedist-buffer.js?v=6';
 import { createStream, aheadAt, reserveSeconds } from './aboba-stream.js?v=4';
-import { setupControls } from './aboba-controls.js?v=clean1';
+import { setupControls } from './aboba-controls.js?v=credits1';
 
 function report(message) {
   window.AbobaVideoCheck?.(message);

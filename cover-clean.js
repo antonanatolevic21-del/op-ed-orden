@@ -85,7 +85,7 @@ export function restore(source,mask) {
   return result;
 }
 
-export async function reviewCover(blob) {
+export async function reviewCover(blob, options = {}) {
   if(blob.size>12*1024*1024)throw Error('Размер файла превышает 12 МБ.');
   const bitmap=await createImageBitmap(blob);
   const scale=Math.min(1,1920/bitmap.width,1080/bitmap.height);
@@ -131,6 +131,18 @@ export async function reviewCover(blob) {
     find('p').textContent=mode==='mask'?'Закрась титры кистью. Ластиком убери лишнее выделение.':
       changed?'Сравни с оригиналом. Если задет рисунок, поправь выделение ластиком.':'Титры не найдены. Можно выделить их кистью или сохранить оригинал.';
   }
+  if(options.fromPlayer){
+    const label=document.createElement('label');
+    label.style.cssText='display:flex;align-items:center;gap:7px;cursor:pointer;margin:8px 0;color:#eadcff;font-weight:600';
+    label.innerHTML='<input type="checkbox" data-send-credits> Обложка с титрами · в подборку на 21:00';
+    find('footer').before(label);
+    const flag=label.querySelector('input');
+    flag.onchange=()=>{
+      if(flag.checked) show('original');
+      find('[data-original]').textContent=flag.checked?'Сохранить с меткой':'Сохранить оригинал';
+      find('[data-save]').hidden=flag.checked;
+    };
+  }
   function automatic(){
     const mask=detect(original);
     write(mask);show(changed?'result':'original');
@@ -160,7 +172,10 @@ export async function reviewCover(blob) {
     return await new Promise(resolve=>{
       box.oncancel=e=>{e.preventDefault();resolve(null);};
       find('[data-close]').onclick=()=>resolve(null);
-      find('[data-original]').onclick=()=>resolve(blob);
+      find('[data-original]').onclick=()=>{
+        options.coverHasCredits=Boolean(find('[data-send-credits]')?.checked);
+        resolve(blob);
+      };
       find('[data-save]').onclick=()=>{
         if(mode!=='result'){show('result');return;}
         canvas.toBlob(file=>{if(file)resolve(file);else find('p').textContent='Не удалось подготовить изображение.';},'image/png');
