@@ -11,14 +11,12 @@ html body:has(#ab-rail){margin:0 0 0 var(--rail)!important;width:auto!important;
 #ab-rail img{width:101px}
 #ab-toggle{left:calc(var(--rail) - 46px);top:10px;width:34px;height:34px;font-size:21px;border:0;border-radius:7px;cursor:pointer;z-index:131}
 #ab-toggle:hover{background:#342b43}
-.ab-small #ab-rail :is(span,.ab-logo),.oc-winter-decor{display:none!important}
+.ab-small #ab-rail :is(span,.ab-logo){display:none!important}
 #opedchart-root .oc-topbar>.oc-topbar-nav,#opedchart-root .oc-topbar-brand,#opedchart-root .oc-topbar-mobile{display:none!important}
 html body #opedchart-root{max-width:none!important;width:100%!important;padding:0 18px 90px!important;box-sizing:border-box}
 html body #opedchart-root .oc-topbar{position:relative!important;top:auto!important;width:100%!important;margin:0!important;padding:5px 0!important;min-height:50px!important;height:auto!important;display:flex!important;justify-content:flex-end!important;background:transparent!important;border:none!important}
 .oc-topbar:before{content:attr(data-section);margin-right:auto;font:700 23px system-ui;color:#f5f2fb}
 #oc-daily-bell:has(.oc-daily-bell-dot:not(.hidden)){box-shadow:0 0 0 2px #fd7daa!important;background:#482238!important}
-html body .oc-winter-player{left:6px!important;bottom:6px!important;zoom:.72;z-index:97}
-html.ab-small .oc-winter-player:not(:hover):not(:focus-within){max-width:65px;overflow:hidden}
 #opedchart-root :is(input,button,select,textarea,.oc-meta,.oc-name,.oc-song-small,.oc-filter-group-title){font-family:system-ui!important}
 input[type=number]{appearance:textfield;-moz-appearance:textfield}
 input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
