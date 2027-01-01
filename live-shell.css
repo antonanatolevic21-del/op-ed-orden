@@ -55,7 +55,7 @@ input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{-webkit-appear
 #opedchart-root .oc-season-row:has(.done):not(:hover){opacity:.6}
 #opedchart-root .oc-season-buttons{animation:ab-expand .25s ease-out}
 @keyframes ab-expand{from{opacity:0;transform:translateY(-6px)}}
-#opedchart-root #oc-tier-list .oc-tier-row{border-bottom:2px solid #51445d!important}
+#opedchart-root #oc-tier-list .oc-tier-row{border-bottom:2px solid transparent!important}
 #opedchart-root .oc-tier-dropzone{min-height:82px;flex:1}
 #opedchart-root .oc-tier-card.dragging{opacity:.35!important}
 .oc-votes button[popovertarget]:focus:not(:focus-visible),.oc-vote-score-details{outline:none!important;border:none!important}
@@ -193,3 +193,19 @@ html body #opedchart-root .oc-topbar{z-index:75!important}
 @media(max-width:360px){
   #opedchart-root .oc-album-tabs button {font-size:13px;gap:3px}
 }
+
+#opedchart-root #oc-season-panel .oc-season-head {
+  position:sticky; top:0; z-index:35; background:#14101c;
+}
+#opedchart-root #oc-season-list .oc-season-re-rate {
+  --action-fill:#70e1d8;
+  background:var(--action-fill)!important;
+  color:#141020!important;
+  border:1px solid transparent!important;
+  font-weight:750;
+}
+#opedchart-root #oc-season-list .oc-basket-add-btn {--action-fill:#cbb5ff}
+#opedchart-root #oc-season-list .oc-rerate-flag {--action-fill:#ffc278}
+#opedchart-root #oc-season-list .oc-season-re-rate:is(.active,[aria-pressed=true]) {--action-fill:#89e9a5}
+#opedchart-root #oc-season-list .oc-season-re-rate:hover {filter:brightness(1.09)}
+#opedchart-root #oc-season-list .oc-season-re-rate:focus-visible {outline:2px solid white;outline-offset:3px}

@@ -312,8 +312,10 @@
 
   function restorePreviousFieldValue(control) {
     const history = readFieldHistory();
-    let previous = history[control.id];
-    if (previous === undefined && control.id === 'oc-add-title') {
+    const field = [...control.classList].find(name => name.startsWith('oc-e-'));
+    const key = field ? field.replace(/^oc-e-/, 'oc-add-') : control.id;
+    let previous = history[key];
+    if (previous === undefined && key === 'oc-add-title') {
       try { previous = localStorage.getItem(LAST_TITLE_STORAGE_KEY) || ''; } catch (_) {}
     }
     if (previous === undefined || previous === null) return false;
@@ -327,14 +329,34 @@
     return true;
   }
 
-  panel.querySelectorAll('input:not([type="hidden"]), select, textarea').forEach(control => {
-    control.addEventListener('keydown', event => {
-      if (event.key !== 'ArrowDown' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      if (!restorePreviousFieldValue(control)) return;
-      event.preventDefault();
-      event.stopPropagation();
-    });
-  });
+  function expandShortYear(control) {
+    if (!/^\d{2}$/.test(control.value)) return;
+    const short = Number(control.value);
+    control.value = String((short >= 60 ? 1900 : 2000) + short);
+  }
+
+  // Expand before the native stepper clamps a short year to the minimum.
+  document.addEventListener('pointerdown', event => {
+    const control = event.target;
+    if (event.button !== 0 || !control.matches?.('#oc-add-year,.oc-e-year')) return;
+    const right = control.getBoundingClientRect().right - parseFloat(getComputedStyle(control).paddingRight);
+    if (event.clientX >= right - 20 && event.clientX <= right) expandShortYear(control);
+  }, true);
+
+  // Inline editors are replaced on every render. Read history without submitting the form.
+  document.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const control = event.target;
+    if (!control.matches?.(':is(.oc-addbar,.oc-editcard) :is(input,select,textarea)')) return;
+    if (control.matches('#oc-add-year,.oc-e-year')) {
+      if (['ArrowDown','ArrowUp'].includes(event.key)) expandShortYear(control);
+      return;
+    }
+    if (event.key !== 'ArrowDown' || control.matches('[type="range"],[type="date"]')) return;
+    if (!restorePreviousFieldValue(control)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
 
   window.OC_ADD_FIELD_HISTORY = { capture: captureFieldHistory };
 

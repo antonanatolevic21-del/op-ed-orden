@@ -1,4 +1,10 @@
 (() => {
+  if (window.OC_CATALOG_ADMIN_WORKSPACE) {
+    document.querySelectorAll('link[data-live-theme]').forEach(link => link.remove());
+    const compact = document.querySelector('#oc-view-compact');
+    if (compact) compact.textContent = 'Компактный · 5 в ряд';
+    return;
+  }
   const events = !!document.querySelector('.ev-root');
   const root = document.documentElement;
   const mobile = matchMedia('(max-width: 900px)');

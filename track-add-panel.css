@@ -329,3 +329,13 @@
   }
   .oc-addbar-compact .oc-list-normalize-label{grid-column:1/-1}
 }
+
+.oc-catalog-admin-workspace :is(#oc-add-year,.oc-e-year) {
+  appearance: auto !important;
+  -moz-appearance: auto !important;
+}
+.oc-catalog-admin-workspace :is(#oc-add-year,.oc-e-year)::-webkit-inner-spin-button {
+  -webkit-appearance: auto !important;
+  opacity: 1;
+  cursor: pointer;
+}

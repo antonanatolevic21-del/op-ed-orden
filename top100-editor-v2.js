@@ -1368,6 +1368,38 @@
   }, true);
 
   document.addEventListener('dragstart',e=>{if(state.editing&&e.target.closest?.('.oc-top100-workspace'))e.preventDefault()},true);
+  // Snapshot before the grid shrinks the source. Keep the copy outside sorting and hit testing.
+  function createDragPreview(drag) {
+    const rect = drag.card.getBoundingClientRect();
+    const host = document.createElement('div');
+    host.className = 'oc-workspace-drag-ghost';
+    host.inert = true;
+    host.setAttribute('aria-hidden', 'true');
+    const copy = drag.card.cloneNode(true);
+    const originals = [drag.card, ...drag.card.querySelectorAll('*')];
+    [copy, ...copy.querySelectorAll('*')].forEach((node, i) => {
+      const css = getComputedStyle(originals[i]);
+      node.removeAttribute('id');
+      for (const prop of css) node.style.setProperty(prop, css.getPropertyValue(prop));
+      node.style.transition = node.style.animation = 'none';
+      node.style.pointerEvents = 'none';
+      if (node.tagName === 'IMG') node.loading = 'eager';
+    });
+    Object.assign(copy.style, {margin:'0', position:'relative', inset:'auto', transform:'none', opacity:'1'});
+    host.attachShadow({mode:'open'}).append(copy);
+    const scale = Math.min(1, (innerWidth-16)/rect.width, (innerHeight-16)/rect.height);
+    drag.width = rect.width * scale;
+    drag.height = rect.height * scale;
+    drag.dx = (drag.startX-rect.left)*scale;
+    drag.dy = (drag.startY-rect.top)*scale;
+    host.style.cssText = 'position:fixed;inset:0 auto auto 0;pointer-events:none;z-index:2147483646;padding:0;border:0;max-width:none;box-sizing:border-box;overflow:hidden;background:#1a1524;outline:2px solid #68fff1;box-shadow:0 12px 36px #000b;opacity:1;transform-origin:0 0';
+    host.style.width = rect.width+'px';
+    host.style.height = rect.height+'px';
+    host.style.scale = String(scale);
+    document.body.append(host);
+    return host;
+  }
+
   let dragScrollFrame = 0;
   function clearDropIndicator() {
     document.querySelectorAll('.oc-workspace-drop-active').forEach(node => node.classList.remove('oc-workspace-drop-active'));
@@ -1429,7 +1461,7 @@
     dragScrollFrame = requestAnimationFrame(scrollWhileDragging);
   }
   document.addEventListener('pointerdown', event => {
-    if (!state.editing || !isTopView() || !isOwnProfile() || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    if (state.drag || !state.editing || !isTopView() || !isOwnProfile() || (event.pointerType === 'mouse' && event.button !== 0)) return;
     const candidate = event.target.closest?.('[data-workspace-candidate]');
     const card = candidate || event.target.closest?.('.oc-top100-editor-card');
     if (!card) return;
@@ -1450,13 +1482,15 @@
     event.preventDefault(); event.stopImmediatePropagation();
     if (!drag.moved) {
       drag.moved = true;
+      drag.ghost = createDragPreview(drag);
       drag.card.classList.add('oc-top100-card-dragging');
       document.documentElement.classList.add('oc-top100-drag-active');
-      const ghost = document.createElement('div'); ghost.className = 'oc-workspace-drag-ghost';
-      ghost.textContent = metaFor(drag.type, drag.id).title; document.body.append(ghost); drag.ghost = ghost;
       dragScrollFrame = requestAnimationFrame(scrollWhileDragging);
     }
-    drag.ghost.style.transform = `translate(${drag.x + 16}px,${drag.y + 12}px)`;
+    const left = Math.max(4, Math.min(innerWidth-drag.width-4, drag.x-drag.dx));
+    const top = Math.max(4, Math.min(innerHeight-drag.height-4, drag.y-drag.dy));
+    drag.ghost.style.left = left+'px';
+    drag.ghost.style.top = top+'px';
     updateDragTarget(drag);
   }, { capture:true, passive:false });
   function finishDrag(event, cancel = false) {
@@ -1474,6 +1508,9 @@
   }
   document.addEventListener('pointerup', event => finishDrag(event), true);
   document.addEventListener('pointercancel', event => finishDrag(event, true), true);
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && state.drag) finishDrag(null, true);
+  }, true);
   window.addEventListener('blur', () => finishDrag(null, true));
   document.addEventListener('keydown', event => {
     if (!state.editing || !isTopView() || /input|textarea|select/i.test(event.target?.tagName || '')) return;

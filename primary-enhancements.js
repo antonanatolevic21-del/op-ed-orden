@@ -885,7 +885,7 @@
       adminLink = document.createElement('a');
       adminLink.id = 'oc-admin-panel-link';
       adminLink.className = 'oc-admin-panel-link';
-      adminLink.href = 'admin.html?v=20260730-auth-gate2';
+      adminLink.href = 'admin.html?v=catalog-only1';
       adminLink.textContent = 'Открыть админ-панель';
       host.append(adminLink);
     }
@@ -2244,7 +2244,7 @@
 
   const search = document.querySelector('#oc-main-panel .oc-search-field');
   const toolbar = document.querySelector('.oc-catalog-toolbar');
-  if (search && toolbar) toolbar.prepend(search);
+  if (!window.OC_CATALOG_ADMIN_WORKSPACE && search && toolbar) toolbar.prepend(search);
 
   function setView(view) {
     localStorage.setItem('op-ed-catalog-view-v1', view);

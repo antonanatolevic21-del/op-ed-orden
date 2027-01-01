@@ -8,7 +8,6 @@
   <title>АБОБА · Админ-панель</title>
   <link rel="shortcut icon" type="image/x-icon" href="favicon.ico" />
   <link rel="stylesheet" href="admin-panel.css?v=20260731-admin-journal-filters3" />
-  <link rel="stylesheet" href="admin-journal-filters.css?v=20260731-admin-journal-filters3" />
 </head>
 <body class="oc-admin-auth-pending">
   <div id="oc-admin-auth-gate" class="oc-admin-auth-gate" role="status" aria-label="Проверяем права администратора">
@@ -22,9 +21,6 @@
       </a>
       <nav class="oc-admin-shell-tabs" aria-label="Разделы админ-панели">
         <button class="active" type="button" data-admin-view="workspace">Каталог</button>
-        <button type="button" data-admin-view="quality">Контроль качества базы</button>
-        <button type="button" data-admin-view="journal">Журнал каталога</button>
-        <button type="button" data-admin-view="profiles">Профили</button>
       </nav>
       <div class="oc-admin-shell-meta">
         <span id="oc-admin-shell-status">Проверяю доступ…</span>
@@ -35,81 +31,11 @@
       <iframe
         id="oc-admin-workspace"
         title="Рабочая область администратора"
-        src="index.html?adminWorkspace=1&v=20261225-cover1"
+        src="index.html?adminWorkspace=1&v=catalog-only1"
         allow="clipboard-read; clipboard-write"
       ></iframe>
-      <div id="oc-admin-shell-loading" class="oc-admin-shell-loading hidden">Открываю контроль качества…</div>
-      <section id="oc-admin-profiles" class="oc-admin-journal hidden" aria-labelledby="oc-admin-profiles-title">
-        <div class="oc-admin-journal-head">
-          <div>
-            <h1 id="oc-admin-profiles-title">Профили</h1>
-            <p>Выбери профиль по никнейму для удаления.</p>
-          </div>
-        </div>
-        <form id="oc-admin-profile-form" class="oc-admin-journal-filters">
-          <label class="oc-admin-journal-filter"><span>Поиск по никнейму</span><input id="oc-admin-profile-search" type="search" autocomplete="off" /></label>
-          <label class="oc-admin-journal-filter"><span>Профиль</span><select id="oc-admin-profile-select" required></select></label>
-          <button type="submit" class="oc-admin-journal-filter-reset" disabled>Удалить профиль</button>
-        </form>
-        <div id="oc-admin-profiles-status" class="oc-admin-journal-filter-count" role="status"></div>
-      </section>
-      <section id="oc-admin-journal" class="oc-admin-journal hidden" aria-label="Журнал каталога">
-        <div class="oc-admin-journal-head">
-          <div>
-            <span>только администраторы</span>
-            <h1>Журнал каталога</h1>
-            <p>Добавления, удаления и изменения карточек. Откат не выполняется — ошибку можно исправить вручную в каталоге.</p>
-          </div>
-          <button type="button" data-admin-journal-refresh>Обновить</button>
-        </div>
-        <div class="oc-admin-journal-filters" aria-label="Фильтры журнала каталога">
-          <label class="oc-admin-journal-filter">
-            <span>Событие</span>
-            <select id="oc-admin-journal-action-filter">
-              <option value="">Все события</option>
-              <option value="create">Добавлено</option>
-              <option value="update">Изменено</option>
-              <option value="delete">Удалено</option>
-            </select>
-          </label>
-          <label class="oc-admin-journal-filter">
-            <span>Что изменено</span>
-            <select id="oc-admin-journal-target-filter">
-              <option value="">Все изменения</option>
-              <option value="whole">Трек целиком</option>
-              <option value="fields">Любое отдельное поле</option>
-            </select>
-          </label>
-          <label class="oc-admin-journal-filter">
-            <span>Кто изменил</span>
-            <select id="oc-admin-journal-actor-filter">
-              <option value="">Все пользователи</option>
-            </select>
-          </label>
-          <label class="oc-admin-journal-filter">
-            <span>Дата и время от</span>
-            <input id="oc-admin-journal-from-filter" type="datetime-local" step="60" />
-          </label>
-          <label class="oc-admin-journal-filter">
-            <span>Дата и время до</span>
-            <input id="oc-admin-journal-to-filter" type="datetime-local" step="60" />
-          </label>
-          <button type="button" class="oc-admin-journal-filter-reset">Сбросить</button>
-          <div class="oc-admin-journal-filter-count" aria-live="polite"></div>
-        </div>
-        <div class="oc-admin-journal-filter-empty" hidden>Для выбранных фильтров событий не найдено.</div>
-        <div id="oc-admin-journal-list" class="oc-admin-journal-list">
-          <div class="oc-admin-journal-empty">Загружаю журнал…</div>
-        </div>
-        <nav class="oc-admin-journal-pagination" aria-label="Страницы журнала" hidden>
-          <button type="button" data-admin-journal-page="prev">← Предыдущая</button>
-          <span class="oc-admin-journal-page-label">Страница 1 из 1</span>
-          <button type="button" data-admin-journal-page="next">Следующая →</button>
-        </nav>
-      </section>
     </section>
   </main>
-  <script src="admin-panel.js?v=20261225-cover1" defer></script>
-  <script src="admin-journal-filters.js?v=20260731-admin-journal-filters3" defer></script>
+  <script src="admin-panel.js?v=catalog-only1" defer></script>
 </body>
 </html>

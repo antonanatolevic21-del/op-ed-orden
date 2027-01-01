@@ -1,6 +1,6 @@
 (() => {
   const primaryVersion = '20260804-quality-inline-editor1';
-  const primaryScriptVersion = 'live31';
+  const primaryScriptVersion = 'catalog4';
   const discoveryVersion = '20261226-quota1';
   const tasteComparisonVersion = '20260930-profile-scope1';
   const imageUploadSecretVersion = '20260731-image-secret-memory1';
@@ -16,7 +16,7 @@
   const top100ExportVersion = '20261225-cover1';
   const top100CandidatesVersion = '20261128-op-ed-tens-unlimited1';
   const ratingWorkbenchVersion = '20261225-modifier-width';
-  const trackAddPanelVersion = '20260804-list-suggestions1';
+  const trackAddPanelVersion = 'catalog4';
   const profileVersion = 'live31';
   const adminVersion = '20261226-quota1';
   const helpTourVersion = '20261225-category-stats';
@@ -114,7 +114,7 @@
       ['top100-rank-readability.js', 'wide1'],
       ['profile-top-single.js', top100SuiteVersion],
       ['top100-image-backups.js', top100EditorVersion],
-      ['top100-editor-v2.js', 'rank3'],
+      ['top100-editor-v2.js', 'catalog4'],
       ['manual-top-insert-fast.js', 'cover1']
     ]).catch(error => {
       document.documentElement.classList.remove('oc-top100-loading');
