@@ -1,6 +1,6 @@
 (() => {
   const primaryVersion = '20260804-quality-inline-editor1';
-  const primaryScriptVersion = 'catalog4';
+  const primaryScriptVersion = 'workspace2';
   const discoveryVersion = '20261226-quota1';
   const tasteComparisonVersion = '20260930-profile-scope1';
   const imageUploadSecretVersion = '20260731-image-secret-memory1';

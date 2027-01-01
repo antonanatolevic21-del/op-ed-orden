@@ -5577,7 +5577,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     });
 
     function switchTab(tab) {
-      if (CATALOG_ADMIN_WORKSPACE && tab !== 'chart') return;
+      if (CATALOG_ADMIN_WORKSPACE && tab !== 'chart' && !(tab.startsWith('entity-') && Object.hasOwn(ENTITY_ALBUM_META, tab.slice(7)))) return;
       if (!['chart','profile'].includes(tab) && !requireAccount()) return;
       if (tab !== activeTab) {
         saveCatalogPosition();

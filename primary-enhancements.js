@@ -885,7 +885,7 @@
       adminLink = document.createElement('a');
       adminLink.id = 'oc-admin-panel-link';
       adminLink.className = 'oc-admin-panel-link';
-      adminLink.href = 'admin.html?v=catalog-only1';
+      adminLink.href = 'admin.html?v=workspace2';
       adminLink.textContent = 'Открыть админ-панель';
       host.append(adminLink);
     }

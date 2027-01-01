@@ -320,3 +320,22 @@ body.oc-admin-auth-pending .oc-admin-shell {
   .oc-admin-journal-head { align-items: flex-start; flex-direction: column; padding: 16px; }
   .oc-admin-journal-entry-head { flex-direction: column; gap: 4px; }
 }
+
+#oc-admin-workspace[hidden] {display:none}
+.oc-admin-shell-tabs {flex-wrap:wrap}
+.oc-admin-shell-tabs button {padding:0 10px}
+.oc-admin-shell-meta {gap:6px;flex-wrap:wrap}
+.oc-admin-shell-meta a:hover {background:#30243c;color:white}
+@media (max-width:1240px) {
+  .oc-admin-shell-head {grid-template-columns:1fr auto;gap:7px;padding:8px 12px}
+  .oc-admin-shell-tabs {grid-column:1/-1;grid-row:2}
+  .oc-admin-shell-meta span {display:none}
+}
+@media (max-width:650px) {
+  .oc-admin-shell-brand span {display:none}
+  .oc-admin-shell-brand strong {font-size:16px}
+  .oc-admin-shell-meta a {padding:7px 5px}
+  .oc-admin-shell-tabs {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+  .oc-admin-shell-tabs button {grid-column:span 2;min-height:36px;font:600 11px/1.2 system-ui;padding:3px}
+  .oc-admin-shell-tabs button:nth-child(n+4) {grid-column:span 3}
+}

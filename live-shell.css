@@ -145,55 +145,6 @@ html body #opedchart-root .oc-topbar{z-index:75!important}
 .ab-player .abp-tools:has(.abp-cover-save){max-width:calc(100% - 20px);flex-wrap:wrap;justify-content:flex-end}
 .ab-player .abp-tools .abp-cover-save{border-color:var(--abp-accent);color:var(--abp-accent)}
 
-#opedchart-root .oc-album-tabs {
-  display:grid;
-  grid-template-columns:repeat(4,minmax(0,1fr));
-  gap:8px;
-  margin:0 0 16px;
-  padding:0;
-  background:none;
-  border:0;
-  border-radius:0;
-  overflow:visible;
-}
-#opedchart-root .oc-album-tabs button {
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  gap:9px;
-  min-width:0;
-  min-height:46px;
-  padding:8px;
-  border:1px solid #40364e;
-  border-radius:9px;
-  color:#f1edf8;
-  background:#1a1622;
-  cursor:pointer;
-  font:650 16px/1.2 system-ui;
-  transition:background-color .14s,border-color .14s;
-}
-.oc-album-tabs svg {
-  width:19px;
-  height:19px;
-  flex:none;
-  fill:none;
-  stroke:#c3a6ff;
-  stroke-width:1.75;
-  stroke-linecap:round;
-  stroke-linejoin:round;
-}
-#opedchart-root .oc-album-tabs button:hover {background:#271f34;border-color:#79658f}
-#opedchart-root .oc-album-tabs button.active {background:#362a48;border-color:#b899ed;color:#fff}
-#opedchart-root .oc-album-tabs button:focus-visible {outline:2px solid #d5bdff;outline-offset:2px}
-@media(max-width:800px){
-  #opedchart-root .oc-album-tabs {grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-  #opedchart-root .oc-album-tabs button {font-size:14px;gap:6px;padding:6px 3px}
-  .oc-album-tabs svg {width:16px;height:16px}
-}
-@media(max-width:360px){
-  #opedchart-root .oc-album-tabs button {font-size:13px;gap:3px}
-}
-
 #opedchart-root #oc-season-panel .oc-season-head {
   position:sticky; top:0; z-index:35; background:#14101c;
 }
