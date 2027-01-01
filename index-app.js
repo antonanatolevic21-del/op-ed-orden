@@ -2212,6 +2212,13 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     }
 
 
+    function videoStatus(entry) {
+      const file = songFile(entry.link);
+      const added = entry.createdAt && entryTimestamp(entry);
+      if (!file || !added || Date.now() - added > 86400000) return '';
+      return '<ab-video-status data-file="' + escapeHtml(file) + '" data-added="' + added + '"></ab-video-status>';
+    }
+
     function renderOpeningVideoBlock(entry) {
       const source = entry.image || entry.fallbackImage;
       const imageSource = escapeHtml(normalizeUrl(source || ''));
@@ -5047,6 +5054,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
             ${entryYearSeasonTag(entry)}
             ${missing}${uncertain}
             ${flagBadges}${animeLinks(entry)}
+            ${videoStatus(entry)}
           </div>
           ${metaLines.map(l => `<div class="oc-meta oc-meta-line">${l}</div>`).join('')}
           ${notesHtml}
@@ -8249,6 +8257,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         <div class="oc-opening-body">
           <div class="oc-opening-content">
             ${imageHtml}
+            ${videoStatus(entry)}
             ${isAdmin() ? `<details class="oc-quick-cover">
               <summary>Обложка трека</summary>
               <input type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" hidden>
@@ -9591,6 +9600,22 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
     });
 
     const matchAnime = attachMatcher();
+    const noImage = $('#oc-add-no-image');
+    function syncCoverControls() {
+      for (const id of ['image', 'fallback-image', 'backup-image', 'uncertain-image']) {
+        const input = $('#oc-add-' + id);
+        if (input) input.disabled = noImage.checked;
+      }
+    }
+    noImage.addEventListener('change', syncCoverControls);
+    syncCoverControls();
+
+    async function addCoverLater(id, row) {
+      const prepared = { ...row };
+      await prepareCover(prepared);
+      await window.OPED_DB.updateOpeningCover(id, '', prepared.image, row);
+    }
+
     $('#oc-add-btn').addEventListener('click', async () => {
       if (!ensureCatalogAdmin()) return;
       if (!ensureNickname()) return;
@@ -9606,8 +9631,9 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       const sameSong = sameSongFields($('#oc-add-same-song')?.value);
       const franchises = franchisesForSave($('#oc-add-franchise').value);
       const alternativeTitles = alternativeTitlesForSave(title, $('#oc-add-alt-titles') ? $('#oc-add-alt-titles').value : '');
-      const image = $('#oc-add-image').value.trim();
-      let fallbackImage = $('#oc-add-fallback-image').value.trim();
+      const skipImage = noImage.checked;
+      const image = skipImage ? '' : $('#oc-add-image').value.trim();
+      const fallbackImage = skipImage ? '' : $('#oc-add-fallback-image').value.trim();
       const makeImageBackup = Boolean($('#oc-add-backup-image') && $('#oc-add-backup-image').checked);
       const link = $('#oc-add-link').value.trim();
       const isChinese = Boolean($('#oc-add-chinese') && $('#oc-add-chinese').checked);
@@ -9615,7 +9641,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       const isShortened = Boolean($('#oc-add-shortened') && $('#oc-add-shortened').checked);
       const uncertainPerformer = Boolean($('#oc-add-uncertain-performer')?.checked);
       const uncertainDirector = Boolean($('#oc-add-uncertain-director')?.checked);
-      const uncertainImage = Boolean($('#oc-add-uncertain-image')?.checked);
+      const uncertainImage = Boolean(image && $('#oc-add-uncertain-image')?.checked);
 
       const addEntry = { title, type, year, season, studios, directors, performers, franchises, image, link };
       const missingFields = missingAddFormFields(addEntry);
@@ -9633,9 +9659,17 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       if (button.disabled) return;
       button.disabled = true;
       try {
-        const [animeRefs] = await Promise.all([matchAnime(), suggestSong(document)]);
+        setStatus('Добавляю трек…');
+        const skipMatch = $('#oc-add-no-match').checked;
+        // Don't hold up the database write for slow external metadata services.
+        let animeRefs = null;
+        const metadata = Promise.all([
+          matchAnime().then(refs => { animeRefs = refs; }),
+          suggestSong(document)
+        ]);
+        await Promise.race([metadata, new Promise(done => setTimeout(done, 900))]);
         const quizDifficulty = Number($('#oc-add-difficulty').value);
-        if (link !== $('#oc-add-link').value.trim() || season !== $('#oc-add-season').value || title !== $('#oc-add-title').value.trim() || yearRaw !== $('#oc-add-year').value.trim()
+        if (skipMatch !== $('#oc-add-no-match').checked || link !== $('#oc-add-link').value.trim() || season !== $('#oc-add-season').value || title !== $('#oc-add-title').value.trim() || yearRaw !== $('#oc-add-year').value.trim()
             || JSON.stringify(alternativeTitles) !== JSON.stringify(alternativeTitlesForSave(title, $('#oc-add-alt-titles').value))) {
           setStatus('Данные изменились во время поиска. Проверь их и нажми «Добавить» ещё раз.', true);
           return;
@@ -9666,12 +9700,25 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
           notes: '',
           createdBy: myName
         };
-        if (makeImageBackup) await prepareCover(newTrack);
-        if (image !== $('#oc-add-image').value.trim() || title !== $('#oc-add-title').value.trim() || link !== $('#oc-add-link').value.trim()) {
-          setStatus('Данные изменились во время загрузки обложки. Проверь трек и нажми «Добавить» ещё раз.', true);
+        if (skipImage !== noImage.checked || (!skipImage && (image !== $('#oc-add-image').value.trim()
+            || fallbackImage !== $('#oc-add-fallback-image').value.trim()))) {
+          setStatus('Настройки обложки изменились. Проверь трек и нажми «Добавить» ещё раз.', true);
           return;
         }
-        await window.OPED_DB.addOpening(newTrack);
+        const upload = image && makeImageBackup && !managedFallbackImagePath(image).startsWith('images/cover-169-');
+        const created = await window.OPED_DB.addOpening(upload ? { ...newTrack, image: '', uncertainImage: false } : newTrack);
+        const receipt = $('#oc-add-receipt');
+        receipt.innerHTML = '<strong>✓ Карточка добавлена · ' + escapeHtml(title) + '</strong> '
+          + videoStatus({ link, createdAt: new Date() })
+          + '<span></span>';
+        const note = receipt.lastElementChild;
+        note.textContent = upload ? 'Загружаю обложку…' : !image && !fallbackImage ? 'Без картинки. Её можно добавить в карточке трека.' : '';
+        if (upload) {
+          void addCoverLater(created.id, newTrack).then(
+            () => { note.textContent = 'Обложка сохранена ✓'; },
+            () => { note.textContent = 'Обложка не загрузилась. Её можно добавить в карточке трека.'; }
+          );
+        }
         try { localStorage.setItem('op-ed-last-added-title-v1', title); } catch (_) {}
         window.OC_ADD_FIELD_HISTORY?.capture?.();
 
@@ -9716,7 +9763,9 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
         });
         resetAddControl('oc-add-backup-image', '', true);
 
-        setStatus('Трек добавлен ✓');
+        noImage.checked = false;
+        syncCoverControls();
+        setStatus(upload ? 'Трек добавлен ✓ Загружаю обложку…' : 'Трек добавлен ✓');
       } catch (err) {
         console.error(err);
         const message = err && err.message ? err.message : 'неизвестная ошибка';

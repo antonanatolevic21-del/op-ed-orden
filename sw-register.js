@@ -16,7 +16,7 @@
   const top100ExportVersion = '20261225-cover1';
   const top100CandidatesVersion = '20261128-op-ed-tens-unlimited1';
   const ratingWorkbenchVersion = '20261225-modifier-width';
-  const trackAddPanelVersion = 'catalog4';
+  const trackAddPanelVersion = 'cover-later2';
   const profileVersion = 'live31';
   const adminVersion = '20261226-quota1';
   const helpTourVersion = '20261225-category-stats';

@@ -47,6 +47,13 @@
   <link rel="stylesheet" data-live-theme href="live-music.css?v=mix2">
   <link rel="stylesheet" data-live-theme href="live-shell.css?v=catalog4">
   <script defer src="live-shell.js?v=catalog4"></script>
+  <style>
+    #oc-add-receipt:not(:empty){display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:10px 12px;margin:10px 0;border-left:3px solid #49c9ac;background:#49c9ac10;font-size:13px;overflow-wrap:anywhere}
+    ab-video-status{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:8px;font:600 12px/1.4 system-ui;color:#ffe1a0;background:#432f12}
+    ab-video-status[data-state="ready"]{background:#123d35;color:#9df2d5}
+    ab-video-status[data-state="error"]{background:#432735;color:#ffd2da}
+    ab-video-status button{font:inherit;color:inherit;text-decoration:underline;background:none;border:0;cursor:pointer}
+  </style>
 </head>
 <body class="oc-site-background">
   <div class="oc-winter-decor" aria-hidden="true">
@@ -223,7 +230,7 @@
         <input id="oc-add-performer" type="text" list="oc-dl-performers" autocomplete="off" placeholder="Исполнители (через запятую)" />
         <input id="oc-add-same-song" type="text" list="oc-dl-same-songs" autocomplete="off" placeholder="Одинаковая песня — общее название (необязательно)" />
         <textarea id="oc-add-franchise" class="oc-franchise-area" autocomplete="off" placeholder="Франшизы: одна строка = одна франшиза. Заполняется только вручную"></textarea>
-        <input id="oc-add-image" type="text" placeholder="Основная картинка / постер (URL)" />
+        <input id="oc-add-image" type="text" placeholder="Картинка (URL, необязательно)" />
         <input id="oc-add-fallback-image" type="text" placeholder="Запасная картинка (например images/название.webp)" />
         <input id="oc-add-song-title" type="text" aria-label="Название песни" placeholder="Название песни" title="Заполняется по ссылке AniSongDB. Можно исправить вручную." />
         <input id="oc-add-link" type="text" placeholder="Ссылка (anisongdb.com и т.п.)" />
@@ -248,11 +255,13 @@
           <label class="oc-flag-check"><input id="oc-add-chinese" type="checkbox" /> Китайский OP/ED</label>
           <label class="oc-flag-check"><input id="oc-add-movie" type="checkbox" /> OP/ED фильма</label>
           <label class="oc-flag-check"><input id="oc-add-shortened" type="checkbox" /> Укороченный OP/ED</label>
+          <label class="oc-flag-check"><input id="oc-add-no-image" type="checkbox" /> Без картинки</label>
           <label class="oc-flag-check"><input id="oc-add-backup-image" type="checkbox" checked /> Сохранить обложку в WebP</label>
         </div>
         <button id="oc-image-migration-inline-btn" class="oc-db-import-btn oc-admin-only oc-catalog-admin-only oc-locked" type="button" title="Создать резервные картинки для треков, у которых заполнена основная картинка, но нет запасной">Создать недостающие резервные картинки</button>
         <button class="oc-addbtn" id="oc-add-btn">Добавить</button>
       </div>
+      <div id="oc-add-receipt" aria-live="polite"></div>
       <div class="oc-hint">Студии/режиссёры/исполнители — через запятую. Франшизы — по одной на строку, чтобы названия с запятой не дробились.</div>
     </div>
 
@@ -888,9 +897,10 @@
   <script src="home-read.js?v=route7" defer></script>
   <script src="catalog-store.js?v=home1" defer></script>
   <script defer src="aboba-check.js?v=route7"></script>
-  <script type="module" src="index-app.js?v=catalog4"></script>
-  <script type="module" src="firebase-app.js?v=cover1"></script>
-  <script src="sw-register.js?v=catalog4" defer></script>
+  <script type="module" src="video-status.js?v=1"></script>
+  <script type="module" src="index-app.js?v=cover-later2"></script>
+  <script type="module" src="firebase-app.js?v=cover-later2"></script>
+  <script src="sw-register.js?v=cover-later2" defer></script>
   <script type="module" src="season-entry-notice.js?v=live31"></script>
 </body>
 </html>

@@ -1184,7 +1184,7 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
     }
 
     // A cover change must not overwrite edits to the rest of the track.
-    async function updateOpeningCover(id, expectedImage, path) {
+    async function updateOpeningCover(id, expectedImage, path, initialCover = null) {
       const uid = requirePersonalUid();
       if (!adminUids.includes(uid)) throw new Error('Для смены обложки нужны права администратора.');
       if (!/^images\/[a-z0-9][a-z0-9-]{0,99}\.webp$/.test(path)) throw new Error('Некорректный путь к WebP.');
@@ -1195,8 +1195,8 @@ import { createTopRankOutbox } from './top-rank-outbox.js?v=1';
         const before = snapshot.data();
         if ((before.image || '') !== expectedImage) throw new Error('Обложка уже изменилась. Открой карточку заново.');
         const patch = {
-          image: path, fallbackImage: before.image || before.fallbackImage || '',
-          coverPositionY: 50, uncertainImage: false
+          image: path, fallbackImage: before.image || before.fallbackImage || initialCover?.image || '',
+          coverPositionY: 50, uncertainImage: Boolean(initialCover?.uncertainImage)
         };
         tx.update(ref, { ...patch, updatedAt: serverTimestamp(), updatedByUid: uid,
           updatedByName: String(auth.currentUser?.displayName || '').trim() });
