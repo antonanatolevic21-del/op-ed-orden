@@ -241,11 +241,11 @@ export function setupControls(frame, video, listen, signal, notify, context={}) 
       if (cover.disabled) return;
       if (video.readyState < 2 || video.seeking) return notify('Дождись появления кадра');
       cover.disabled = true;
-      cover.textContent = 'Сохраняю…';
+      cover.textContent = 'Предпросмотр…';
       try {
         const image = await capture(video.currentTime);
         if (signal.aborted) return;
-        await covers.saveTrackCover(context.id, image);
+        if (!await covers.saveTrackCover(context.id, image)) return;
         notify('Кадр сохранён как обложка WebP ✓');
       } catch (error) {
         notify(error.name === 'SecurityError' ? 'Источник не разрешает сохранить кадр' : error.message);

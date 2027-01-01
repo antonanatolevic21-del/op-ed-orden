@@ -1,0 +1,14 @@
+dialog.cover-review{box-sizing:border-box;width:min(960px,96vw);max-height:96dvh;margin:auto;padding:16px;border:1px solid #625477;border-radius:20px;background:#1a1626;color:#f6f1ff;box-shadow:0 24px 80px #0009;font:14px/1.45 system-ui;overflow:auto;color-scheme:dark}
+dialog.cover-review::backdrop{background:#090710da}
+.cover-review :is(header,footer,.cr-row){display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.cover-review header{justify-content:space-between;font-size:19px;margin-bottom:8px}
+.cover-review footer{justify-content:flex-end}
+.cover-review .cr-stage{background:#090810;display:grid;place-items:center;margin:10px 0;border-radius:10px;overflow:hidden}
+.cover-review canvas{display:block;max-width:100%;max-height:54dvh;height:auto;width:auto;touch-action:none}
+.cover-review button{font:600 13px/1.25 system-ui;border:1px solid #514563;border-radius:10px;padding:9px 12px;color:#f6f1ff;background:#2c253b;cursor:pointer}
+.cover-review button:hover,.cover-review button[aria-pressed=true]{background:#553e78;border-color:#b596e9}
+.cover-review button[data-save]{background:#cbb0ff;color:#211832}
+.cover-review button:disabled{opacity:.45;cursor:default}
+.cover-review input[type=range]{width:116px;accent-color:#cbb0ff}
+.cover-review p{color:#d7cce5;margin:10px 0 15px}
+@media(max-width:600px){dialog.cover-review{padding:10px}.cover-review button{font-size:12px;padding:8px}.cover-review footer>*{flex:1}}

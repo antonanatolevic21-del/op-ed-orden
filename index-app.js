@@ -2251,7 +2251,7 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
             let timer;
             try {
               await Promise.race([
-                import('./aboba-player.js?v=cover1').catch(() => import('./aboba-player.js?v=cover1-retry')),
+                import('./aboba-player.js?v=clean1').catch(() => import('./aboba-player.js?v=clean1-retry')),
                 new Promise(resolve => { timer = setTimeout(resolve, 3500); })
               ]);
             } catch { /* Keep the native fallback available. */ }
@@ -8263,7 +8263,8 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
               <input type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif" hidden>
               <button type="button" class="oc-soft-btn" data-select-cover>Загрузить файл</button>
               ${entry.image && !managedFallbackImagePath(entry.image).startsWith('images/cover-169-') ? '<button type="button" class="oc-soft-btn" data-convert-cover>Вписать в 16:9 · WebP</button>' : ''}
-              <output aria-live="polite">Или вставь картинку сюда через Ctrl+V. Сохранится сразу.</output>
+              <button type="button" class="oc-soft-btn" data-clean-cover ${entry.image || entry.fallbackImage ? '' : 'hidden'}>Убрать титры</button>
+              <output aria-live="polite">Можно вставить картинку через Ctrl+V. Перед сохранением откроется предпросмотр.</output>
             </details>` : ''}
             <div class="oc-eval-top">
               <div class="oc-opening-title-block">
@@ -9403,6 +9404,12 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       const expected = entry.image || '';
       savingCovers.add(key);
       try {
+        if (source instanceof Blob) {
+          const { reviewCover } = await import('./cover-clean.js?v=1');
+          source = await reviewCover(source);
+          if (!source) return false;
+          if (!isAdmin() || !entriesById.has(key) || (entriesById.get(key).image || '') !== expected) throw Error('Открой карточку заново.');
+        }
         const path = await createFallbackImageCopy(source, entry.title, entry.type, null, true);
         if (!isAdmin()) throw new Error('Войди в аккаунт администратора.');
         const patch = await window.OPED_DB.updateOpeningCover(key, expected, path);
@@ -9419,7 +9426,9 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
           host.replaceChildren(image);
           host.classList.remove('oc-image-loading');
         }
+        openingModal.querySelector('.oc-opening-detail-modal[data-entry-id="' + selector + '"] [data-clean-cover]')?.removeAttribute('hidden');
         setStatus('Обложка сохранена в WebP ✓');
+        return true;
       } finally { savingCovers.delete(key); }
     }
 
@@ -9432,15 +9441,29 @@ import { animeLinks, linksReady, popularity } from './anime-links.js?v=2';
       const save = async source => {
         if (!source || input.disabled) return;
         controls.forEach(control => control.disabled = true);
-        status.textContent = 'Сохраняю…';
+        status.textContent = 'Подготавливаю обложку…';
         try {
-          await saveTrackCover(entry.id, source);
+          if (source === 'existing') {
+            const url = normalizeUrl(entry.image || entry.fallbackImage);
+            try { source = await directImageRequest(url); }
+            catch (error) {
+              if (!/^https?:/i.test(url)) throw error;
+              const secret = getImageUploadSecret();
+              if (!secret) throw error;
+              source = (await downloadFallbackSource(url, secret)).blob;
+            }
+          }
+          if (!await saveTrackCover(entry.id, source)) {
+            status.textContent = 'Без изменений';
+            return;
+          }
           status.textContent = 'WebP сохранён ✓';
           form.querySelector('[data-convert-cover]')?.remove();
         } catch (error) {
           status.textContent = error.message;
         } finally { controls.forEach(control => control.disabled = false); input.value = ''; }
       };
+      form.querySelector('[data-clean-cover]')?.addEventListener('click', () => save('existing'));
       input.onchange = () => save(input.files[0]);
       form.querySelector('[data-select-cover]').onclick = () => input.click();
       form.querySelector('[data-convert-cover]')?.addEventListener('click', () => save(normalizeUrl(entry.image)));
